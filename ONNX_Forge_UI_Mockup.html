@@ -1,0 +1,4944 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ONNX Forge: UI Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================
+   Redwood Design Tokens (Layer 1 (literal palette)
+   ==========================================================) */
+:root {
+  /* Neutrals */
+  --rw-neutral-10:  #FBF9F8;
+  --rw-neutral-40:  #E4E1DD;
+  --rw-neutral-60:  #BCB6B1;
+  --rw-neutral-80:  #9E9892;
+  --rw-neutral-100: #7A736E;
+  --rw-neutral-120: #665F5B;
+  --rw-neutral-130: #5C5651;
+  --rw-neutral-140: #514C47;
+  --rw-neutral-150: #47423E;
+  --rw-neutral-160: #3A3632;
+  --rw-neutral-170: #312D2A; /* Oracle Bark */
+  --rw-neutral-180: #201E1C;
+  --rw-neutral-190: #161513;
+
+  --rw-pine-50:  #B7D9C2;
+  --rw-pine-80:  #74A683;
+  --rw-pine-100: #4C825C;
+
+  --rw-sky-40:   #D0E5EE;
+  --rw-sky-60:   #8FBFD0;
+  --rw-sky-80:   #5FA2BA;
+  --rw-sky-100:  #227E9E;
+  --rw-sky-120:  #00688C;
+
+  --rw-sienna-60:  #DEB068;
+  --rw-sienna-100: #AA643B;
+
+  --rw-rose-60:  #D9ABB6;
+  --rw-rose-100: #A36472;
+  --rw-rose-130: #7A4753;
+
+  --rw-oracle-red: #C74634;
+
+  /* Semantic (dark default) */
+  --color-surface-0:  var(--rw-neutral-190);
+  --color-surface-1:  var(--rw-neutral-180);
+  --color-surface-2:  var(--rw-neutral-170);
+  --color-surface-3:  var(--rw-neutral-160);
+
+  --color-text-primary:   var(--rw-neutral-10);
+  --color-text-secondary: var(--rw-neutral-60);
+  --color-text-muted:     #8B8580;
+  --color-text-inverse:   var(--rw-neutral-190);
+
+  --color-border-subtle: var(--rw-neutral-150);
+  --color-border-strong: var(--rw-neutral-130);
+
+  --color-accent:         var(--rw-sky-80);
+  --color-accent-hover:   var(--rw-sky-60);
+  --color-accent-pressed: var(--rw-sky-100);
+
+  --color-success: var(--rw-pine-80);
+  --color-warning: var(--rw-sienna-60);
+  --color-danger:  var(--rw-rose-100);
+  --color-info:    var(--rw-sky-80);
+
+  --color-focus: var(--rw-sky-60);
+
+  --color-brand-oracle: var(--rw-oracle-red);
+
+  /* Motion */
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-slow: 320ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius:   8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* Type */
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+}
+
+[data-theme="light"] {
+  --color-surface-0:  var(--rw-neutral-10);
+  --color-surface-1:  #F5F4F2;
+  --color-surface-2:  #FFFFFF;
+  --color-surface-3:  #FBF9F8;
+
+  --color-text-primary:   var(--rw-neutral-180);
+  --color-text-secondary: var(--rw-neutral-120);
+  --color-text-muted:     var(--rw-neutral-100);
+
+  --color-border-subtle: var(--rw-neutral-40);
+  --color-border-strong: var(--rw-neutral-60);
+
+  --color-accent:         var(--rw-sky-100);
+  --color-accent-hover:   var(--rw-sky-120);
+  --color-accent-pressed: var(--rw-sky-80);
+
+  --color-success: var(--rw-pine-100);
+  --color-warning: var(--rw-sienna-100);
+  --color-danger:  #925865;
+  --color-info:    var(--rw-sky-100);
+
+  --color-focus: var(--rw-sky-80);
+}
+
+/* ==========================================================
+   Reset + base
+   ========================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-0);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.005em;
+  overflow: hidden;
+}
+
+button { font: inherit; cursor: pointer; border: 0; background: transparent; color: inherit; }
+button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+a { color: var(--color-accent); text-decoration: none; }
+a:hover { color: var(--color-accent-hover); }
+
+/* ==========================================================
+   App shell
+   ========================================================== */
+.app {
+  display: grid;
+  grid-template-columns: 248px 1fr;
+  height: 100vh;
+}
+
+/* ---- Sidebar ---- */
+.sidebar {
+  background: var(--color-surface-1);
+  border-right: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+  gap: 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 0;
+}
+
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.oracle-o {
+  width: 28px;
+  height: auto;
+  display: block;
+}
+.brand-wordmark {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+}
+
+.brand-tag {
+  font-size: 10px;
+  color: var(--color-text-muted);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-left: auto;
+  background: var(--color-surface-3);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.nav-section { display: flex; flex-direction: column; gap: 2px; }
+.nav-label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  padding: 4px 10px 6px;
+  font-weight: 600;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  font-size: 13.5px;
+  width: 100%;
+  text-align: left;
+  transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+  position: relative;
+}
+.nav-item:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.nav-item.active {
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+}
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  background: var(--color-accent);
+  border-radius: 0 2px 2px 0;
+}
+.nav-item svg { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.85; }
+
+.recent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 4px;
+}
+.recent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  transition: background var(--motion-fast) var(--ease);
+}
+.recent-item:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.recent-item .status-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-success);
+}
+.recent-item.warn .status-dot { background: var(--color-warning); }
+.recent-item.running .status-dot {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 0 var(--color-accent);
+  animation: pulse 1.6s infinite;
+}
+.recent-item .name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 8px;
+}
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(95, 162, 186, 0.45); }
+  70%  { box-shadow: 0 0 0 8px rgba(95, 162, 186, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(95, 162, 186, 0); }
+}
+
+.sidebar-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: 14px;
+}
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  transition: background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
+}
+.theme-toggle:hover { background: var(--color-surface-2); border-color: var(--color-border-strong); }
+.theme-toggle svg { width: 13px; height: 13px; }
+.ver {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+}
+
+/* ---- Main pane ---- */
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-0);
+  gap: 16px;
+  flex-shrink: 0;
+}
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.crumbs .sep { opacity: 0.5; }
+.crumbs .here { color: var(--color-text-primary); font-weight: 600; }
+
+.topbar-actions { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 600;
+  transition: all var(--motion-fast) var(--ease);
+  border: 1px solid transparent;
+  letter-spacing: -0.005em;
+}
+.btn svg { width: 14px; height: 14px; }
+.btn-ghost {
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-subtle);
+}
+.btn-ghost:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+  border-color: var(--color-border-strong);
+}
+.btn-primary {
+  color: var(--color-text-inverse);
+  background: var(--color-accent);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.05) inset,
+    0 8px 24px -10px rgba(95,162,186,0.55);
+}
+.btn-primary:hover {
+  background: var(--color-accent-hover);
+  transform: translateY(-1px);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.08) inset,
+    0 12px 28px -10px rgba(143,191,208,0.65);
+}
+.btn-primary:active { transform: translateY(0); }
+.btn-secondary {
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+  border-color: var(--color-border-subtle);
+}
+.btn-secondary:hover { background: var(--color-surface-3); border-color: var(--color-border-strong); }
+
+/* ---- Content scroll area ---- */
+.content {
+  flex: 1;
+  overflow: auto;
+  padding: 28px 28px 80px;
+  background:
+    radial-gradient(circle at 90% -10%, rgba(95,162,186,0.07) 0%, transparent 45%),
+    radial-gradient(circle at -10% 110%, rgba(199,70,52,0.04) 0%, transparent 40%),
+    var(--color-surface-0);
+}
+
+/* ---- Hero header ---- */
+.hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.hero-title {
+  font-family: var(--font-serif);
+  font-size: 38px;
+  line-height: 1.05;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  margin: 0 0 6px;
+  color: var(--color-text-primary);
+}
+.hero-title em {
+  font-style: italic;
+  color: var(--color-accent-hover);
+}
+.hero-sub {
+  color: var(--color-text-secondary);
+  font-size: 14.5px;
+  max-width: 56ch;
+  line-height: 1.55;
+}
+.hero-stats {
+  display: flex;
+  gap: 18px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.hero-stat { display: flex; flex-direction: column; gap: 2px; }
+.hero-stat .num {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+/* ---- Filter bar ---- */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 16px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  margin-bottom: 20px;
+  backdrop-filter: blur(8px);
+}
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  flex: 1;
+  min-width: 240px;
+  max-width: 360px;
+  transition: border-color var(--motion-fast) var(--ease);
+}
+.search-box:focus-within { border-color: var(--color-accent); }
+.search-box svg { width: 14px; height: 14px; color: var(--color-text-muted); flex-shrink: 0; }
+.search-box input {
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: var(--color-text-primary);
+  width: 100%;
+  font-size: 13.5px;
+}
+.search-box input::placeholder { color: var(--color-text-muted); }
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-2);
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  transition: all var(--motion-fast) var(--ease);
+}
+.filter-chip:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+.filter-chip.active {
+  background: rgba(95,162,186,0.12);
+  border-color: rgba(95,162,186,0.4);
+  color: var(--color-accent-hover);
+}
+.filter-chip svg { width: 11px; height: 11px; }
+
+.toggle {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+.toggle-switch {
+  width: 32px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  position: relative;
+  transition: background var(--motion-base) var(--ease);
+}
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  width: 14px; height: 14px;
+  background: var(--color-text-primary);
+  border-radius: 50%;
+  top: 2px; right: 2px;
+  transition: transform var(--motion-base) var(--ease);
+}
+
+/* ---- Featured section ---- */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 24px 0 12px;
+}
+.section-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+.section-head .star {
+  color: var(--color-warning);
+  width: 14px; height: 14px;
+}
+.section-head .meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.featured-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+  margin-bottom: 28px;
+}
+
+.model-card {
+  position: relative;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all var(--motion-base) var(--ease);
+  cursor: pointer;
+  overflow: hidden;
+}
+.model-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 0% 0%, rgba(95,162,186,0.06), transparent 50%);
+  opacity: 0;
+  transition: opacity var(--motion-base) var(--ease);
+  pointer-events: none;
+}
+.model-card:hover {
+  border-color: var(--color-border-strong);
+  transform: translateY(-2px);
+  box-shadow: 0 16px 32px -16px rgba(0,0,0,0.4);
+}
+.model-card:hover::before { opacity: 1; }
+
+.model-card .card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.model-card .model-name {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text-primary);
+  word-break: break-word;
+}
+.model-card .model-author {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border-radius: var(--radius-pill);
+  border: 1px solid;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+.badge svg { width: 9px; height: 9px; }
+.badge-pass {
+  color: var(--color-success);
+  border-color: rgba(116,166,131,0.4);
+  background: rgba(116,166,131,0.1);
+}
+.badge-warn {
+  color: var(--color-warning);
+  border-color: rgba(222,176,104,0.4);
+  background: rgba(222,176,104,0.1);
+}
+.badge-block {
+  color: var(--color-danger);
+  border-color: rgba(163,100,114,0.4);
+  background: rgba(163,100,114,0.1);
+}
+.badge-featured {
+  color: var(--color-warning);
+  border-color: rgba(222,176,104,0.4);
+  background: rgba(222,176,104,0.08);
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tag {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.card-summary {
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.metric { display: flex; flex-direction: column; gap: 1px; }
+.metric .v {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+.metric .l {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* "Select this model" affordance that appears on every featured card */
+.card-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  transition: color var(--motion-fast) var(--ease);
+}
+.card-cta .cta-label { display: inline-flex; align-items: center; gap: 6px; }
+.card-cta .cta-arrow {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  transition: all var(--motion-fast) var(--ease);
+}
+.card-cta .cta-arrow svg { width: 11px; height: 11px; }
+.model-card:hover .card-cta { color: var(--color-accent-hover); }
+.model-card:hover .card-cta .cta-arrow {
+  background: rgba(95,162,186,0.15);
+  border-color: rgba(95,162,186,0.4);
+  color: var(--color-accent-hover);
+  transform: translateX(2px);
+}
+
+/* Selection chevron column added to each catalog row */
+.cat-cell.row-chev {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+}
+.cat-row:not(.head):hover .row-chev {
+  opacity: 1;
+  transform: translateX(2px);
+  color: var(--color-accent-hover);
+}
+.row-chev svg { width: 14px; height: 14px; }
+.cat-row.head .row-chev::after {
+  /* header cell shows nothing but maintains column width */
+  content: '';
+}
+
+/* ---- Catalog table ---- */
+.cat-table {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  /* visible so header tooltips can escape downward */
+  overflow: visible;
+}
+.cat-row {
+  display: grid;
+  grid-template-columns: 2.5fr 1.1fr 0.9fr 0.9fr 1fr 1fr 1.2fr 0.3fr;
+  align-items: center;
+  padding: 14px 18px;
+  gap: 14px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  transition: background var(--motion-fast) var(--ease);
+  font-size: 13px;
+}
+.cat-row:last-child { border-bottom: 0; }
+.cat-row:not(.head):hover { background: var(--color-surface-2); cursor: pointer; }
+/* Round the very first and last rows' corners since overflow is now visible */
+.cat-row.head { border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg); }
+.cat-row:last-child { border-bottom-left-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
+.cat-row.head {
+  background: var(--color-surface-2);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.cat-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cat-cell .name {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat-cell .author {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.cat-cell .num {
+  font-family: var(--font-mono);
+  color: var(--color-text-primary);
+  font-weight: 500;
+  font-size: 12.5px;
+}
+.cat-cell .lic {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+/* Column-header tooltip system (CSS-only) */
+.col-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  position: relative;
+  cursor: help;
+}
+.col-help .qmark {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  text-transform: none;
+  letter-spacing: 0;
+  transition: all var(--motion-fast) var(--ease);
+  flex-shrink: 0;
+}
+.col-help:hover .qmark,
+.col-help:focus-visible .qmark {
+  color: var(--color-text-primary);
+  border-color: var(--color-accent);
+  background: rgba(95,162,186,0.12);
+}
+.col-help[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 50;
+
+  /* tooltip surface */
+  width: 280px;
+  padding: 10px 12px;
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 32px -12px rgba(0,0,0,0.55);
+
+  /* tooltip text (overrides the header's uppercase/spaced styling) */
+  font-size: 12px;
+  font-weight: 400;
+  font-family: var(--font-sans);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  white-space: normal;
+
+  /* animation */
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease), transform var(--motion-base) var(--ease);
+}
+.col-help:hover::after,
+.col-help:focus-visible::after { opacity: 1; transform: translateY(0); }
+
+/* keep right-edge tooltips on screen */
+.col-help.tip-right[data-tip]::after { left: auto; right: 0; }
+/* rich variant of right-anchored tooltip */
+.col-help.tip-right .tip-rich { left: auto; right: 0; }
+
+/* ---- Rich tooltip variant (supports clickable links) ----
+   Use a child <span class="tip-rich"> rather than data-tip + ::after.
+   This lets us embed real <a> elements so users can jump to docs.
+*/
+.col-help .tip-rich {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 50;
+
+  width: 320px;
+  padding: 12px 14px;
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 32px -12px rgba(0,0,0,0.55);
+
+  font-size: 12px;
+  font-weight: 400;
+  font-family: var(--font-sans);
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  white-space: normal;
+
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease), transform var(--motion-base) var(--ease);
+}
+/* Make the tooltip interactive once visible so users can click links inside */
+.col-help:hover .tip-rich,
+.col-help:focus-within .tip-rich {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.col-help .tip-rich p { margin: 0 0 8px; }
+.col-help .tip-rich p:last-child { margin-bottom: 0; }
+.col-help .tip-rich .tip-divider {
+  height: 1px;
+  background: var(--color-border-subtle);
+  margin: 9px 0;
+}
+.col-help .tip-rich .tip-doc-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: 6px;
+  display: block;
+}
+.col-help .tip-rich a {
+  color: var(--color-accent-hover);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(143,191,208,0.3);
+  transition: border-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+}
+.col-help .tip-rich a:hover {
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
+}
+.col-help .tip-rich code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--color-surface-1);
+  color: var(--color-text-primary);
+}
+
+/* tooltip-above-trigger variant: needed for fields near the bottom of a card
+   or anywhere a downward tooltip would be clipped. */
+.col-help.tip-up .tip-rich {
+  top: auto;
+  bottom: calc(100% + 10px);
+  transform: translateY(4px);
+}
+.col-help.tip-up:hover .tip-rich,
+.col-help.tip-up:focus-within .tip-rich { transform: translateY(0); }
+
+/* When attached to a form field label rather than a table header, the qmark
+   doesn't need the bold-uppercase styling that column headers force on it. */
+.col-help.in-form { font-weight: inherit; text-transform: none; letter-spacing: normal; }
+
+/* ==========================================================
+   Detail drawer (modal-overlay variant for the mockup)
+   ========================================================== */
+.drawer-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(22,21,19,0.55);
+  backdrop-filter: blur(3px);
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease);
+}
+.drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+.drawer {
+  position: fixed;
+  top: 0; right: 0;
+  width: min(620px, 100%);
+  height: 100vh;
+  background: var(--color-surface-1);
+  border-left: 1px solid var(--color-border-subtle);
+  box-shadow: -32px 0 64px -24px rgba(0,0,0,0.5);
+  z-index: 30;
+  transform: translateX(100%);
+  transition: transform var(--motion-slow) var(--ease);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.drawer.open { transform: translateX(0); }
+
+.drawer-head {
+  padding: 22px 28px 18px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  position: relative;
+}
+.drawer-close {
+  position: absolute;
+  top: 18px; right: 18px;
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  transition: background var(--motion-fast) var(--ease);
+}
+.drawer-close:hover { background: var(--color-surface-3); color: var(--color-text-primary); }
+.drawer-close svg { width: 14px; height: 14px; }
+
+.drawer-title {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 500;
+  margin: 0 0 4px;
+  letter-spacing: -0.01em;
+}
+.drawer-sub {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 8px;
+}
+.drawer-sub a { color: var(--color-accent-hover); }
+.drawer-sub a:hover { text-decoration: underline; }
+
+.drawer-body {
+  padding: 22px 28px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.drawer-section h3 {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px 18px;
+}
+.kv { display: flex; flex-direction: column; gap: 2px; }
+.kv .k {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+.kv .v {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-primary);
+}
+
+.preflight {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.pf-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  background: var(--color-surface-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.pf-row:last-child { border-bottom: 0; }
+.pf-icon {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  flex-shrink: 0;
+}
+.pf-icon svg { width: 10px; height: 10px; }
+.pf-icon.pass { background: rgba(116,166,131,0.18); color: var(--color-success); }
+.pf-icon.warn { background: rgba(222,176,104,0.18); color: var(--color-warning); }
+.pf-icon.block { background: rgba(163,100,114,0.18); color: var(--color-danger); }
+.pf-name { color: var(--color-text-primary); font-weight: 500; }
+.pf-msg  { color: var(--color-text-muted); font-size: 12px; margin-top: 2px; }
+.pf-detail { font-family: var(--font-mono); font-size: 11.5px; color: var(--color-text-muted); }
+
+.summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(116,166,131,0.12);
+  color: var(--color-success);
+  border: 1px solid rgba(116,166,131,0.3);
+}
+.summary-pill svg { width: 13px; height: 13px; }
+
+.drawer-foot {
+  padding: 16px 28px;
+  border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-1);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================
+   Conversion progress screen (alternate view, hidden by default)
+   ========================================================== */
+.screen { display: none; }
+.screen.active { display: block; animation: fadeIn var(--motion-slow) var(--ease); }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.progress-wrap {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.progress-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+.progress-header .conv-name {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.progress-header .conv-source {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.progress-elapsed {
+  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border-subtle);
+  font-size: 12.5px;
+}
+
+.stepper {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.step {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: 13px;
+  transition: background var(--motion-fast) var(--ease);
+}
+.step:last-child { border-bottom: 0; }
+.step-num {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+}
+.step.done .step-num {
+  background: rgba(116,166,131,0.15);
+  color: var(--color-success);
+  border-color: rgba(116,166,131,0.4);
+}
+.step.done .step-num::after { content: '✓'; font-size: 13px; }
+.step.done .step-num-label { display: none; }
+.step.active {
+  background: linear-gradient(90deg, rgba(95,162,186,0.06), transparent 80%);
+}
+.step.active .step-num {
+  background: rgba(95,162,186,0.15);
+  color: var(--color-accent);
+  border-color: rgba(95,162,186,0.4);
+  position: relative;
+}
+.step.active .step-num::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-accent);
+  border-top-color: transparent;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.step-label {
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+.step.done .step-label,
+.step.active .step-label { color: var(--color-text-primary); }
+.step-note {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.log-tail {
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+  max-height: 220px;
+  overflow-y: auto;
+}
+.log-tail .ts { color: var(--color-text-muted); margin-right: 10px; }
+.log-tail .lv-info { color: var(--color-accent-hover); }
+.log-tail .lv-ok   { color: var(--color-success); }
+.log-tail .lv-warn { color: var(--color-warning); }
+
+.progress-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ==========================================================
+   Privacy / first-run screen
+   ========================================================== */
+.privacy-card {
+  max-width: 720px;
+  margin: 20px auto 0;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 32px 36px;
+  position: relative;
+  overflow: hidden;
+}
+.privacy-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--rw-oracle-red), var(--color-accent) 40%, transparent);
+}
+.privacy-card h1 {
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  margin: 0 0 8px;
+}
+.privacy-card .lede {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 0 22px;
+}
+
+.privacy-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+.privacy-col {
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.privacy-col h4 {
+  margin: 0 0 10px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+.privacy-col h4.send { color: var(--color-success); }
+.privacy-col h4.nosend { color: var(--color-danger); }
+.privacy-col ul {
+  margin: 0; padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+.privacy-col li {
+  padding-left: 16px;
+  position: relative;
+  line-height: 1.45;
+}
+.privacy-col li::before {
+  content: '';
+  position: absolute;
+  left: 2px; top: 8px;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.payload-preview {
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  margin-bottom: 22px;
+  overflow-x: auto;
+}
+.payload-preview .pk { color: var(--color-accent-hover); }
+.payload-preview .ps { color: var(--rw-pine-50); }
+.payload-preview .pn { color: var(--rw-sienna-60); }
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+}
+.toggle-big {
+  width: 44px; height: 24px;
+  background: var(--color-accent);
+  border-radius: var(--radius-pill);
+  position: relative;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background var(--motion-base) var(--ease);
+}
+.toggle-big::after {
+  content: '';
+  position: absolute;
+  width: 20px; height: 20px;
+  background: var(--color-text-primary);
+  border-radius: 50%;
+  top: 2px; right: 2px;
+  transition: transform var(--motion-base) var(--ease);
+}
+.toggle-row .label .ttl {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.toggle-row .label .sub {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.privacy-actions {
+  margin-top: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.privacy-actions .opt-out {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 3px;
+}
+.privacy-actions .opt-out:hover { color: var(--color-text-primary); }
+
+/* ==========================================================
+   Configure conversion screen
+   ========================================================== */
+.configure-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  max-width: 1080px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .configure-wrap { grid-template-columns: 1fr; }
+}
+
+/* Source-model context strip */
+.source-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  margin-bottom: 18px;
+}
+.source-strip .src-glyph {
+  width: 38px; height: 38px;
+  flex-shrink: 0;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, rgba(95,162,186,0.18), rgba(116,166,131,0.12));
+  border: 1px solid var(--color-border-subtle);
+  display: grid; place-items: center;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--color-accent-hover);
+  font-weight: 600;
+}
+.source-strip .src-info { min-width: 0; flex: 1; }
+.source-strip .src-name {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-strip .src-meta {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+.source-strip .src-meta a { color: var(--color-accent-hover); }
+.source-strip .src-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Main configure card */
+.configure-card {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  /* visible so field tooltips can escape the card boundaries */
+  overflow: visible;
+}
+
+.config-section {
+  padding: 22px 26px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.config-section:first-of-type {
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+.config-section:last-child { border-bottom: 0; }
+
+.config-section h3 {
+  margin: 0 0 14px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.config-section h3 .num {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border-subtle);
+  display: grid; place-items: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-text-muted);
+  letter-spacing: 0;
+}
+
+/* Form field (label + input(+help)) */
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.field:last-child { margin-bottom: 0; }
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 720px) {
+  .field-row { grid-template-columns: 1fr; }
+}
+
+.field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.field-label .opt {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  letter-spacing: 0.02em;
+}
+.field-help {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.field-input {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  padding: 0 12px;
+  transition: border-color var(--motion-fast) var(--ease);
+}
+.field-input:focus-within { border-color: var(--color-accent); }
+.field-input input {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: none;
+  padding: 9px 0;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-primary);
+  min-width: 0;
+}
+.field-input .suffix {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  padding-left: 8px;
+  border-left: 1px solid var(--color-border-subtle);
+  margin-left: 8px;
+}
+.field-input .stepper-btns {
+  display: flex;
+  flex-direction: column;
+  margin-left: 6px;
+}
+.field-input .stepper-btns button {
+  width: 18px; height: 14px;
+  display: grid; place-items: center;
+  color: var(--color-text-muted);
+  transition: color var(--motion-fast) var(--ease);
+}
+.field-input .stepper-btns button:hover { color: var(--color-text-primary); }
+.field-input .stepper-btns svg { width: 8px; height: 8px; }
+
+/* Segmented control (radio replacement) */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+}
+.seg-opt {
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-align: center;
+  transition: all var(--motion-fast) var(--ease);
+  position: relative;
+}
+.seg-opt:hover { color: var(--color-text-primary); }
+.seg-opt.active {
+  background: var(--color-surface-0);
+  color: var(--color-text-primary);
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+.seg-opt .seg-sub {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+  font-family: var(--font-mono);
+}
+.seg-opt.active .seg-sub { color: var(--color-text-secondary); }
+.seg-opt .recommended {
+  position: absolute;
+  top: -7px; right: -4px;
+  font-size: 9px;
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Toggle field */
+.toggle-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+}
+.toggle-field .tf-info { min-width: 0; }
+.toggle-field .tf-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.toggle-field .tf-sub {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+.toggle-control {
+  width: 36px; height: 20px;
+  background: var(--color-accent);
+  border-radius: var(--radius-pill);
+  position: relative;
+  flex-shrink: 0;
+  transition: background var(--motion-base) var(--ease);
+  cursor: pointer;
+}
+.toggle-control::after {
+  content: '';
+  position: absolute;
+  width: 16px; height: 16px;
+  background: var(--color-text-primary);
+  border-radius: 50%;
+  top: 2px; right: 2px;
+  transition: transform var(--motion-base) var(--ease), background var(--motion-base) var(--ease);
+}
+.toggle-control.off { background: var(--color-surface-3); }
+.toggle-control.off::after { transform: translateX(-16px); background: var(--color-text-muted); }
+
+/* Advanced disclosure (v2 placeholder) */
+.advanced-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  background: var(--color-surface-2);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  cursor: not-allowed;
+}
+.advanced-disclosure .chev { color: var(--color-text-muted); width: 14px; height: 14px; }
+.advanced-disclosure .label-strong { color: var(--color-text-secondary); font-weight: 600; }
+.advanced-disclosure .pill {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(95,162,186,0.12);
+  color: var(--color-accent-hover);
+  border: 1px solid rgba(95,162,186,0.3);
+  font-weight: 700;
+}
+
+/* Footer with primary CTA */
+.config-footer {
+  padding: 18px 26px;
+  background: var(--color-surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.config-footer .footer-sum {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.config-footer .footer-sum strong {
+  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+/* Side panel (summary card) */
+.summary-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.summary-card {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+}
+.summary-card h4 {
+  margin: 0 0 14px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.summary-card .sum-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 7px 0;
+  font-size: 12.5px;
+  border-bottom: 1px dashed var(--color-border-subtle);
+}
+.summary-card .sum-row:last-of-type { border-bottom: 0; }
+.summary-card .sum-row .l { color: var(--color-text-muted); }
+.summary-card .sum-row .v {
+  font-family: var(--font-mono);
+  color: var(--color-text-primary);
+  font-weight: 500;
+  text-align: right;
+}
+
+.summary-output {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+}
+.summary-output h4 {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.summary-output .bundle-tree {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+.summary-output .bundle-tree .name { color: var(--color-text-primary); }
+.summary-output .bundle-tree .size { color: var(--color-text-muted); margin-left: 6px; }
+.summary-output .est-size {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.summary-output .est-size .l {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+.summary-output .est-size .v {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  color: var(--color-accent-hover);
+  font-weight: 500;
+}
+
+/* ==========================================================
+   Success screen (post-conversion)
+   ========================================================== */
+.success-wrap {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.success-hero {
+  position: relative;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(116,166,131,0.18), transparent 55%),
+    var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 36px 36px 28px;
+  text-align: center;
+  overflow: hidden;
+}
+.success-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--rw-pine-80), transparent);
+}
+.success-glyph {
+  width: 64px; height: 64px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  background: rgba(116,166,131,0.18);
+  border: 1px solid rgba(116,166,131,0.4);
+  display: grid; place-items: center;
+  color: var(--color-success);
+  position: relative;
+}
+.success-glyph svg { width: 28px; height: 28px; }
+.success-glyph::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 1px solid rgba(116,166,131,0.25);
+  animation: pulse-ring 2.4s var(--ease) infinite;
+}
+@keyframes pulse-ring {
+  0%   { transform: scale(0.94); opacity: 0.9; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+.success-title {
+  font-family: var(--font-serif);
+  font-size: 30px;
+  line-height: 1.1;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  margin: 0 0 8px;
+  color: var(--color-text-primary);
+}
+.success-title em { font-style: italic; color: var(--color-success); }
+.success-sub {
+  color: var(--color-text-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+  max-width: 52ch;
+  margin: 0 auto;
+}
+
+/* Big primary download row */
+.download-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  position: relative;
+  overflow: hidden;
+}
+.download-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 100% 50%, rgba(95,162,186,0.07), transparent 60%);
+  pointer-events: none;
+}
+.download-card .zip-icon {
+  width: 54px; height: 54px;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, rgba(95,162,186,0.18), rgba(116,166,131,0.10));
+  border: 1px solid var(--color-border-subtle);
+  display: grid; place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-accent-hover);
+  flex-shrink: 0;
+}
+.download-card .zip-info { min-width: 0; position: relative; z-index: 1; }
+.download-card .zip-name {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  word-break: break-all;
+  line-height: 1.3;
+}
+.download-card .zip-meta {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.download-card .zip-meta strong {
+  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+.download-card .btn-primary { position: relative; z-index: 1; }
+
+/* Side-by-side: bundle contents + smoke-test result */
+.success-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+@media (max-width: 760px) {
+  .success-grid { grid-template-columns: 1fr; }
+}
+
+.success-card {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+}
+.success-card h4 {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+/* Manifest detail list */
+.manifest-list {
+  font-size: 12.5px;
+}
+.manifest-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--color-border-subtle);
+}
+.manifest-row:last-child { border-bottom: 0; }
+.manifest-row .k { color: var(--color-text-muted); }
+.manifest-row .v {
+  font-family: var(--font-mono);
+  color: var(--color-text-primary);
+  font-weight: 500;
+  font-size: 12px;
+}
+
+/* SQL preview / next steps */
+.sql-preview {
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+  white-space: pre;
+  overflow-x: auto;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.sql-preview .sql-comment { color: var(--color-text-muted); }
+.sql-preview .sql-kw { color: var(--color-accent-hover); font-weight: 500; }
+.sql-preview .sql-fn { color: var(--rw-sienna-60); }
+.sql-preview .sql-str { color: var(--rw-pine-50); }
+
+/* Next steps inline cards */
+.next-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.next-step {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+}
+.next-step .step-circle {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border-subtle);
+  display: grid; place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  margin-top: 1px;
+}
+.next-step .step-body { font-size: 12.5px; color: var(--color-text-secondary); line-height: 1.5; }
+.next-step .step-body strong { color: var(--color-text-primary); font-weight: 600; }
+.next-step .step-body code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  background: var(--color-surface-1);
+  border-radius: 3px;
+  color: var(--color-text-primary);
+}
+
+/* Final action row */
+.success-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 4px 0 0;
+}
+
+/* ==========================================================
+   Settings screen
+   ========================================================== */
+.settings-wrap {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 28px;
+  max-width: 1080px;
+  margin: 0 auto;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .settings-wrap { grid-template-columns: 1fr; }
+  .settings-nav { position: static !important; }
+}
+
+.settings-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 12px 8px;
+}
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-align: left;
+  width: 100%;
+  transition: all var(--motion-fast) var(--ease);
+}
+.settings-nav-item:hover { background: var(--color-surface-2); color: var(--color-text-primary); }
+.settings-nav-item.active {
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+.settings-nav-item .nav-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+  flex-shrink: 0;
+}
+.settings-nav-item.active .nav-dot { background: var(--color-accent); }
+
+.settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.settings-section {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  /* Visible so field tooltips can escape */
+  overflow: visible;
+  scroll-margin-top: 20px;
+}
+.settings-section-head {
+  padding: 18px 24px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.settings-section-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+}
+.settings-section-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+.settings-section-body {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.settings-section-body .field { margin-bottom: 0; }
+.settings-section-body hr {
+  border: 0;
+  height: 1px;
+  background: var(--color-border-subtle);
+  margin: 4px 0;
+}
+
+/* In-line button paired with an input (e.g. Test connection) */
+.field-input.with-action { padding-right: 4px; }
+.field-input .inline-action {
+  margin-left: 6px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 5px;
+  background: var(--color-surface-3);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-subtle);
+  transition: all var(--motion-fast) var(--ease);
+  white-space: nowrap;
+}
+.field-input .inline-action:hover {
+  background: rgba(95,162,186,0.12);
+  border-color: rgba(95,162,186,0.4);
+  color: var(--color-accent-hover);
+}
+
+/* Code-style ID display (for install_id) */
+.id-display {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  overflow-x: auto;
+}
+.id-display .id-value { color: var(--color-text-primary); flex: 1; }
+.id-display .id-action {
+  font-size: 11px;
+  color: var(--color-accent-hover);
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  transition: background var(--motion-fast) var(--ease);
+  flex-shrink: 0;
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+.id-display .id-action:hover { background: rgba(95,162,186,0.12); }
+
+/* Status row (last heartbeat etc.) */
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+.status-row .ok-icon {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: rgba(116,166,131,0.18);
+  color: var(--color-success);
+  display: grid; place-items: center;
+  flex-shrink: 0;
+}
+.status-row .ok-icon svg { width: 10px; height: 10px; }
+.status-row .status-info { flex: 1; }
+.status-row .status-info .ttl { color: var(--color-text-primary); font-weight: 600; }
+.status-row .status-info .sub { color: var(--color-text-muted); font-size: 11.5px; margin-top: 1px; }
+.status-row .status-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+/* About section special: Oracle oval O + meta */
+.about-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 24px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+}
+.about-card .big-o {
+  width: 80px;
+  flex-shrink: 0;
+}
+.about-card .about-meta .nm {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+}
+.about-card .about-meta .ver {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+.about-card .about-meta .copy {
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  margin-top: 10px;
+  line-height: 1.55;
+}
+
+.link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.link-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: var(--color-surface-1);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  transition: background var(--motion-fast) var(--ease);
+}
+.link-list a:hover { background: var(--color-surface-3); }
+.link-list a .arrow {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+/* Read-only compatibility-list summary */
+.compat-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  font-size: 12.5px;
+}
+.compat-row .cr-info .ttl { color: var(--color-text-primary); font-weight: 600; }
+.compat-row .cr-info .sub { color: var(--color-text-muted); font-size: 11.5px; margin-top: 2px; }
+.compat-row .cr-count {
+  font-family: var(--font-mono);
+  background: var(--color-surface-3);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+/* ==========================================================
+   History screen
+   ========================================================== */
+.history-wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Stats strip across the top */
+.hist-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+@media (max-width: 760px) {
+  .hist-stats { grid-template-columns: repeat(2, 1fr); }
+}
+.hist-stat {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hist-stat .l {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.hist-stat .v {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  letter-spacing: -0.02em;
+}
+.hist-stat .sub {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+.hist-stat.success .v { color: var(--color-success); }
+
+/* Filter / search bar for history */
+.hist-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+/* The history table itself */
+.hist-table {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: visible;
+}
+.hist-row {
+  display: grid;
+  grid-template-columns: 1.1fr 2fr 1fr 0.8fr 0.9fr 0.9fr 1.4fr 24px;
+  align-items: center;
+  padding: 14px 18px;
+  gap: 14px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: 13px;
+  transition: background var(--motion-fast) var(--ease);
+  cursor: pointer;
+}
+.hist-row:last-of-type { border-bottom: 0; }
+.hist-row.head {
+  background: var(--color-surface-2);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  cursor: default;
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+.hist-row:not(.head):hover { background: var(--color-surface-2); }
+.hist-row:not(.head).expanded {
+  background: var(--color-surface-2);
+  border-bottom: 0;
+}
+
+.hist-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hist-cell .primary {
+  font-size: 13px;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hist-cell .primary.mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.hist-cell .sub {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+/* Per-row status pill (different states beyond compatibility) */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid;
+  white-space: nowrap;
+}
+.status-pill svg { width: 10px; height: 10px; }
+.status-pill.completed {
+  color: var(--color-success);
+  border-color: rgba(116,166,131,0.4);
+  background: rgba(116,166,131,0.1);
+}
+.status-pill.failed {
+  color: var(--color-danger);
+  border-color: rgba(163,100,114,0.4);
+  background: rgba(163,100,114,0.1);
+}
+.status-pill.cancelled {
+  color: var(--color-warning);
+  border-color: rgba(222,176,104,0.4);
+  background: rgba(222,176,104,0.1);
+}
+.status-pill.evicted {
+  color: var(--color-text-muted);
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-3);
+}
+
+/* Chevron toggling expanded state */
+.hist-toggle {
+  width: 24px; height: 24px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  transition: all var(--motion-fast) var(--ease);
+}
+.hist-toggle svg {
+  width: 12px; height: 12px;
+  transition: transform var(--motion-base) var(--ease);
+}
+.hist-row:hover .hist-toggle { color: var(--color-text-primary); }
+.hist-row.expanded .hist-toggle svg { transform: rotate(180deg); }
+.hist-row.head .hist-toggle { display: none; }
+
+/* Inline-expanded detail panel */
+.hist-detail {
+  background: var(--color-surface-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding: 18px 22px 22px;
+  display: none;
+}
+.hist-detail.open { display: block; animation: detailIn 220ms var(--ease); }
+@keyframes detailIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.hist-detail:last-child { border-bottom: 0; border-bottom-left-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
+
+.hist-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 760px) {
+  .hist-detail-grid { grid-template-columns: 1fr; }
+}
+
+.hist-detail-card {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.hist-detail-card h5 {
+  margin: 0 0 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+/* Action row inside the detail panel */
+.hist-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.hist-actions .btn { font-size: 12.5px; padding: 7px 12px; }
+
+/* Empty state (shown when there are no rows) */
+.hist-empty {
+  background: var(--color-surface-1);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  padding: 56px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.hist-empty .empty-glyph {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  display: grid; place-items: center;
+  color: var(--color-text-muted);
+}
+.hist-empty .empty-glyph svg { width: 22px; height: 22px; }
+.hist-empty .empty-title {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--color-text-primary);
+}
+.hist-empty .empty-sub {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  max-width: 40ch;
+  line-height: 1.55;
+}
+
+/* ---- Footer ---- */
+.footer {
+  padding: 14px 28px;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  background: var(--color-surface-0);
+  flex-shrink: 0;
+}
+.footer .dot { opacity: 0.45; }
+.footer a { color: var(--color-text-muted); }
+.footer a:hover { color: var(--color-text-primary); }
+
+/* ---- Screen-switcher pill (mockup only) ---- */
+.demo-switcher {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  padding: 5px;
+  display: flex;
+  gap: 4px;
+  z-index: 100;
+  box-shadow: 0 20px 40px -20px rgba(0,0,0,0.6);
+  backdrop-filter: blur(10px);
+}
+.demo-switcher button {
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-pill);
+  transition: all var(--motion-fast) var(--ease);
+  letter-spacing: -0.005em;
+}
+.demo-switcher button:hover { color: var(--color-text-primary); }
+.demo-switcher button.active {
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+}
+
+/* ---- Misc ---- */
+.kbd {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-3);
+  color: var(--color-text-muted);
+}
+
+/* Soft glow behind primary CTAs */
+.btn-primary.glow {
+  position: relative;
+}
+.btn-primary.glow::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  background: radial-gradient(circle, rgba(95,162,186,0.35), transparent 70%);
+  z-index: -1;
+  border-radius: 50%;
+  filter: blur(8px);
+}
+</style>
+</head>
+
+<body>
+
+<!-- ==================================================
+     SVG sprites (icons + Oracle oval O placeholder)
+     ================================================== -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- Oracle oval O placeholder. Real implementation pulls from Oracle brand assets. -->
+    <symbol id="i-oracle-o" viewBox="0 0 64 32">
+      <ellipse cx="32" cy="16" rx="28" ry="11" fill="none" stroke="#C74634" stroke-width="6"/>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l3 3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="i-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></symbol>
+  </defs>
+</svg>
+
+<!-- ==================================================
+     SCREEN: Model Browser (default)
+     ================================================== -->
+<div class="screen active" id="screen-browser">
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="oracle-o" viewBox="0 0 64 32"><use href="#i-oracle-o"/></svg>
+      </div>
+      <div class="brand-wordmark">ONNX Forge</div>
+      <span class="brand-tag">v1.0</span>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item active" onclick="showScreen('browser')">
+        <svg><use href="#i-grid"/></svg> Models
+      </button>
+      <button class="nav-item" onclick="showScreen('history')">
+        <svg><use href="#i-history"/></svg> History
+      </button>
+      <button class="nav-item" onclick="showScreen('settings')">
+        <svg><use href="#i-settings"/></svg> Settings
+      </button>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">Recent jobs</div>
+      <div class="recent">
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">BAAI_BGE_LARGE_EN</span>
+          <span class="kbd">12m</span>
+        </div>
+        <div class="recent-item running">
+          <span class="status-dot"></span>
+          <span class="name">intfloat_e5_base_v2</span>
+          <span class="kbd">…</span>
+        </div>
+        <div class="recent-item warn">
+          <span class="status-dot"></span>
+          <span class="name">snowflake_arctic_l</span>
+          <span class="kbd">1h</span>
+        </div>
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">all_MiniLM_L12_v2</span>
+          <span class="kbd">3h</span>
+        </div>
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">gte_base_en</span>
+          <span class="kbd">yest</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-foot">
+      <button class="theme-toggle" id="themeToggle" type="button">
+        <svg id="themeIcon"><use href="#i-moon"/></svg>
+        <span id="themeLabel">Dark</span>
+      </button>
+      <span class="ver">v1.0.0</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <nav class="crumbs">
+        <span>Models</span>
+        <span class="sep">/</span>
+        <span class="here">Browse</span>
+      </nav>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost">
+          <svg><use href="#i-refresh"/></svg>
+          Refresh catalog
+        </button>
+        <button class="btn btn-secondary">
+          <span class="kbd">⌘K</span>
+          Search
+        </button>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="hero">
+        <div>
+          <h1 class="hero-title">Forge embeddings <em>that load straight into Oracle AI Database.</em></h1>
+          <p class="hero-sub">Browse Hugging Face's catalog. Pick a model. ONNX Forge handles the tokenizer wrapping, pooling, and Oracle-augmentation, then hands you a zip with the .onnx file and a ready-to-run SQL script.</p>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat"><span class="num">312</span><span>models indexed</span></div>
+          <div class="hero-stat"><span class="num">5</span><span>featured</span></div>
+          <div class="hero-stat"><span class="num">23ai · 26ai · ADB</span><span>targets supported</span></div>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="search-box">
+          <svg><use href="#i-search"/></svg>
+          <input type="text" placeholder="Search models, authors, architectures…" />
+        </div>
+        <button class="filter-chip active">Dimensions: 768, 1024 <svg><use href="#i-chevron-down"/></svg></button>
+        <button class="filter-chip">Max tokens <svg><use href="#i-chevron-down"/></svg></button>
+        <button class="filter-chip">Language <svg><use href="#i-chevron-down"/></svg></button>
+        <button class="filter-chip active">Domain: general <svg><use href="#i-chevron-down"/></svg></button>
+        <button class="filter-chip">Size on disk <svg><use href="#i-chevron-down"/></svg></button>
+        <label class="toggle">
+          <span class="toggle-switch"></span>
+          Compatible only
+        </label>
+      </div>
+
+      <div class="section-head">
+        <svg class="star"><use href="#i-star"/></svg>
+        <h2>Featured · Oracle-validated</h2>
+        <span class="meta">Updated weekly · ships in the image</span>
+      </div>
+
+      <div class="featured-grid">
+        <article class="model-card" onclick="openDrawer()" tabindex="0" role="button" aria-label="Select BAAI/bge-large-en-v1.5">
+          <div class="card-head">
+            <div>
+              <div class="model-name">BAAI/bge-large-en-v1.5</div>
+              <div class="model-author">BAAI · MIT</div>
+            </div>
+            <span class="badge badge-pass"><svg><use href="#i-check"/></svg>Compatible</span>
+          </div>
+          <div class="tag-row">
+            <span class="tag">en</span>
+            <span class="tag">general</span>
+            <span class="tag">onnx</span>
+            <span class="tag">bert</span>
+          </div>
+          <p class="card-summary">Top-tier English retrieval. Strong default for RAG over English text. Validated against 23ai LOAD_ONNX_MODEL.</p>
+          <div class="metrics">
+            <div class="metric"><span class="v">1024</span><span class="l">dim</span></div>
+            <div class="metric"><span class="v">512</span><span class="l">tokens</span></div>
+            <div class="metric"><span class="v">438 MB</span><span class="l">size</span></div>
+            <div class="metric"><span class="v">4.5M</span><span class="l">↓</span></div>
+          </div>
+          <div class="card-cta">
+            <span class="cta-label">Select this model</span>
+            <span class="cta-arrow"><svg><use href="#i-arrow"/></svg></span>
+          </div>
+        </article>
+
+        <article class="model-card" onclick="openDrawer()" tabindex="0" role="button" aria-label="Select intfloat/multilingual-e5-base">
+          <div class="card-head">
+            <div>
+              <div class="model-name">intfloat/multilingual-e5-base</div>
+              <div class="model-author">intfloat · MIT</div>
+            </div>
+            <span class="badge badge-pass"><svg><use href="#i-check"/></svg>Compatible</span>
+          </div>
+          <div class="tag-row">
+            <span class="tag">multilingual</span>
+            <span class="tag">100+ langs</span>
+            <span class="tag">onnx</span>
+          </div>
+          <p class="card-summary">Cross-lingual retrieval across 100+ languages. Reach for this when your corpus isn't only English.</p>
+          <div class="metrics">
+            <div class="metric"><span class="v">768</span><span class="l">dim</span></div>
+            <div class="metric"><span class="v">512</span><span class="l">tokens</span></div>
+            <div class="metric"><span class="v">278 MB</span><span class="l">size</span></div>
+            <div class="metric"><span class="v">2.1M</span><span class="l">↓</span></div>
+          </div>
+          <div class="card-cta">
+            <span class="cta-label">Select this model</span>
+            <span class="cta-arrow"><svg><use href="#i-arrow"/></svg></span>
+          </div>
+        </article>
+
+        <article class="model-card" onclick="openDrawer()" tabindex="0" role="button" aria-label="Select sentence-transformers/all-MiniLM-L12-v2">
+          <div class="card-head">
+            <div>
+              <div class="model-name">sentence-transformers/all-MiniLM-L12-v2</div>
+              <div class="model-author">sentence-transformers · Apache-2.0</div>
+            </div>
+            <span class="badge badge-pass"><svg><use href="#i-check"/></svg>Compatible</span>
+          </div>
+          <div class="tag-row">
+            <span class="tag">en</span>
+            <span class="tag">general</span>
+            <span class="tag">compact</span>
+            <span class="tag">onnx</span>
+          </div>
+          <p class="card-summary">Compact, fast, broadly applicable. The sensible default when you don't yet know what you need.</p>
+          <div class="metrics">
+            <div class="metric"><span class="v">384</span><span class="l">dim</span></div>
+            <div class="metric"><span class="v">256</span><span class="l">tokens</span></div>
+            <div class="metric"><span class="v">134 MB</span><span class="l">size</span></div>
+            <div class="metric"><span class="v">11M</span><span class="l">↓</span></div>
+          </div>
+          <div class="card-cta">
+            <span class="cta-label">Select this model</span>
+            <span class="cta-arrow"><svg><use href="#i-arrow"/></svg></span>
+          </div>
+        </article>
+
+        <article class="model-card" onclick="openDrawer()" tabindex="0" role="button" aria-label="Select Snowflake/snowflake-arctic-embed-l">
+          <div class="card-head">
+            <div>
+              <div class="model-name">Snowflake/snowflake-arctic-embed-l</div>
+              <div class="model-author">Snowflake · Apache-2.0</div>
+            </div>
+            <span class="badge badge-warn"><svg><use href="#i-warn"/></svg>Warning</span>
+          </div>
+          <div class="tag-row">
+            <span class="tag">en</span>
+            <span class="tag">retrieval</span>
+            <span class="tag">large</span>
+          </div>
+          <p class="card-summary">Strong English retrieval. Approaches the 1 GB LOAD_ONNX_MODEL cap; int8 quantization recommended.</p>
+          <div class="metrics">
+            <div class="metric"><span class="v">1024</span><span class="l">dim</span></div>
+            <div class="metric"><span class="v">512</span><span class="l">tokens</span></div>
+            <div class="metric"><span class="v">872 MB</span><span class="l">size</span></div>
+            <div class="metric"><span class="v">980k</span><span class="l">↓</span></div>
+          </div>
+          <div class="card-cta">
+            <span class="cta-label">Review &amp; select</span>
+            <span class="cta-arrow"><svg><use href="#i-arrow"/></svg></span>
+          </div>
+        </article>
+      </div>
+
+      <div class="section-head">
+        <h2>All embedding models · sorted by downloads</h2>
+        <span class="meta">Showing top 8 of 312</span>
+      </div>
+
+      <div class="cat-table">
+        <div class="cat-row head">
+          <div>
+            <span class="col-help" tabindex="0">
+              Model <span class="qmark">?</span>
+              <span class="tip-rich" role="tooltip">
+                <p>The Hugging Face model identifier (author/model-name) and the publishing organization. This is the canonical reference used to download the model and to fill the <code>source</code> field in the generated <code>manifest.json</code> and SQL script.</p>
+                <p>Click any row to open the model detail drawer with the pre-flight report.</p>
+                <div class="tip-divider"></div>
+                <span class="tip-doc-label">Oracle docs</span>
+                <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html" target="_blank" rel="noopener">ONNX Pipeline Models for text embedding ↗</a></p>
+              </span>
+            </span>
+          </div>
+          <div>
+            <span class="col-help" tabindex="0">
+              Dimensions <span class="qmark">?</span>
+              <span class="tip-rich" role="tooltip">
+                <p>The size of the embedding vector this model produces, in floating-point numbers. Larger dimensions can capture finer semantic distinctions but consume more storage in Oracle and more memory at query time.</p>
+                <p>Common values: 384, 768, 1024, 1536. Oracle's <code>VECTOR</code> data type stores the dimension count as part of the column definition (<code>VECTOR(1024, FLOAT32)</code>), so picking a model's dimensions early matters for your schema.</p>
+                <div class="tip-divider"></div>
+                <span class="tip-doc-label">Oracle docs</span>
+                <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/cncpt/artificial-intelligence-oracle-database.html" target="_blank" rel="noopener">AI in Oracle AI Database (Concepts) ↗</a></p>
+              </span>
+            </span>
+          </div>
+          <div>
+            <span class="col-help" tabindex="0">
+              Tokens <span class="qmark">?</span>
+              <span class="tip-rich" role="tooltip">
+                <p>The longest piece of text the model can read in a single embedding call. Anything longer is silently truncated. Most models cap at 512 tokens (~350 words); long-context models go to 8192 or 32k.</p>
+                <p>Smaller limits force more aggressive chunking, which often produces <strong>sharper</strong> retrieval. Larger limits let you embed bigger semantic units at the cost of fuzzier vectors. Use <code>VECTOR_CHUNKS</code> in SQL to chunk source text before embedding.</p>
+                <div class="tip-divider"></div>
+                <span class="tip-doc-label">Oracle docs</span>
+                <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/23/vecse/oracle-ai-vector-search-sql-functions.html" target="_blank" rel="noopener">VECTOR_CHUNKS &amp; VECTOR_EMBEDDING SQL functions ↗</a></p>
+              </span>
+            </span>
+          </div>
+          <div>
+            <span class="col-help" tabindex="0">
+              Size <span class="qmark">?</span>
+              <span class="tip-rich" role="tooltip">
+                <p>Total size of the model weights on disk. Oracle's <code>DBMS_VECTOR.LOAD_ONNX_MODEL</code> caps loadable files at 1 GB; ONNX Forge blocks anything over 950 MB without quantization.</p>
+                <p>Smaller is also faster to load and cheaper to host. If a model you want is too big, try Int8 quantization on the Configure screen, it typically reduces size by ~75% with minimal quality impact.</p>
+                <div class="tip-divider"></div>
+                <span class="tip-doc-label">Oracle docs</span>
+                <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html" target="_blank" rel="noopener">LOAD_ONNX_MODEL constraints ↗</a></p>
+              </span>
+            </span>
+          </div>
+          <div>
+            <span class="col-help" tabindex="0">
+              License <span class="qmark">?</span>
+              <span class="tip-rich" role="tooltip">
+                <p>The legal license under which the model is published. ONNX Forge passes the original license through into the bundle's <code>README.md</code> verbatim, so downstream consumers know what they're getting.</p>
+                <p>Permissive licenses (MIT, Apache-2.0, BSD-*, CC-BY-*, OpenRAIL) are on the pre-approved list. Unrecognized licenses produce a pre-flight warning so you can review before shipping.</p>
+                <div class="tip-divider"></div>
+                <span class="tip-doc-label">More info</span>
+                <p><a href="https://www.oracle.com/database/ai-vector-search/" target="_blank" rel="noopener">Oracle AI Vector Search overview ↗</a></p>
+              </span>
+            </span>
+          </div>
+          <div>
+            <span class="col-help" tabindex="0">
+              Downloads <span class="qmark">?</span>
+              <span class="tip-rich" role="tooltip">
+                <p>Hugging Face download count over the last 30 days. A rough proxy for community trust and production usage.</p>
+                <p>High-download models are more likely to have been battle-tested across the architectures and edge cases that matter for RAG and similarity search. Not a substitute for evaluating quality on your own corpus, but a reasonable first filter.</p>
+              </span>
+            </span>
+          </div>
+          <div>
+            <span class="col-help tip-right" tabindex="0">
+              Status <span class="qmark">?</span>
+              <span class="tip-rich" role="tooltip">
+                <p>The result of ONNX Forge's pre-flight check against Oracle AI Database:</p>
+                <p><strong>Compatible:</strong> passes every check; ready to convert.<br><strong>Quantize:</strong> over the size threshold but will fit with Int8 or FP16.<br><strong>Custom code:</strong> <code>trust_remote_code</code> is required; review before proceeding.<br><strong>&gt;1 GB:</strong> exceeds Oracle's <code>LOAD_ONNX_MODEL</code> hard cap.</p>
+                <div class="tip-divider"></div>
+                <span class="tip-doc-label">Oracle docs</span>
+                <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html" target="_blank" rel="noopener">Supported architectures &amp; constraints ↗</a></p>
+              </span>
+            </span>
+          </div>
+          <div></div>
+        </div>
+        <div class="cat-row" onclick="openDrawer()" tabindex="0" role="button">
+          <div class="cat-cell"><span class="name">BAAI/bge-base-en-v1.5</span><span class="author">BAAI</span></div>
+          <div class="cat-cell"><span class="num">768</span></div>
+          <div class="cat-cell"><span class="num">512</span></div>
+          <div class="cat-cell"><span class="num">218 MB</span></div>
+          <div class="cat-cell"><span class="lic">MIT</span></div>
+          <div class="cat-cell"><span class="num">3.8M</span></div>
+          <div><span class="badge badge-pass"><svg><use href="#i-check"/></svg>Compatible</span></div>
+          <div class="cat-cell row-chev"><svg><use href="#i-arrow"/></svg></div>
+        </div>
+        <div class="cat-row" onclick="openDrawer()" tabindex="0" role="button">
+          <div class="cat-cell"><span class="name">intfloat/e5-large-v2</span><span class="author">intfloat</span></div>
+          <div class="cat-cell"><span class="num">1024</span></div>
+          <div class="cat-cell"><span class="num">512</span></div>
+          <div class="cat-cell"><span class="num">438 MB</span></div>
+          <div class="cat-cell"><span class="lic">MIT</span></div>
+          <div class="cat-cell"><span class="num">2.4M</span></div>
+          <div><span class="badge badge-pass"><svg><use href="#i-check"/></svg>Compatible</span></div>
+          <div class="cat-cell row-chev"><svg><use href="#i-arrow"/></svg></div>
+        </div>
+        <div class="cat-row" onclick="openDrawer()" tabindex="0" role="button">
+          <div class="cat-cell"><span class="name">thenlper/gte-large</span><span class="author">thenlper</span></div>
+          <div class="cat-cell"><span class="num">1024</span></div>
+          <div class="cat-cell"><span class="num">512</span></div>
+          <div class="cat-cell"><span class="num">434 MB</span></div>
+          <div class="cat-cell"><span class="lic">MIT</span></div>
+          <div class="cat-cell"><span class="num">1.6M</span></div>
+          <div><span class="badge badge-pass"><svg><use href="#i-check"/></svg>Compatible</span></div>
+          <div class="cat-cell row-chev"><svg><use href="#i-arrow"/></svg></div>
+        </div>
+        <div class="cat-row" onclick="openDrawer()" tabindex="0" role="button">
+          <div class="cat-cell"><span class="name">mixedbread-ai/mxbai-embed-large-v1</span><span class="author">mixedbread-ai</span></div>
+          <div class="cat-cell"><span class="num">1024</span></div>
+          <div class="cat-cell"><span class="num">512</span></div>
+          <div class="cat-cell"><span class="num">670 MB</span></div>
+          <div class="cat-cell"><span class="lic">Apache-2.0</span></div>
+          <div class="cat-cell"><span class="num">890k</span></div>
+          <div><span class="badge badge-warn"><svg><use href="#i-warn"/></svg>Quantize</span></div>
+          <div class="cat-cell row-chev"><svg><use href="#i-arrow"/></svg></div>
+        </div>
+        <div class="cat-row" onclick="openDrawer()" tabindex="0" role="button">
+          <div class="cat-cell"><span class="name">nomic-ai/nomic-embed-text-v1.5</span><span class="author">nomic-ai</span></div>
+          <div class="cat-cell"><span class="num">768</span></div>
+          <div class="cat-cell"><span class="num">8192</span></div>
+          <div class="cat-cell"><span class="num">524 MB</span></div>
+          <div class="cat-cell"><span class="lic">Apache-2.0</span></div>
+          <div class="cat-cell"><span class="num">760k</span></div>
+          <div><span class="badge badge-warn"><svg><use href="#i-warn"/></svg>Custom code</span></div>
+          <div class="cat-cell row-chev"><svg><use href="#i-arrow"/></svg></div>
+        </div>
+        <div class="cat-row" onclick="openDrawer()" tabindex="0" role="button">
+          <div class="cat-cell"><span class="name">jinaai/jina-embeddings-v2-base-en</span><span class="author">jinaai</span></div>
+          <div class="cat-cell"><span class="num">768</span></div>
+          <div class="cat-cell"><span class="num">8192</span></div>
+          <div class="cat-cell"><span class="num">274 MB</span></div>
+          <div class="cat-cell"><span class="lic">Apache-2.0</span></div>
+          <div class="cat-cell"><span class="num">520k</span></div>
+          <div><span class="badge badge-pass"><svg><use href="#i-check"/></svg>Compatible</span></div>
+          <div class="cat-cell row-chev"><svg><use href="#i-arrow"/></svg></div>
+        </div>
+        <div class="cat-row" onclick="openDrawer()" tabindex="0" role="button">
+          <div class="cat-cell"><span class="name">Alibaba-NLP/gte-Qwen2-1.5B-instruct</span><span class="author">Alibaba-NLP</span></div>
+          <div class="cat-cell"><span class="num">1536</span></div>
+          <div class="cat-cell"><span class="num">32k</span></div>
+          <div class="cat-cell"><span class="num">3.1 GB</span></div>
+          <div class="cat-cell"><span class="lic">Apache-2.0</span></div>
+          <div class="cat-cell"><span class="num">340k</span></div>
+          <div><span class="badge badge-block"><svg><use href="#i-block"/></svg>>1 GB</span></div>
+          <div class="cat-cell row-chev"><svg><use href="#i-arrow"/></svg></div>
+        </div>
+        <div class="cat-row" onclick="openDrawer()" tabindex="0" role="button">
+          <div class="cat-cell"><span class="name">sentence-transformers/all-mpnet-base-v2</span><span class="author">sentence-transformers</span></div>
+          <div class="cat-cell"><span class="num">768</span></div>
+          <div class="cat-cell"><span class="num">384</span></div>
+          <div class="cat-cell"><span class="num">418 MB</span></div>
+          <div class="cat-cell"><span class="lic">Apache-2.0</span></div>
+          <div class="cat-cell"><span class="num">8.2M</span></div>
+          <div><span class="badge badge-pass"><svg><use href="#i-check"/></svg>Compatible</span></div>
+          <div class="cat-cell row-chev"><svg><use href="#i-arrow"/></svg></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>© 2026 Oracle.</span>
+      <span class="dot">·</span>
+      <a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">Privacy</a>
+      <span class="dot">·</span>
+      <span>ONNX Forge v1.0.0</span>
+      <span class="dot">·</span>
+      <a href="#">Source</a>
+    </footer>
+  </main>
+</div>
+
+<!-- Drawer (model detail) -->
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer">
+  <header class="drawer-head">
+    <button class="drawer-close" onclick="closeDrawer()"><svg><use href="#i-x"/></svg></button>
+    <span class="badge badge-pass" style="margin-bottom:10px"><svg><use href="#i-check"/></svg>Compatible · Oracle-validated</span>
+    <h2 class="drawer-title">BAAI/bge-large-en-v1.5</h2>
+    <div class="drawer-sub">
+      <span>BAAI</span>
+      <span class="dot" style="opacity:.4">·</span>
+      <span>MIT</span>
+      <span class="dot" style="opacity:.4">·</span>
+      <a href="#">View on Hugging Face ↗</a>
+    </div>
+  </header>
+
+  <div class="drawer-body">
+    <section class="drawer-section">
+      <h3>Metadata</h3>
+      <div class="kv-grid">
+        <div class="kv"><span class="k">Dimensions</span><span class="v">1024</span></div>
+        <div class="kv"><span class="k">Max sequence</span><span class="v">512 tokens</span></div>
+        <div class="kv"><span class="k">Architecture</span><span class="v">bert</span></div>
+        <div class="kv"><span class="k">Language</span><span class="v">English</span></div>
+        <div class="kv"><span class="k">Size on disk</span><span class="v">438 MB</span></div>
+        <div class="kv"><span class="k">Downloads (30d)</span><span class="v">4,521,894</span></div>
+      </div>
+    </section>
+
+    <section class="drawer-section">
+      <h3>Pre-flight report</h3>
+      <div style="margin-bottom: 12px">
+        <span class="summary-pill"><svg><use href="#i-check"/></svg>All checks passed</span>
+      </div>
+      <div class="preflight">
+        <div class="pf-row">
+          <div class="pf-icon pass"><svg><use href="#i-check"/></svg></div>
+          <div>
+            <div class="pf-name">Architecture recognized</div>
+            <div class="pf-msg">bert · supported by OML4Py augmentation</div>
+          </div>
+          <div class="pf-detail">PASS</div>
+        </div>
+        <div class="pf-row">
+          <div class="pf-icon pass"><svg><use href="#i-check"/></svg></div>
+          <div>
+            <div class="pf-name">Tokenizer present</div>
+            <div class="pf-msg">tokenizer.json + vocab.txt detected</div>
+          </div>
+          <div class="pf-detail">PASS</div>
+        </div>
+        <div class="pf-row">
+          <div class="pf-icon pass"><svg><use href="#i-check"/></svg></div>
+          <div>
+            <div class="pf-name">Pooling layer</div>
+            <div class="pf-msg">Mean pooling specified in 1_Pooling/config.json</div>
+          </div>
+          <div class="pf-detail">PASS</div>
+        </div>
+        <div class="pf-row">
+          <div class="pf-icon pass"><svg><use href="#i-check"/></svg></div>
+          <div>
+            <div class="pf-name">Size under 950 MB cap</div>
+            <div class="pf-msg">438 MB · 46% headroom under LOAD_ONNX_MODEL limit</div>
+          </div>
+          <div class="pf-detail">PASS</div>
+        </div>
+        <div class="pf-row">
+          <div class="pf-icon pass"><svg><use href="#i-check"/></svg></div>
+          <div>
+            <div class="pf-name">License permissive</div>
+            <div class="pf-msg">MIT · on the allowlist</div>
+          </div>
+          <div class="pf-detail">PASS</div>
+        </div>
+        <div class="pf-row">
+          <div class="pf-icon pass"><svg><use href="#i-check"/></svg></div>
+          <div>
+            <div class="pf-name">No remote code required</div>
+            <div class="pf-msg">trust_remote_code = false</div>
+          </div>
+          <div class="pf-detail">PASS</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="drawer-section">
+      <h3>Model card excerpt</h3>
+      <p style="color:var(--color-text-secondary); font-size:13px; line-height:1.6; margin:0;">
+        BGE-Large-EN-v1.5 is a 1024-dimensional sentence embedding model trained on a large corpus of English text pairs. It performs strongly on MTEB retrieval benchmarks and is widely used as the English embedding default in production RAG systems.
+        <a href="#"> Read full card on Hugging Face ↗</a>
+      </p>
+    </section>
+  </div>
+
+  <footer class="drawer-foot">
+    <button class="btn btn-ghost" onclick="closeDrawer()">Cancel</button>
+    <button class="btn btn-primary glow" onclick="showScreen('configure')">
+      Convert →
+    </button>
+  </footer>
+</aside>
+</div><!-- /screen-browser -->
+
+
+<!-- ==================================================
+     SCREEN: Configure Conversion (the ONNX bundle generator)
+     ================================================== -->
+<div class="screen" id="screen-configure">
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="oracle-o" viewBox="0 0 64 32"><use href="#i-oracle-o"/></svg>
+      </div>
+      <div class="brand-wordmark">ONNX Forge</div>
+      <span class="brand-tag">v1.0</span>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item active" onclick="showScreen('browser')">
+        <svg><use href="#i-grid"/></svg> Models
+      </button>
+      <button class="nav-item" onclick="showScreen('history')">
+        <svg><use href="#i-history"/></svg> History
+      </button>
+      <button class="nav-item" onclick="showScreen('settings')">
+        <svg><use href="#i-settings"/></svg> Settings
+      </button>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Recent jobs</div>
+      <div class="recent">
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">all_MiniLM_L12_v2</span>
+          <span class="kbd">3h</span>
+        </div>
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">gte_base_en</span>
+          <span class="kbd">yest</span>
+        </div>
+      </div>
+    </div>
+    <div class="sidebar-foot">
+      <button class="theme-toggle">
+        <svg><use href="#i-moon"/></svg>
+        <span>Dark</span>
+      </button>
+      <span class="ver">v1.0.0</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <nav class="crumbs">
+        <span>Models</span>
+        <span class="sep">/</span>
+        <span>BAAI/bge-large-en-v1.5</span>
+        <span class="sep">/</span>
+        <span class="here">Configure conversion</span>
+      </nav>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost" onclick="showScreen('browser')">
+          ← Back
+        </button>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="hero" style="margin-bottom:18px">
+        <div>
+          <h1 class="hero-title" style="font-size:30px">Configure <em>your ONNX bundle.</em></h1>
+          <p class="hero-sub" style="font-size:13.5px">Pick the knobs you care about. Defaults are tuned for Oracle AI Database. The output is a zip with the .onnx file, a README, and a SQL script ready to run.</p>
+        </div>
+      </div>
+
+      <div class="configure-wrap">
+
+        <!-- LEFT: configuration form -->
+        <div>
+          <div class="source-strip">
+            <div class="src-glyph">BGE</div>
+            <div class="src-info">
+              <div class="src-name">BAAI/bge-large-en-v1.5</div>
+              <div class="src-meta">
+                1024-dim · 512 tokens · bert · MIT · 438 MB ·
+                <a href="#">view on Hugging Face ↗</a>
+              </div>
+            </div>
+            <div class="src-actions">
+              <span class="badge badge-pass"><svg><use href="#i-check"/></svg>Pre-flight passed</span>
+            </div>
+          </div>
+
+          <div class="configure-card">
+
+            <!-- Section 1: identity -->
+            <div class="config-section">
+              <h3><span class="num">1</span> Identity</h3>
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Target model name <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>The name your Oracle database will store this model under. Used as the <code>model_name</code> parameter when <code>DBMS_VECTOR.LOAD_ONNX_MODEL</code> imports the file, and as the model reference in every subsequent <code>VECTOR_EMBEDDING(...)</code> call.</p>
+                      <p>Must be a valid Oracle identifier: uppercase, letters/digits/underscores, ≤128 characters. ONNX Forge auto-sanitizes from the Hugging Face id, but you can rename it.</p>
+                      <div class="tip-divider"></div>
+                      <span class="tip-doc-label">Oracle docs</span>
+                      <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html" target="_blank" rel="noopener">LOAD_ONNX_MODEL procedure ↗</a></p>
+                    </span>
+                  </span>
+                  <span class="opt">required · used by LOAD_ONNX_MODEL</span>
+                </div>
+                <div class="field-input">
+                  <input type="text" value="BAAI_BGE_LARGE_EN_V1_5" />
+                </div>
+                <div class="field-help">
+                  This is the name Oracle will store the model under. Auto-sanitized from the Hugging Face id; you can rename it.
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 2: tokenization & pooling -->
+            <div class="config-section">
+              <h3><span class="num">2</span> Tokenization &amp; pooling</h3>
+
+              <div class="field-row">
+                <div class="field">
+                  <div class="field-label">
+                    <span class="col-help in-form" tabindex="0">
+                      Max sequence length <span class="qmark">?</span>
+                      <span class="tip-rich" role="tooltip">
+                        <p>The longest piece of text the model will read in a single embedding call. Any input longer than this gets silently truncated by the tokenizer before being embedded.</p>
+                        <p>Shorter limits force more aggressive chunking, which usually produces <strong>sharper</strong> retrieval vectors. Longer limits let you embed larger semantic units but make each vector fuzzier. For most RAG workloads, 256-512 tokens is the sweet spot.</p>
+                        <p>v1 caps this at 512 tokens regardless of the model's native maximum. Long-context support (8192, 32k) is on the v2 roadmap.</p>
+                        <div class="tip-divider"></div>
+                        <span class="tip-doc-label">Oracle docs</span>
+                        <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/23/vecse/oracle-ai-vector-search-sql-functions.html" target="_blank" rel="noopener">VECTOR_CHUNKS &amp; VECTOR_EMBEDDING SQL functions ↗</a></p>
+                      </span>
+                    </span>
+                    <span class="opt">tokens · capped at 512 in v1</span>
+                  </div>
+                  <div class="field-input">
+                    <input type="text" value="512" />
+                    <div class="stepper-btns">
+                      <button aria-label="increment"><svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><polyline points="1.5 5 4 2.5 6.5 5"/></svg></button>
+                      <button aria-label="decrement"><svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><polyline points="1.5 3 4 5.5 6.5 3"/></svg></button>
+                    </div>
+                    <span class="suffix">tokens</span>
+                  </div>
+                  <div class="field-help">Inputs longer than this are truncated. Defaults to the model's native max.</div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label">
+                    <span class="col-help in-form" tabindex="0">
+                      Pooling strategy <span class="qmark">?</span>
+                      <span class="tip-rich" role="tooltip">
+                        <p>How the model combines per-token embeddings into a single fixed-size vector. Most sentence-transformer models use <strong>mean</strong> (average across all tokens), which is what ONNX Forge bakes into the augmented graph for Oracle.</p>
+                        <p><strong>Mean</strong>: average of all token vectors. Best default for retrieval.</p>
+                        <p><strong>CLS</strong>: use the <code>[CLS]</code> token's vector. Some BERT-style classification models expect this.</p>
+                        <p><strong>Max</strong>: element-wise max across tokens. Rare; mostly legacy.</p>
+                        <p>Auto-detected from the model's <code>1_Pooling/config.json</code> when present. Override only if you know the model card specifies otherwise.</p>
+                        <div class="tip-divider"></div>
+                        <span class="tip-doc-label">Oracle docs</span>
+                        <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html" target="_blank" rel="noopener">ONNX Pipeline Models for text embedding ↗</a></p>
+                      </span>
+                    </span>
+                    <span class="opt">auto-detected from model card</span>
+                  </div>
+                  <div class="segmented" style="--cols: 3">
+                    <button class="seg-opt active">
+                      Mean
+                      <span class="seg-sub">default</span>
+                    </button>
+                    <button class="seg-opt">
+                      CLS
+                      <span class="seg-sub">[CLS] token</span>
+                    </button>
+                    <button class="seg-opt">
+                      Max
+                      <span class="seg-sub">max-over-time</span>
+                    </button>
+                  </div>
+                  <div class="field-help">Mean pooling matches what BGE's model card specifies.</div>
+                </div>
+              </div>
+
+              <div class="field" style="margin-top:18px">
+                <div class="toggle-field">
+                  <div class="tf-info">
+                    <div class="tf-title">
+                      <span class="col-help in-form" tabindex="0" style="font-weight:600">
+                        L2 normalization <span class="qmark">?</span>
+                        <span class="tip-rich" role="tooltip">
+                          <p>Scales every output embedding so that its Euclidean length equals 1. After normalization, cosine similarity between two vectors is equivalent to their dot product, which is faster to compute and what Oracle's <code>VECTOR_DISTANCE(..., COSINE)</code> uses internally.</p>
+                          <p>Leave this <strong>on</strong> for almost all retrieval and similarity workloads in Oracle AI Database. Turn it off only if downstream code specifically expects unnormalized vectors (rare).</p>
+                          <p>This step is baked into the ONNX graph by OML4Py's augmentation, so the database doesn't have to normalize at query time.</p>
+                          <div class="tip-divider"></div>
+                          <span class="tip-doc-label">Oracle docs</span>
+                          <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/" target="_blank" rel="noopener">AI Vector Search User's Guide (26ai) ↗</a></p>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="tf-sub">Normalizes output vectors to unit length. Recommended for cosine similarity searches in Oracle AI Database.</div>
+                  </div>
+                  <div class="toggle-control"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 3: quantization & export -->
+            <div class="config-section">
+              <h3><span class="num">3</span> Quantization &amp; export</h3>
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Quantization <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>Compresses the model's weights to a smaller numeric format, trading a small amount of accuracy for a much smaller file size and faster inference. Useful when a model approaches Oracle's 1 GB <code>LOAD_ONNX_MODEL</code> limit.</p>
+                      <p><strong>None (FP32)</strong>: full 32-bit floating point. Highest accuracy, largest file. Pick this when the model already fits comfortably.</p>
+                      <p><strong>Int8</strong>: 8-bit integer weights via dynamic quantization. ~75% size reduction, ~2-4× faster inference, slight quality loss (typically &lt;1% MTEB delta for sentence-transformer models).</p>
+                      <p><strong>FP16</strong>: half-precision floating point. ~50% size reduction, modest speed gain, near-zero quality loss.</p>
+                      <div class="tip-divider"></div>
+                      <span class="tip-doc-label">Oracle docs</span>
+                      <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html" target="_blank" rel="noopener">ONNX Pipeline Models: Text Embedding ↗</a></p>
+                    </span>
+                  </span>
+                  <span class="opt">none recommended for this model</span>
+                </div>
+                <div class="segmented" style="--cols: 3">
+                  <button class="seg-opt active">
+                    None
+                    <span class="seg-sub">FP32 · full precision</span>
+                    <span class="recommended">Rec</span>
+                  </button>
+                  <button class="seg-opt">
+                    Int8
+                    <span class="seg-sub">~75% smaller</span>
+                  </button>
+                  <button class="seg-opt">
+                    FP16
+                    <span class="seg-sub">~50% smaller</span>
+                  </button>
+                </div>
+                <div class="field-help">This model fits comfortably under the 1 GB LOAD_ONNX_MODEL cap. Quantize only if you want smaller embeddings or faster inference.</div>
+              </div>
+
+              <div class="field-row" style="margin-top:16px">
+                <div class="field">
+                  <div class="field-label">
+                    <span class="col-help in-form tip-up" tabindex="0">
+                      ONNX opset version <span class="qmark">?</span>
+                      <span class="tip-rich" role="tooltip">
+                        <p>The version of the ONNX operator set (opset) used to encode the model graph. Newer opsets define more operators and refinements; older opsets are more broadly supported. Oracle AI Database supports opset 14 and above.</p>
+                        <p>The default of <code>14</code> is the sweet spot: it covers every operator the augmented sentence-transformer graphs need (mean pooling, L2 normalization, tokenizer ops) while remaining compatible across all 23ai and 26ai builds.</p>
+                        <p>Raise this only if you're using a model architecture that requires newer ops. Lowering is rarely useful and may cause export to fail.</p>
+                        <div class="tip-divider"></div>
+                        <span class="tip-doc-label">More info</span>
+                        <p><a href="https://onnx.ai/onnx/intro/" target="_blank" rel="noopener">ONNX opset reference ↗</a></p>
+                      </span>
+                    </span>
+                    <span class="opt">default 14</span>
+                  </div>
+                  <div class="field-input">
+                    <input type="text" value="14" />
+                    <div class="stepper-btns">
+                      <button><svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><polyline points="1.5 5 4 2.5 6.5 5"/></svg></button>
+                      <button><svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><polyline points="1.5 3 4 5.5 6.5 3"/></svg></button>
+                    </div>
+                  </div>
+                  <div class="field-help">Oracle AI Database supports opset 14+. Don't change unless you have a reason.</div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label">
+                    <span class="col-help in-form tip-up" tabindex="0">
+                      Output bundle filename <span class="qmark">?</span>
+                      <span class="tip-rich" role="tooltip">
+                        <p>The name of the zip file ONNX Forge will produce when conversion completes. Auto-generated as <code>&lt;target_name&gt;_&lt;YYYY-MM-DD&gt;_&lt;HHMM&gt;.zip</code> so multiple conversions of the same model don't overwrite each other.</p>
+                        <p>The zip contains four files: the <code>.onnx</code> model, a <code>README.md</code> with quickstart instructions for 23ai/26ai and Autonomous Database, a <code>load_model.sql</code> templated script with the <code>DBMS_VECTOR.LOAD_ONNX_MODEL</code> call and a smoke-test query, and a <code>manifest.json</code> recording the conversion parameters and source-model hash.</p>
+                        <p>Bundles are retained in your local <code>/data/outputs</code> volume per your retention setting (default: keep the last 5).</p>
+                      </span>
+                    </span>
+                    <span class="opt">read-only</span>
+                  </div>
+                  <div class="field-input" style="opacity:0.7">
+                    <input type="text" value="BAAI_BGE_LARGE_EN_V1_5_2026-05-12_1842.zip" readonly />
+                  </div>
+                  <div class="field-help">Generated automatically. Available for download as soon as the conversion finishes.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 4: Advanced disclosure (v2 placeholder) -->
+            <div class="config-section">
+              <h3><span class="num">4</span> Advanced</h3>
+              <div class="advanced-disclosure" aria-disabled="true">
+                <svg class="chev"><use href="#i-chevron-down"/></svg>
+                <span class="label-strong">Advanced graph editing &amp; custom layers</span>
+                <span style="color:var(--color-text-muted)">: custom tokenizers, layer insertion, opset overrides per layer</span>
+                <span class="pill">v2</span>
+              </div>
+            </div>
+
+            <!-- Footer with CTA -->
+            <div class="config-footer">
+              <div class="footer-sum">
+                Output:&nbsp;<strong>BAAI_BGE_LARGE_EN_V1_5.onnx</strong>&nbsp;· <strong>~438 MB</strong> · <strong>1024-dim</strong>
+              </div>
+              <div style="display:flex; gap:10px">
+                <button class="btn btn-ghost" onclick="showScreen('browser')">Cancel</button>
+                <button class="btn btn-primary glow" onclick="showScreen('progress')">
+                  Start conversion
+                  <svg><use href="#i-arrow"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: summary side panel -->
+        <aside class="summary-side">
+          <div class="summary-card">
+            <h4>Conversion summary</h4>
+            <div class="sum-row"><span class="l">Target name</span><span class="v">BAAI_BGE_LARGE_EN_V1_5</span></div>
+            <div class="sum-row"><span class="l">Dimensions</span><span class="v">1024</span></div>
+            <div class="sum-row"><span class="l">Max tokens</span><span class="v">512</span></div>
+            <div class="sum-row"><span class="l">Pooling</span><span class="v">mean</span></div>
+            <div class="sum-row"><span class="l">Normalize</span><span class="v">on</span></div>
+            <div class="sum-row"><span class="l">Quantization</span><span class="v">none</span></div>
+            <div class="sum-row"><span class="l">ONNX opset</span><span class="v">14</span></div>
+            <div class="sum-row"><span class="l">Target DB</span><span class="v">23ai · 26ai · ADB</span></div>
+          </div>
+
+          <div class="summary-output">
+            <h4>Bundle contents</h4>
+            <div class="bundle-tree">
+              📦 <span class="name">BAAI_BGE_LARGE_EN_V1_5_2026-05-12.zip</span><br>
+              ├─ <span class="name">BAAI_BGE_LARGE_EN_V1_5.onnx</span><span class="size">438 MB</span><br>
+              ├─ <span class="name">README.md</span><span class="size">8 KB</span><br>
+              ├─ <span class="name">load_model.sql</span><span class="size">3 KB</span><br>
+              └─ <span class="name">manifest.json</span><span class="size">1 KB</span>
+            </div>
+            <div class="est-size">
+              <span class="l">Estimated zip</span>
+              <span class="v">~412 MB</span>
+            </div>
+          </div>
+
+          <div class="summary-card" style="padding:14px 16px">
+            <div style="font-size: 12px; color: var(--color-text-muted); line-height:1.55">
+              <strong style="color:var(--color-text-secondary); font-weight:600;">⏱ Conversion typically takes 1-3 minutes</strong> on a developer laptop. You can cancel mid-flight; no partial output is written.
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>© 2026 Oracle.</span>
+      <span class="dot">·</span>
+      <a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">Privacy</a>
+      <span class="dot">·</span>
+      <span>ONNX Forge v1.0.0</span>
+      <span class="dot">·</span>
+      <a href="#">Source</a>
+    </footer>
+  </main>
+</div>
+</div><!-- /screen-configure -->
+
+
+<!-- ==================================================
+     SCREEN: Conversion Progress
+     ================================================== -->
+<div class="screen" id="screen-progress">
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="oracle-o" viewBox="0 0 64 32"><use href="#i-oracle-o"/></svg>
+      </div>
+      <div class="brand-wordmark">ONNX Forge</div>
+      <span class="brand-tag">v1.0</span>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item" onclick="showScreen('browser')">
+        <svg><use href="#i-grid"/></svg> Models
+      </button>
+      <button class="nav-item active" onclick="showScreen('history')">
+        <svg><use href="#i-history"/></svg> History
+      </button>
+      <button class="nav-item" onclick="showScreen('settings')">
+        <svg><use href="#i-settings"/></svg> Settings
+      </button>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Recent jobs</div>
+      <div class="recent">
+        <div class="recent-item running" style="background: var(--color-surface-3)">
+          <span class="status-dot"></span>
+          <span class="name">BAAI_BGE_LARGE_EN</span>
+          <span class="kbd">now</span>
+        </div>
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">all_MiniLM_L12_v2</span>
+          <span class="kbd">3h</span>
+        </div>
+      </div>
+    </div>
+    <div class="sidebar-foot">
+      <button class="theme-toggle">
+        <svg><use href="#i-moon"/></svg>
+        <span>Dark</span>
+      </button>
+      <span class="ver">v1.0.0</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <nav class="crumbs">
+        <span>History</span>
+        <span class="sep">/</span>
+        <span class="here">Converting BAAI_BGE_LARGE_EN</span>
+      </nav>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost" onclick="showScreen('browser')">Back to browser</button>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="progress-wrap">
+        <div class="progress-header">
+          <div>
+            <div class="conv-name">BAAI_BGE_LARGE_EN_V1_5</div>
+            <div class="conv-source">from BAAI/bge-large-en-v1.5 · 1024 dim · mean pool · L2 · onnx opset 14</div>
+          </div>
+          <div class="progress-elapsed">⏱ 00:01:42 elapsed</div>
+        </div>
+
+        <div class="stepper">
+          <div class="step done">
+            <div class="step-num"><span class="step-num-label">1</span></div>
+            <div class="step-label">Download model from Hugging Face</div>
+            <div class="step-note">438 MB · 14.2 MB/s</div>
+          </div>
+          <div class="step done">
+            <div class="step-num"><span class="step-num-label">2</span></div>
+            <div class="step-label">Load model and tokenizer</div>
+            <div class="step-note">bert · sentence-transformers</div>
+          </div>
+          <div class="step done">
+            <div class="step-num"><span class="step-num-label">3</span></div>
+            <div class="step-label">Apply Oracle augmentation</div>
+            <div class="step-note">tokenizer baked in · mean pool · normalize</div>
+          </div>
+          <div class="step active">
+            <div class="step-num"><span class="step-num-label">4</span></div>
+            <div class="step-label">Export to ONNX</div>
+            <div class="step-note">opset 14 · 72%</div>
+          </div>
+          <div class="step">
+            <div class="step-num"><span class="step-num-label">5</span></div>
+            <div class="step-label">Quantize (skipped)</div>
+            <div class="step-note">none selected</div>
+          </div>
+          <div class="step">
+            <div class="step-num"><span class="step-num-label">6</span></div>
+            <div class="step-label">Validate ONNX file</div>
+            <div class="step-note">smoke inference · shape · 1 GB cap</div>
+          </div>
+          <div class="step">
+            <div class="step-num"><span class="step-num-label">7</span></div>
+            <div class="step-label">Generate SQL script and README</div>
+            <div class="step-note">23ai / 26ai / ADB variants</div>
+          </div>
+          <div class="step">
+            <div class="step-num"><span class="step-num-label">8</span></div>
+            <div class="step-label">Package zip bundle</div>
+            <div class="step-note">.onnx + README.md + load_model.sql + manifest.json</div>
+          </div>
+        </div>
+
+        <div class="log-tail">
+          <div><span class="ts">18:42:01</span><span class="lv-info">INFO</span> Downloading model files from huggingface.co…</div>
+          <div><span class="ts">18:42:34</span><span class="lv-ok">OK</span> Snapshot complete: 438.2 MB across 6 files.</div>
+          <div><span class="ts">18:42:35</span><span class="lv-info">INFO</span> Loading SentenceTransformer model · architecture=bert</div>
+          <div><span class="ts">18:42:41</span><span class="lv-ok">OK</span> Tokenizer loaded · vocab size 30522 · max_seq_length 512</div>
+          <div><span class="ts">18:42:42</span><span class="lv-info">INFO</span> Augmenting graph: tokenizer-in-model · pooling=mean · normalize=true</div>
+          <div><span class="ts">18:43:08</span><span class="lv-ok">OK</span> Augmented graph ready · output dim=1024</div>
+          <div><span class="ts">18:43:09</span><span class="lv-info">INFO</span> Exporting to ONNX (opset=14)…</div>
+          <div><span class="ts">18:43:38</span><span class="lv-info">INFO</span> Optimizing graph · 412 nodes → 397 nodes</div>
+          <div><span class="ts">18:43:43</span><span class="lv-info">INFO</span> Writing ONNX file…</div>
+        </div>
+
+        <div class="progress-actions">
+          <button class="btn btn-ghost">Cancel</button>
+          <div style="display:flex; align-items:center; gap:14px">
+            <div style="font-size:13px; color: var(--color-text-muted)">
+              Estimated 30 seconds remaining
+            </div>
+            <button class="btn btn-secondary" onclick="showScreen('success')" title="Demo only: in real use the screen auto-advances when conversion completes">
+              Preview success screen →
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>© 2026 Oracle.</span>
+      <span class="dot">·</span>
+      <a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">Privacy</a>
+      <span class="dot">·</span>
+      <span>ONNX Forge v1.0.0</span>
+      <span class="dot">·</span>
+      <a href="#">Source</a>
+    </footer>
+  </main>
+</div>
+</div><!-- /screen-progress -->
+
+
+<!-- ==================================================
+     SCREEN: Conversion Success
+     ================================================== -->
+<div class="screen" id="screen-success">
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="oracle-o" viewBox="0 0 64 32"><use href="#i-oracle-o"/></svg>
+      </div>
+      <div class="brand-wordmark">ONNX Forge</div>
+      <span class="brand-tag">v1.0</span>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item" onclick="showScreen('browser')">
+        <svg><use href="#i-grid"/></svg> Models
+      </button>
+      <button class="nav-item active" onclick="showScreen('history')">
+        <svg><use href="#i-history"/></svg> History
+      </button>
+      <button class="nav-item" onclick="showScreen('settings')">
+        <svg><use href="#i-settings"/></svg> Settings
+      </button>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Recent jobs</div>
+      <div class="recent">
+        <div class="recent-item" style="background: var(--color-surface-3)">
+          <span class="status-dot"></span>
+          <span class="name">BAAI_BGE_LARGE_EN</span>
+          <span class="kbd">now</span>
+        </div>
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">all_MiniLM_L12_v2</span>
+          <span class="kbd">3h</span>
+        </div>
+      </div>
+    </div>
+    <div class="sidebar-foot">
+      <button class="theme-toggle">
+        <svg><use href="#i-moon"/></svg>
+        <span>Dark</span>
+      </button>
+      <span class="ver">v1.0.0</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <nav class="crumbs">
+        <span>History</span>
+        <span class="sep">/</span>
+        <span class="here">BAAI_BGE_LARGE_EN_V1_5 · Complete</span>
+      </nav>
+      <div class="topbar-actions">
+        <span class="badge badge-pass" style="font-size:10.5px"><svg><use href="#i-check"/></svg>Conversion complete</span>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="success-wrap">
+
+        <!-- Hero -->
+        <div class="success-hero">
+          <div class="success-glyph"><svg><use href="#i-check"/></svg></div>
+          <h1 class="success-title">Your model is <em>ready for Oracle.</em></h1>
+          <p class="success-sub">BAAI_BGE_LARGE_EN_V1_5 converted in 1 minute 58 seconds. The bundle includes the Oracle-augmented ONNX file, a README with quickstart instructions, and a templated SQL script that loads the model via <span style="font-family: var(--font-mono); font-size: 12.5px; color: var(--color-text-secondary);">DBMS_VECTOR.LOAD_ONNX_MODEL</span>.</p>
+        </div>
+
+        <!-- Big download -->
+        <div class="download-card">
+          <div class="zip-icon">.ZIP</div>
+          <div class="zip-info">
+            <div class="zip-name">BAAI_BGE_LARGE_EN_V1_5_2026-05-12_1842.zip</div>
+            <div class="zip-meta">
+              <strong>412 MB</strong> · 4 files · SHA-256 <strong>a8f3...c91d</strong> · ready to upload to your DB server or OCI Object Storage
+            </div>
+          </div>
+          <button class="btn btn-primary glow">
+            <svg><use href="#i-download"/></svg>
+            Download bundle
+          </button>
+        </div>
+
+        <!-- Bundle details + smoke test result -->
+        <div class="success-grid">
+
+          <div class="success-card">
+            <h4>Manifest</h4>
+            <div class="manifest-list">
+              <div class="manifest-row"><span class="k">Source</span><span class="v">BAAI/bge-large-en-v1.5</span></div>
+              <div class="manifest-row"><span class="k">Target name</span><span class="v">BAAI_BGE_LARGE_EN_V1_5</span></div>
+              <div class="manifest-row"><span class="k">Dimensions</span><span class="v">1024</span></div>
+              <div class="manifest-row"><span class="k">Max tokens</span><span class="v">512</span></div>
+              <div class="manifest-row"><span class="k">Pooling</span><span class="v">mean</span></div>
+              <div class="manifest-row"><span class="k">Normalize</span><span class="v">L2 · on</span></div>
+              <div class="manifest-row"><span class="k">Quantization</span><span class="v">none (FP32)</span></div>
+              <div class="manifest-row"><span class="k">ONNX opset</span><span class="v">14</span></div>
+              <div class="manifest-row"><span class="k">Target DB</span><span class="v">23ai · 26ai · ADB</span></div>
+            </div>
+          </div>
+
+          <div class="success-card">
+            <h4>Smoke test passed</h4>
+            <div style="margin-bottom:10px">
+              <span class="summary-pill"><svg><use href="#i-check"/></svg>Validation succeeded</span>
+            </div>
+            <div style="font-size:12.5px; color: var(--color-text-secondary); line-height: 1.55; margin-bottom: 10px;">
+              The augmented ONNX file loads cleanly with <code style="font-family: var(--font-mono); font-size: 11.5px; color: var(--color-text-primary); padding: 1px 5px; background: var(--color-surface-3); border-radius: 3px;">onnx.checker</code> and produces a 1024-dimensional vector for the test input "Hello, Oracle AI Database".
+            </div>
+            <div class="manifest-list">
+              <div class="manifest-row"><span class="k">Output shape</span><span class="v">[1, 1024]</span></div>
+              <div class="manifest-row"><span class="k">Output norm</span><span class="v">1.0 (L2 verified)</span></div>
+              <div class="manifest-row"><span class="k">Inference latency</span><span class="v">21 ms (CPU)</span></div>
+              <div class="manifest-row"><span class="k">File integrity</span><span class="v">PASS</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SQL preview -->
+        <div class="success-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 10px;">
+            <h4 style="margin: 0">SQL script · load_model.sql</h4>
+            <button class="inline-action">Copy</button>
+          </div>
+          <div class="sql-preview"><span class="sql-comment">-- Generated by ONNX Forge · drop-in for Oracle 23ai/26ai or ADB</span>
+<span class="sql-kw">BEGIN</span>
+  <span class="sql-fn">DBMS_VECTOR.DROP_ONNX_MODEL</span>(
+    model_name <span class="sql-kw">=&gt;</span> <span class="sql-str">'BAAI_BGE_LARGE_EN_V1_5'</span>,
+    force      <span class="sql-kw">=&gt;</span> <span class="sql-kw">TRUE</span>);
+<span class="sql-kw">EXCEPTION WHEN OTHERS THEN NULL; END;</span>
+/
+
+<span class="sql-kw">BEGIN</span>
+  <span class="sql-fn">DBMS_VECTOR.LOAD_ONNX_MODEL</span>(
+    directory  <span class="sql-kw">=&gt;</span> <span class="sql-str">'ONNX_DIR'</span>,
+    file_name  <span class="sql-kw">=&gt;</span> <span class="sql-str">'BAAI_BGE_LARGE_EN_V1_5.onnx'</span>,
+    model_name <span class="sql-kw">=&gt;</span> <span class="sql-str">'BAAI_BGE_LARGE_EN_V1_5'</span>,
+    metadata   <span class="sql-kw">=&gt;</span> <span class="sql-fn">JSON</span>(<span class="sql-str">'{"function":"embedding","embeddingOutput":"embedding","input":{"input":["DATA"]}}'</span>));
+<span class="sql-kw">END;</span>
+/
+
+<span class="sql-comment">-- Smoke test: generate an embedding</span>
+<span class="sql-kw">SELECT</span> <span class="sql-fn">VECTOR_EMBEDDING</span>(BAAI_BGE_LARGE_EN_V1_5 <span class="sql-kw">USING</span> <span class="sql-str">'Hello, Oracle AI Database'</span> <span class="sql-kw">AS</span> DATA) <span class="sql-kw">AS</span> embedding
+<span class="sql-kw">FROM</span> dual;
+</div>
+        </div>
+
+        <!-- Next steps -->
+        <div class="success-card">
+          <h4>What's next</h4>
+          <div class="next-steps">
+            <div class="next-step">
+              <div class="step-circle">1</div>
+              <div class="step-body">
+                <strong>Download the zip</strong> and extract it on a server that has access to your Oracle database. The bundle contains four files: the <code>.onnx</code> model, a <code>README.md</code>, the <code>load_model.sql</code> shown above, and a <code>manifest.json</code> for your records.
+              </div>
+            </div>
+            <div class="next-step">
+              <div class="step-circle">2</div>
+              <div class="step-body">
+                For <strong>on-prem 23ai/26ai</strong>: place the <code>.onnx</code> file in a directory your DB has read access to, then run <code>load_model.sql</code>. For <strong>Autonomous Database</strong>: upload the file to OCI Object Storage and uncomment the ADB block in the script.
+              </div>
+            </div>
+            <div class="next-step">
+              <div class="step-circle">3</div>
+              <div class="step-body">
+                Run the smoke-test query at the bottom of <code>load_model.sql</code> to confirm the model is loaded and producing embeddings. You should see a 1024-dimensional vector for the sample input.
+              </div>
+            </div>
+            <div class="next-step">
+              <div class="step-circle">4</div>
+              <div class="step-body">
+                Start using <code>VECTOR_EMBEDDING(BAAI_BGE_LARGE_EN_V1_5 USING ... AS DATA)</code> anywhere you'd normally compute embeddings. Pair it with <code>VECTOR_DISTANCE(..., COSINE)</code> for similarity search.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action row -->
+        <div class="success-actions">
+          <button class="btn btn-ghost" onclick="showScreen('browser')">
+            <svg><use href="#i-arrow"/></svg>
+            Convert another model
+          </button>
+          <button class="btn btn-secondary">
+            <svg><use href="#i-history"/></svg>
+            View in History
+          </button>
+          <button class="btn btn-primary glow">
+            <svg><use href="#i-download"/></svg>
+            Download bundle
+          </button>
+        </div>
+
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>© 2026 Oracle.</span>
+      <span class="dot">·</span>
+      <a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">Privacy</a>
+      <span class="dot">·</span>
+      <span>ONNX Forge v1.0.0</span>
+      <span class="dot">·</span>
+      <a href="#">Source</a>
+    </footer>
+  </main>
+</div>
+</div><!-- /screen-success -->
+
+
+<!-- ==================================================
+     SCREEN: First-run Privacy step
+     ================================================== -->
+<div class="screen" id="screen-privacy">
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="oracle-o" viewBox="0 0 64 32"><use href="#i-oracle-o"/></svg>
+      </div>
+      <div class="brand-wordmark">ONNX Forge</div>
+      <span class="brand-tag">setup</span>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">First-run setup</div>
+      <button class="nav-item" style="opacity:0.6">
+        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--color-success); width:16px">✓</span>
+        Retention
+      </button>
+      <button class="nav-item" style="opacity:0.6">
+        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--color-success); width:16px">✓</span>
+        Network mode
+      </button>
+      <button class="nav-item active">
+        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--color-accent); width:16px">3</span>
+        Privacy
+      </button>
+      <button class="nav-item" style="opacity:0.5">
+        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); width:16px">4</span>
+        Hugging Face token
+      </button>
+    </div>
+    <div class="sidebar-foot">
+      <span class="ver" style="margin-left:auto">v1.0.0</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <nav class="crumbs">
+        <span>Setup</span>
+        <span class="sep">/</span>
+        <span class="here">Step 3 of 4 · Privacy</span>
+      </nav>
+      <div class="topbar-actions">
+        <span class="kbd">esc</span>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="privacy-card">
+        <h1>Help us know ONNX Forge is being used.</h1>
+        <p class="lede">We'd like to know if anyone is using ONNX Forge so we can justify continuing to invest in it. With your permission, ONNX Forge sends a small, anonymous heartbeat to Oracle once per day. No model names, no file contents, no personal information.</p>
+
+        <div class="privacy-cols">
+          <div class="privacy-col">
+            <h4 class="send">What we send</h4>
+            <ul>
+              <li>An anonymous installation ID (UUID)</li>
+              <li>Tool version</li>
+              <li>OS family (linux / macos / windows)</li>
+              <li>Container runtime (docker / podman)</li>
+              <li>The ISO week you first installed</li>
+            </ul>
+          </div>
+          <div class="privacy-col">
+            <h4 class="nosend">What we do NOT send</h4>
+            <ul>
+              <li>Your IP address as data</li>
+              <li>Your hostname or username</li>
+              <li>Models you browse or convert</li>
+              <li>Your Hugging Face token</li>
+              <li>Proxy or mirror URLs · any file contents</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="payload-preview">
+<span style="color: var(--color-text-muted)">// Exact payload, every send</span>
+{
+  <span class="pk">"tool"</span>: <span class="ps">"onnx-forge"</span>,
+  <span class="pk">"tool_version"</span>: <span class="ps">"1.0.0"</span>,
+  <span class="pk">"event"</span>: <span class="ps">"heartbeat"</span>,
+  <span class="pk">"install_id"</span>: <span class="ps">"8f3a2b1e-9c4d-4f6a-b1e2-3c4d5e6f7a8b"</span>,
+  <span class="pk">"first_seen_iso_week"</span>: <span class="ps">"2026-W19"</span>,
+  <span class="pk">"os_family"</span>: <span class="ps">"linux"</span>,
+  <span class="pk">"container_runtime"</span>: <span class="ps">"docker"</span>
+}
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-big"></div>
+          <div class="label">
+            <div class="ttl">Send anonymous usage heartbeats</div>
+            <div class="sub">At most once every 24 hours. You can change this anytime in Settings.</div>
+          </div>
+        </div>
+
+        <div class="privacy-actions">
+          <a href="#" class="opt-out">Don't send anything. I'll still get the full tool.</a>
+          <button class="btn btn-primary glow">
+            Continue
+            <svg><use href="#i-arrow"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>© 2026 Oracle.</span>
+      <span class="dot">·</span>
+      <a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">Privacy</a>
+      <span class="dot">·</span>
+      <span>ONNX Forge v1.0.0</span>
+      <span class="dot">·</span>
+      <a href="#">Source</a>
+    </footer>
+  </main>
+</div>
+</div><!-- /screen-privacy -->
+
+
+<!-- ==================================================
+     SCREEN: Settings
+     ================================================== -->
+<div class="screen" id="screen-settings">
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="oracle-o" viewBox="0 0 64 32"><use href="#i-oracle-o"/></svg>
+      </div>
+      <div class="brand-wordmark">ONNX Forge</div>
+      <span class="brand-tag">v1.0</span>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item" onclick="showScreen('browser')">
+        <svg><use href="#i-grid"/></svg> Models
+      </button>
+      <button class="nav-item" onclick="showScreen('history')">
+        <svg><use href="#i-history"/></svg> History
+      </button>
+      <button class="nav-item active" onclick="showScreen('settings')">
+        <svg><use href="#i-settings"/></svg> Settings
+      </button>
+    </div>
+    <div class="sidebar-foot">
+      <button class="theme-toggle">
+        <svg><use href="#i-moon"/></svg>
+        <span>Dark</span>
+      </button>
+      <span class="ver">v1.0.0</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <nav class="crumbs">
+        <span>Settings</span>
+        <span class="sep">/</span>
+        <span class="here">General</span>
+      </nav>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost" onclick="showScreen('browser')">← Back to models</button>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="hero" style="margin-bottom:20px">
+        <div>
+          <h1 class="hero-title" style="font-size:30px">Settings</h1>
+          <p class="hero-sub" style="font-size:13.5px">Configure how ONNX Forge connects to Hugging Face, how it stores your output bundles, and what (if anything) it sends home.</p>
+        </div>
+      </div>
+
+      <div class="settings-wrap">
+
+        <!-- In-page nav -->
+        <nav class="settings-nav" aria-label="Settings sections">
+          <button class="settings-nav-item active"><span class="nav-dot"></span>General</button>
+          <button class="settings-nav-item"><span class="nav-dot"></span>Network</button>
+          <button class="settings-nav-item"><span class="nav-dot"></span>Hugging Face</button>
+          <button class="settings-nav-item"><span class="nav-dot"></span>Privacy &amp; Telemetry</button>
+          <button class="settings-nav-item"><span class="nav-dot"></span>Compatibility</button>
+          <button class="settings-nav-item"><span class="nav-dot"></span>About</button>
+        </nav>
+
+        <!-- Sections -->
+        <div class="settings-sections">
+
+          <!-- ============= GENERAL ============= -->
+          <section class="settings-section" id="sec-general">
+            <header class="settings-section-head">
+              <h2 class="settings-section-title">General</h2>
+              <p class="settings-section-sub">Theme and how many past conversions ONNX Forge keeps on disk.</p>
+            </header>
+            <div class="settings-section-body">
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Theme <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>Switches the entire UI between dark and light modes by swapping the design-token CSS variables that every component reads from.</p>
+                      <p>Dark is the default and the recommended setting for long sessions. Light mode is fully supported and switches without a page reload. Your preference is persisted in <code>settings.json</code>.</p>
+                    </span>
+                  </span>
+                  <span class="opt">applies instantly · persisted</span>
+                </div>
+                <div class="segmented" style="--cols: 2; max-width:280px">
+                  <button class="seg-opt active">
+                    Dark
+                    <span class="seg-sub">default · recommended</span>
+                  </button>
+                  <button class="seg-opt">
+                    Light
+                    <span class="seg-sub">high-contrast</span>
+                  </button>
+                </div>
+              </div>
+
+              <hr>
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Conversion retention <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>How many past conversion zip bundles ONNX Forge keeps on disk. Once you exceed this count, the oldest bundle is deleted but its history record (model name, parameters, timestamp) stays in <code>jobs.json</code>.</p>
+                      <p>Default is 5. Range is 1-50. Each bundle is typically 100 MB-700 MB depending on the model and quantization, so plan your volume size accordingly.</p>
+                      <p>Bundles live under <code>/data/outputs/</code> in your mounted volume. Deletion is permanent.</p>
+                    </span>
+                  </span>
+                  <span class="opt">1-50 · default 5</span>
+                </div>
+                <div class="field-input" style="max-width:200px">
+                  <input type="text" value="5" />
+                  <div class="stepper-btns">
+                    <button><svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><polyline points="1.5 5 4 2.5 6.5 5"/></svg></button>
+                    <button><svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><polyline points="1.5 3 4 5.5 6.5 3"/></svg></button>
+                  </div>
+                  <span class="suffix">bundles</span>
+                </div>
+                <div class="field-help">Currently using <strong style="color: var(--color-text-secondary)">412 MB</strong> across 2 bundles in <code style="font-family: var(--font-mono); font-size: 11.5px;">/data/outputs</code>.</div>
+              </div>
+
+            </div>
+          </section>
+
+          <!-- ============= NETWORK ============= -->
+          <section class="settings-section" id="sec-network">
+            <header class="settings-section-head">
+              <h2 class="settings-section-title">Network</h2>
+              <p class="settings-section-sub">How ONNX Forge reaches Hugging Face to download models and metadata.</p>
+            </header>
+            <div class="settings-section-body">
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Network mode <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p><strong>Direct</strong>: outbound calls go straight to <code>huggingface.co</code>. Default for laptops and unrestricted networks.</p>
+                      <p><strong>Proxy</strong>: route all HTTP/HTTPS through a corporate proxy. ONNX Forge respects <code>HTTP_PROXY</code> / <code>HTTPS_PROXY</code> env vars and the URL you supply below.</p>
+                      <p><strong>Mirror</strong>: redirect Hugging Face API calls to an internal mirror that speaks the HF API. Useful for enterprises with vetted model registries.</p>
+                      <p><strong>Air-gapped</strong>: zero outbound calls. Catalog is populated by scanning a mounted directory of pre-downloaded HF snapshots. Telemetry is also unconditionally disabled.</p>
+                    </span>
+                  </span>
+                  <span class="opt">default Direct · changes apply on next request</span>
+                </div>
+                <div class="segmented" style="--cols: 4">
+                  <button class="seg-opt active">
+                    Direct
+                    <span class="seg-sub">huggingface.co</span>
+                  </button>
+                  <button class="seg-opt">
+                    Proxy
+                    <span class="seg-sub">HTTP/HTTPS proxy</span>
+                  </button>
+                  <button class="seg-opt">
+                    Mirror
+                    <span class="seg-sub">internal registry</span>
+                  </button>
+                  <button class="seg-opt">
+                    Air-gapped
+                    <span class="seg-sub">offline · local files</span>
+                  </button>
+                </div>
+              </div>
+
+              <hr>
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Mirror URL <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>The base URL of an internal Hugging Face-compatible mirror. ONNX Forge rewrites every Hugging Face API call to use this URL instead, following the same convention as Hugging Face's own <code>HF_ENDPOINT</code> environment variable.</p>
+                      <p>The mirror must implement the public Hugging Face Hub API surface: <code>/api/models</code>, <code>/api/models/{id}</code>, and file downloads under the same paths.</p>
+                      <p>Only applies when network mode is set to <strong>Mirror</strong>. Leaving it blank in other modes is fine.</p>
+                    </span>
+                  </span>
+                  <span class="opt">required when network mode is Mirror</span>
+                </div>
+                <div class="field-input">
+                  <input type="text" value="" placeholder="https://hf-mirror.internal.example.com" />
+                </div>
+                <div class="field-help">Used only when network mode is Mirror. Currently unset.</div>
+              </div>
+
+            </div>
+          </section>
+
+          <!-- ============= HUGGING FACE ============= -->
+          <section class="settings-section" id="sec-hf">
+            <header class="settings-section-head">
+              <h2 class="settings-section-title">Hugging Face</h2>
+              <p class="settings-section-sub">Optional access token. Required only for gated or private models.</p>
+            </header>
+            <div class="settings-section-body">
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Access token <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>A Hugging Face <em>User Access Token</em> that lets ONNX Forge download <strong>gated</strong> or <strong>private</strong> models. Public models work without one.</p>
+                      <p>Create a read-only fine-grained token in your Hugging Face account settings, then paste it here. The token is stored in <code>settings.json</code> and is masked in every API response and log.</p>
+                      <p>Avoid pasting personal tokens on shared installs. Hugging Face Team and Enterprise plans support per-organization tokens with stronger governance.</p>
+                      <div class="tip-divider"></div>
+                      <span class="tip-doc-label">Hugging Face docs</span>
+                      <p><a href="https://huggingface.co/docs/hub/en/security-tokens" target="_blank" rel="noopener">User Access Tokens ↗</a></p>
+                    </span>
+                  </span>
+                  <span class="opt">optional · masked when stored</span>
+                </div>
+                <div class="field-input with-action">
+                  <input type="password" value="hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxx" />
+                  <button class="inline-action">Test connection</button>
+                </div>
+                <div class="field-help">Stored masked. Required only for gated/private models.</div>
+              </div>
+
+            </div>
+          </section>
+
+          <!-- ============= PRIVACY & TELEMETRY ============= -->
+          <section class="settings-section" id="sec-privacy">
+            <header class="settings-section-head">
+              <h2 class="settings-section-title">Privacy &amp; Telemetry</h2>
+              <p class="settings-section-sub">What ONNX Forge does and does not send back to Oracle.</p>
+            </header>
+            <div class="settings-section-body">
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Send anonymous usage heartbeats <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>When on, ONNX Forge sends a small anonymous heartbeat to Oracle at most once per 24 hours so the team can answer the question: "is anyone using this tool?" Without that signal, continued investment is hard to justify.</p>
+                      <p>The payload contains: tool name, version, your anonymous install ID, the ISO week of your first install, OS family, and container runtime. <strong>It does not contain</strong> your IP (beyond standard web-server logs), hostname, models you browsed or converted, your Hugging Face token, or any other identifying information.</p>
+                      <p>Disabled unconditionally when network mode is Air-gapped.</p>
+                      <div class="tip-divider"></div>
+                      <span class="tip-doc-label">More info</span>
+                      <p><a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">Oracle Privacy Statement ↗</a></p>
+                    </span>
+                  </span>
+                </div>
+                <div class="toggle-field">
+                  <div class="tf-info">
+                    <div class="tf-title">Send anonymous usage heartbeats</div>
+                    <div class="tf-sub">At most once every 24 hours. Disabled automatically when air-gapped.</div>
+                  </div>
+                  <div class="toggle-control"></div>
+                </div>
+              </div>
+
+              <hr>
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form" tabindex="0">
+                    Live payload preview <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>The exact JSON payload that ONNX Forge will send on its next heartbeat. Updates live as you change settings (for example, regenerating the install ID changes the value here immediately).</p>
+                      <p>This is the auditable surface: what you see here is what gets sent. If a field surprises you, that's a bug. Report it.</p>
+                    </span>
+                  </span>
+                  <span class="opt">read-only · updates live</span>
+                </div>
+                <div class="payload-preview" style="margin-bottom:0">
+<span style="color: var(--color-text-muted)">// Will be sent on next eligible heartbeat</span>
+{
+  <span class="pk">"tool"</span>: <span class="ps">"onnx-forge"</span>,
+  <span class="pk">"tool_version"</span>: <span class="ps">"1.0.0"</span>,
+  <span class="pk">"event"</span>: <span class="ps">"heartbeat"</span>,
+  <span class="pk">"install_id"</span>: <span class="ps">"8f3a2b1e-9c4d-4f6a-b1e2-3c4d5e6f7a8b"</span>,
+  <span class="pk">"first_seen_iso_week"</span>: <span class="ps">"2026-W19"</span>,
+  <span class="pk">"os_family"</span>: <span class="ps">"linux"</span>,
+  <span class="pk">"container_runtime"</span>: <span class="ps">"docker"</span>
+}
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form tip-up" tabindex="0">
+                    Anonymous install ID <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>A random UUID generated once at first run, persisted in <code>settings.json</code>. It identifies an <em>installation</em>, not a person. Two installs on the same machine generate different IDs.</p>
+                      <p>Click <strong>Regenerate</strong> to assign a new ID. Oracle will see your installation as a brand-new one from now on; the previous ID is unrecoverable.</p>
+                    </span>
+                  </span>
+                </div>
+                <div class="id-display">
+                  <span class="id-value">8f3a2b1e-9c4d-4f6a-b1e2-3c4d5e6f7a8b</span>
+                  <button class="id-action">Copy</button>
+                  <button class="id-action">Regenerate</button>
+                </div>
+              </div>
+
+              <div class="status-row">
+                <div class="ok-icon"><svg><use href="#i-check"/></svg></div>
+                <div class="status-info">
+                  <div class="ttl">Last heartbeat sent successfully</div>
+                  <div class="sub">Endpoint: telemetry.oracle.com/onnx-forge/v1/heartbeat</div>
+                </div>
+                <div class="status-time">2 hours ago</div>
+              </div>
+
+              <div class="link-list">
+                <a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">
+                  <span>Oracle Privacy Statement</span>
+                  <span class="arrow">↗</span>
+                </a>
+                <a href="#">
+                  <span>ONNX Forge telemetry details (PRIVACY.md)</span>
+                  <span class="arrow">↗</span>
+                </a>
+              </div>
+
+            </div>
+          </section>
+
+          <!-- ============= COMPATIBILITY ============= -->
+          <section class="settings-section" id="sec-compat">
+            <header class="settings-section-head">
+              <h2 class="settings-section-title">Compatibility</h2>
+              <p class="settings-section-sub">Allowlist and denylist that drive the pre-flight check.</p>
+            </header>
+            <div class="settings-section-body">
+
+              <div class="field">
+                <div class="field-label">
+                  <span class="col-help in-form tip-up" tabindex="0">
+                    Allowlist &amp; denylist <span class="qmark">?</span>
+                    <span class="tip-rich" role="tooltip">
+                      <p>Two JSON files under <code>/data/config/</code> that govern which models pass pre-flight checks:</p>
+                      <p><strong>allowlist.json:</strong> models explicitly validated for Oracle AI Database. When allowlist enforcement is on, only these models are convertible. Off by default.</p>
+                      <p><strong>denylist.json:</strong> models known to be broken, license-restricted, or otherwise unsafe. Always enforced. Matches produce a <em>Block</em> result in pre-flight.</p>
+                      <p>Both files are watched and reloaded automatically every 60 seconds. Edit them in your mounted volume; no restart required. v1 doesn't expose editing through the UI.</p>
+                      <div class="tip-divider"></div>
+                      <span class="tip-doc-label">Oracle docs</span>
+                      <p><a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html" target="_blank" rel="noopener">ONNX Pipeline Models · supported architectures ↗</a></p>
+                    </span>
+                  </span>
+                  <span class="opt">read-only in v1 · edit files on disk</span>
+                </div>
+
+                <div class="compat-row" style="margin-top:8px">
+                  <div class="cr-info">
+                    <div class="ttl">Allowlist</div>
+                    <div class="sub">/data/config/allowlist.json · enforcement off</div>
+                  </div>
+                  <div class="cr-count">12 entries</div>
+                </div>
+
+                <div class="compat-row" style="margin-top:10px">
+                  <div class="cr-info">
+                    <div class="ttl">Denylist</div>
+                    <div class="sub">/data/config/denylist.json · always enforced</div>
+                  </div>
+                  <div class="cr-count">3 entries</div>
+                </div>
+              </div>
+
+            </div>
+          </section>
+
+          <!-- ============= ABOUT ============= -->
+          <section class="settings-section" id="sec-about">
+            <header class="settings-section-head">
+              <h2 class="settings-section-title">About</h2>
+              <p class="settings-section-sub">Version, attribution, and links to Oracle resources.</p>
+            </header>
+            <div class="settings-section-body">
+
+              <div class="about-card">
+                <svg class="big-o" viewBox="0 0 64 32"><use href="#i-oracle-o"/></svg>
+                <div class="about-meta">
+                  <div class="nm">ONNX Forge</div>
+                  <div class="ver">v1.0.0 · build 2026.05.12</div>
+                  <div class="copy">Copyright © 2026, Oracle and/or its affiliates.<br>Licensed under the Universal Permissive License v 1.0.</div>
+                </div>
+              </div>
+
+              <div class="link-list">
+                <a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/" target="_blank" rel="noopener">
+                  <span>AI Vector Search User's Guide (26ai)</span>
+                  <span class="arrow">↗</span>
+                </a>
+                <a href="https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html" target="_blank" rel="noopener">
+                  <span>ONNX Pipeline Models for text embedding</span>
+                  <span class="arrow">↗</span>
+                </a>
+                <a href="https://www.oracle.com/database/ai-vector-search/" target="_blank" rel="noopener">
+                  <span>Oracle AI Vector Search · marketing &amp; overview</span>
+                  <span class="arrow">↗</span>
+                </a>
+                <a href="#">
+                  <span>Source repository (GitHub)</span>
+                  <span class="arrow">↗</span>
+                </a>
+              </div>
+
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>© 2026 Oracle.</span>
+      <span class="dot">·</span>
+      <a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">Privacy</a>
+      <span class="dot">·</span>
+      <span>ONNX Forge v1.0.0</span>
+      <span class="dot">·</span>
+      <a href="#">Source</a>
+    </footer>
+  </main>
+</div>
+</div><!-- /screen-settings -->
+
+
+<!-- ==================================================
+     SCREEN: History
+     ================================================== -->
+<div class="screen" id="screen-history">
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="oracle-o" viewBox="0 0 64 32"><use href="#i-oracle-o"/></svg>
+      </div>
+      <div class="brand-wordmark">ONNX Forge</div>
+      <span class="brand-tag">v1.0</span>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item" onclick="showScreen('browser')">
+        <svg><use href="#i-grid"/></svg> Models
+      </button>
+      <button class="nav-item active" onclick="showScreen('history')">
+        <svg><use href="#i-history"/></svg> History
+      </button>
+      <button class="nav-item" onclick="showScreen('settings')">
+        <svg><use href="#i-settings"/></svg> Settings
+      </button>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Recent jobs</div>
+      <div class="recent">
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">BAAI_BGE_LARGE_EN</span>
+          <span class="kbd">12m</span>
+        </div>
+        <div class="recent-item warn">
+          <span class="status-dot"></span>
+          <span class="name">snowflake_arctic_l</span>
+          <span class="kbd">1h</span>
+        </div>
+        <div class="recent-item">
+          <span class="status-dot"></span>
+          <span class="name">all_MiniLM_L12_v2</span>
+          <span class="kbd">3h</span>
+        </div>
+      </div>
+    </div>
+    <div class="sidebar-foot">
+      <button class="theme-toggle">
+        <svg><use href="#i-moon"/></svg>
+        <span>Dark</span>
+      </button>
+      <span class="ver">v1.0.0</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <nav class="crumbs">
+        <span>History</span>
+        <span class="sep">/</span>
+        <span class="here">All conversions</span>
+      </nav>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost">
+          <svg><use href="#i-download"/></svg>
+          Export log
+        </button>
+        <button class="btn btn-secondary" onclick="showScreen('browser')">
+          <svg><use href="#i-grid"/></svg>
+          Browse models
+        </button>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="history-wrap">
+
+        <div class="hero" style="margin-bottom:4px">
+          <div>
+            <h1 class="hero-title" style="font-size:30px">History</h1>
+            <p class="hero-sub" style="font-size:13.5px">Every conversion ONNX Forge has run on this install. Bundles are retained per your settings; logs are kept indefinitely.</p>
+          </div>
+        </div>
+
+        <!-- Stats strip -->
+        <div class="hist-stats">
+          <div class="hist-stat">
+            <span class="l">Total conversions</span>
+            <span class="v">7</span>
+            <span class="sub">All time</span>
+          </div>
+          <div class="hist-stat success">
+            <span class="l">Success rate</span>
+            <span class="v">86%</span>
+            <span class="sub">6 of 7 completed</span>
+          </div>
+          <div class="hist-stat">
+            <span class="l">Disk used</span>
+            <span class="v">1.4 GB</span>
+            <span class="sub">5 of 5 bundles retained</span>
+          </div>
+          <div class="hist-stat">
+            <span class="l">Avg. duration</span>
+            <span class="v">1m 47s</span>
+            <span class="sub">Across successful runs</span>
+          </div>
+        </div>
+
+        <!-- Filter toolbar -->
+        <div class="hist-toolbar">
+          <div class="search-box">
+            <svg><use href="#i-search"/></svg>
+            <input type="text" placeholder="Search by model or target name…" />
+          </div>
+          <button class="filter-chip active">All <svg><use href="#i-chevron-down"/></svg></button>
+          <button class="filter-chip">Completed only</button>
+          <button class="filter-chip">Failed only</button>
+          <button class="filter-chip">With bundle on disk</button>
+          <div style="margin-left:auto; font-size:12px; color: var(--color-text-muted)">
+            Sorted by: <span style="color: var(--color-text-primary); font-weight: 600;">Most recent ↓</span>
+          </div>
+        </div>
+
+        <!-- Conversions table -->
+        <div class="hist-table">
+          <div class="hist-row head">
+            <div>Date</div>
+            <div>Model · target</div>
+            <div>Parameters</div>
+            <div>Duration</div>
+            <div>Size</div>
+            <div>Status</div>
+            <div>Actions</div>
+            <div></div>
+          </div>
+
+          <!-- Row 1: most recent, expanded by default to show the detail panel -->
+          <div class="hist-row expanded" onclick="toggleHistRow(this)" tabindex="0" role="button">
+            <div class="hist-cell">
+              <span class="primary">May 12 · 6:42 PM</span>
+              <span class="sub">12 minutes ago</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">BAAI_BGE_LARGE_EN_V1_5</span>
+              <span class="sub">from BAAI/bge-large-en-v1.5</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary">1024-dim · 512 tok</span>
+              <span class="sub">mean · L2 · FP32</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">1m 58s</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">412 MB</span>
+            </div>
+            <div class="hist-cell">
+              <span class="status-pill completed"><svg><use href="#i-check"/></svg>Completed</span>
+            </div>
+            <div class="hist-cell">
+              <button class="btn btn-secondary" style="font-size:12px; padding:6px 11px"><svg><use href="#i-download"/></svg>Download</button>
+            </div>
+            <div class="hist-toggle"><svg><use href="#i-chevron-down"/></svg></div>
+          </div>
+          <div class="hist-detail open">
+            <div class="hist-detail-grid">
+              <div class="hist-detail-card">
+                <h5>Bundle</h5>
+                <div class="manifest-list">
+                  <div class="manifest-row"><span class="k">Filename</span><span class="v" style="font-size:11px">BAAI_BGE_LARGE_EN_V1_5_2026-05-12_1842.zip</span></div>
+                  <div class="manifest-row"><span class="k">SHA-256</span><span class="v">a8f3...c91d</span></div>
+                  <div class="manifest-row"><span class="k">On disk</span><span class="v">Yes · /data/outputs/</span></div>
+                  <div class="manifest-row"><span class="k">Created</span><span class="v">2026-05-12 18:44 UTC</span></div>
+                </div>
+              </div>
+              <div class="hist-detail-card">
+                <h5>Smoke test</h5>
+                <div class="manifest-list">
+                  <div class="manifest-row"><span class="k">Output shape</span><span class="v">[1, 1024]</span></div>
+                  <div class="manifest-row"><span class="k">Output norm</span><span class="v">1.0 (L2)</span></div>
+                  <div class="manifest-row"><span class="k">Latency</span><span class="v">21 ms (CPU)</span></div>
+                  <div class="manifest-row"><span class="k">Integrity</span><span class="v" style="color: var(--color-success)">PASS</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="hist-detail-card" style="margin-top:14px">
+              <h5>Conversion log · last 6 lines</h5>
+              <div class="log-tail" style="max-height: 140px">
+                <div><span class="ts">18:44:01</span><span class="lv-ok">OK</span> ONNX file validated · 412 MB · opset 14</div>
+                <div><span class="ts">18:44:02</span><span class="lv-info">INFO</span> Generating load_model.sql from template</div>
+                <div><span class="ts">18:44:02</span><span class="lv-info">INFO</span> Generating README.md from template</div>
+                <div><span class="ts">18:44:03</span><span class="lv-info">INFO</span> Computing SHA-256: a8f3...c91d</div>
+                <div><span class="ts">18:44:03</span><span class="lv-info">INFO</span> Packaging zip bundle (4 files)</div>
+                <div><span class="ts">18:44:04</span><span class="lv-ok">OK</span> Bundle ready at /data/outputs/BAAI_BGE_LARGE_EN_V1_5_2026-05-12_1842.zip</div>
+              </div>
+            </div>
+            <div class="hist-actions">
+              <button class="btn btn-primary glow"><svg><use href="#i-download"/></svg>Download bundle</button>
+              <button class="btn btn-secondary">Copy SQL script</button>
+              <button class="btn btn-secondary">View full log</button>
+              <button class="btn btn-secondary" onclick="showScreen('success')">Open success view</button>
+              <button class="btn btn-ghost" style="margin-left:auto; color: var(--color-danger); border-color: rgba(163,100,114,0.4)">Delete</button>
+            </div>
+          </div>
+
+          <!-- Row 2: cancelled -->
+          <div class="hist-row" onclick="toggleHistRow(this)" tabindex="0" role="button">
+            <div class="hist-cell">
+              <span class="primary">May 12 · 5:38 PM</span>
+              <span class="sub">1 hour ago</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">SNOWFLAKE_ARCTIC_EMBED_L</span>
+              <span class="sub">from Snowflake/snowflake-arctic-embed-l</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary">1024-dim · 512 tok</span>
+              <span class="sub">mean · L2 · Int8</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">0m 47s</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">-</span>
+              <span class="sub">No bundle</span>
+            </div>
+            <div class="hist-cell">
+              <span class="status-pill cancelled"><svg><use href="#i-warn"/></svg>Cancelled</span>
+            </div>
+            <div class="hist-cell">
+              <button class="btn btn-secondary" style="font-size:12px; padding:6px 11px">Retry</button>
+            </div>
+            <div class="hist-toggle"><svg><use href="#i-chevron-down"/></svg></div>
+          </div>
+
+          <!-- Row 3: completed earlier today -->
+          <div class="hist-row" onclick="toggleHistRow(this)" tabindex="0" role="button">
+            <div class="hist-cell">
+              <span class="primary">May 12 · 3:14 PM</span>
+              <span class="sub">3 hours ago</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">ALL_MINILM_L12_V2</span>
+              <span class="sub">from sentence-transformers/all-MiniLM-L12-v2</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary">384-dim · 256 tok</span>
+              <span class="sub">mean · L2 · FP32</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">1m 02s</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">126 MB</span>
+            </div>
+            <div class="hist-cell">
+              <span class="status-pill completed"><svg><use href="#i-check"/></svg>Completed</span>
+            </div>
+            <div class="hist-cell">
+              <button class="btn btn-secondary" style="font-size:12px; padding:6px 11px"><svg><use href="#i-download"/></svg>Download</button>
+            </div>
+            <div class="hist-toggle"><svg><use href="#i-chevron-down"/></svg></div>
+          </div>
+
+          <!-- Row 4: failed -->
+          <div class="hist-row" onclick="toggleHistRow(this)" tabindex="0" role="button">
+            <div class="hist-cell">
+              <span class="primary">May 11 · 9:22 AM</span>
+              <span class="sub">Yesterday</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">NOMIC_EMBED_TEXT_V1_5</span>
+              <span class="sub">from nomic-ai/nomic-embed-text-v1.5</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary">768-dim · 8192 tok</span>
+              <span class="sub">mean · L2 · FP16</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">2m 14s</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">-</span>
+              <span class="sub">No bundle</span>
+            </div>
+            <div class="hist-cell">
+              <span class="status-pill failed"><svg><use href="#i-block"/></svg>Failed</span>
+              <span class="sub">trust_remote_code</span>
+            </div>
+            <div class="hist-cell">
+              <button class="btn btn-secondary" style="font-size:12px; padding:6px 11px">View log</button>
+            </div>
+            <div class="hist-toggle"><svg><use href="#i-chevron-down"/></svg></div>
+          </div>
+
+          <!-- Row 5: completed -->
+          <div class="hist-row" onclick="toggleHistRow(this)" tabindex="0" role="button">
+            <div class="hist-cell">
+              <span class="primary">May 10 · 2:08 PM</span>
+              <span class="sub">2 days ago</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">INTFLOAT_MULTILINGUAL_E5</span>
+              <span class="sub">from intfloat/multilingual-e5-base</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary">768-dim · 512 tok</span>
+              <span class="sub">mean · L2 · FP32</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">1m 33s</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">264 MB</span>
+            </div>
+            <div class="hist-cell">
+              <span class="status-pill completed"><svg><use href="#i-check"/></svg>Completed</span>
+            </div>
+            <div class="hist-cell">
+              <button class="btn btn-secondary" style="font-size:12px; padding:6px 11px"><svg><use href="#i-download"/></svg>Download</button>
+            </div>
+            <div class="hist-toggle"><svg><use href="#i-chevron-down"/></svg></div>
+          </div>
+
+          <!-- Row 6: completed -->
+          <div class="hist-row" onclick="toggleHistRow(this)" tabindex="0" role="button">
+            <div class="hist-cell">
+              <span class="primary">May 8 · 11:45 AM</span>
+              <span class="sub">4 days ago</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">BAAI_BGE_BASE_EN_V1_5</span>
+              <span class="sub">from BAAI/bge-base-en-v1.5</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary">768-dim · 512 tok</span>
+              <span class="sub">mean · L2 · FP32</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">1m 18s</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">208 MB</span>
+            </div>
+            <div class="hist-cell">
+              <span class="status-pill completed"><svg><use href="#i-check"/></svg>Completed</span>
+            </div>
+            <div class="hist-cell">
+              <button class="btn btn-secondary" style="font-size:12px; padding:6px 11px"><svg><use href="#i-download"/></svg>Download</button>
+            </div>
+            <div class="hist-toggle"><svg><use href="#i-chevron-down"/></svg></div>
+          </div>
+
+          <!-- Row 7: completed but bundle evicted (retention policy ran past it) -->
+          <div class="hist-row" onclick="toggleHistRow(this)" tabindex="0" role="button">
+            <div class="hist-cell">
+              <span class="primary">May 5 · 4:18 PM</span>
+              <span class="sub">1 week ago</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">GTE_LARGE_EN</span>
+              <span class="sub">from thenlper/gte-large</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary">1024-dim · 512 tok</span>
+              <span class="sub">mean · L2 · FP32</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">2m 41s</span>
+            </div>
+            <div class="hist-cell">
+              <span class="primary mono">418 MB</span>
+              <span class="sub">Bundle evicted</span>
+            </div>
+            <div class="hist-cell">
+              <span class="status-pill evicted"><svg><use href="#i-history"/></svg>Evicted</span>
+              <span class="sub">Retention policy</span>
+            </div>
+            <div class="hist-cell">
+              <button class="btn btn-secondary" style="font-size:12px; padding:6px 11px">Re-convert</button>
+            </div>
+            <div class="hist-toggle"><svg><use href="#i-chevron-down"/></svg></div>
+          </div>
+
+        </div>
+
+        <!-- Empty state preview (intentionally rendered below the table so people can see what it looks like) -->
+        <details style="margin-top: 24px; font-size: 12.5px; color: var(--color-text-muted)">
+          <summary style="cursor: pointer; padding: 8px 0; user-select: none;">Preview: empty state (shown to first-time users)</summary>
+          <div class="hist-empty" style="margin-top: 12px">
+            <div class="empty-glyph"><svg><use href="#i-history"/></svg></div>
+            <div class="empty-title">No conversions yet.</div>
+            <div class="empty-sub">Once you convert a model, it'll show up here with its bundle, log, and SQL script. Bundles are kept on disk per your retention setting; logs are kept forever.</div>
+            <button class="btn btn-primary glow" onclick="showScreen('browser')" style="margin-top: 6px">
+              <svg><use href="#i-grid"/></svg>
+              Browse models
+            </button>
+          </div>
+        </details>
+
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>© 2026 Oracle.</span>
+      <span class="dot">·</span>
+      <a href="https://www.oracle.com/legal/privacy/" target="_blank" rel="noopener">Privacy</a>
+      <span class="dot">·</span>
+      <span>ONNX Forge v1.0.0</span>
+      <span class="dot">·</span>
+      <a href="#">Source</a>
+    </footer>
+  </main>
+</div>
+</div><!-- /screen-history -->
+
+
+<!-- Floating demo switcher -->
+<div class="demo-switcher">
+  <button class="active" data-screen="browser" onclick="showScreen('browser')">Model browser</button>
+  <button data-screen="configure" onclick="showScreen('configure')">Configure</button>
+  <button data-screen="progress" onclick="showScreen('progress')">Conversion</button>
+  <button data-screen="success" onclick="showScreen('success')">Success</button>
+  <button data-screen="history" onclick="showScreen('history')">History</button>
+  <button data-screen="settings" onclick="showScreen('settings')">Settings</button>
+  <button data-screen="privacy" onclick="showScreen('privacy')">First-run privacy</button>
+</div>
+
+<script>
+  function showScreen(name) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-' + name).classList.add('active');
+    document.querySelectorAll('.demo-switcher button').forEach(b => {
+      b.classList.toggle('active', b.dataset.screen === name);
+    });
+    // close drawer when switching
+    closeDrawer();
+    window.scrollTo({top: 0});
+  }
+
+  function openDrawer() {
+    document.getElementById('drawerBackdrop').classList.add('open');
+    document.getElementById('drawer').classList.add('open');
+  }
+  function closeDrawer() {
+    const b = document.getElementById('drawerBackdrop');
+    const d = document.getElementById('drawer');
+    if (b) b.classList.remove('open');
+    if (d) d.classList.remove('open');
+  }
+
+  // History row toggle: clicking a row expands or collapses its detail panel
+  function toggleHistRow(row) {
+    if (!row) return;
+    // The detail panel is the row's next sibling, if it exists
+    const next = row.nextElementSibling;
+    const isExpanded = row.classList.contains('expanded');
+    if (isExpanded) {
+      row.classList.remove('expanded');
+      if (next && next.classList.contains('hist-detail')) {
+        next.classList.remove('open');
+      }
+    } else {
+      row.classList.add('expanded');
+      if (next && next.classList.contains('hist-detail')) {
+        next.classList.add('open');
+      }
+    }
+  }
+
+  // Theme toggle
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    const root = document.documentElement;
+    const isDark = root.getAttribute('data-theme') !== 'light';
+    root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    document.getElementById('themeIcon').innerHTML =
+      `<use href="${isDark ? '#i-sun' : '#i-moon'}"/>`;
+    document.getElementById('themeLabel').textContent = isDark ? 'Light' : 'Dark';
+  });
+  // Keyboard support: Enter/Space on focused .model-card, .cat-row, or .hist-row triggers click
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const t = document.activeElement;
+    if (!t) return;
+    if (t.classList && (t.classList.contains('model-card') || t.classList.contains('cat-row') || (t.classList.contains('hist-row') && !t.classList.contains('head')))) {
+      e.preventDefault();
+      t.click();
+    }
+  });
+</script>
+</body>
+</html>
