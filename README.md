@@ -3,7 +3,7 @@
 **Version:** 1.4 (Draft for Implementation)
 **Status:** Proposed
 **Audience:** Engineers implementing the tool, and AI coding agents (Claude Code, Codex) generating its code.
-**Author:** Kirk Kirkconnell (Oracle) with design assistance
+**Author:** Kirk Kirkconnell (Oracle)
 **Last updated:** May 2026
 
 ---
