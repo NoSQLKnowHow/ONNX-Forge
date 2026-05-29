@@ -3,12 +3,10 @@
 **Version:** 1.5 (Draft for Implementation)
 **Status:** Proposed
 **Audience:** Engineers implementing the tool, and AI coding agents (Claude Code, Codex) generating its code.
-**Author:** Kirk Kirkconnell (Oracle) with design assistance
+**Author:** Kirk Kirkconnell (Oracle)
 **Last updated:** May 2026
 
-**Companion documents:** `/docs/DESIGN.md` (Redwood design governance, authoritative for all UI work).
-
----
+**Companion documents:** `DESIGN.md` (Redwood design governance, authoritative for all UI work).
 
 ---
 
@@ -29,7 +27,7 @@ The output is drop-in loadable. No further surgery, no figuring out tokenizer wr
 5. Output a downloadable zip containing the `.onnx` file, a README, and a templated SQL script ready for execution against Oracle Database 23ai/26ai or Autonomous Database.
 6. Operate fully inside a single Docker/Podman image, with persistent state on a mounted volume.
 7. Support direct network, HTTP/HTTPS proxy, pluggable mirror URL, and air-gapped sideloading.
-8. Web UI built on Oracle Redwood, governed by `/docs/DESIGN.md`. Light mode is the Redwood-calibrated default; a dark variant is supported via a user toggle.
+8. Web UI built on Oracle Redwood, governed by `DESIGN.md`. Light mode is the Redwood-calibrated default; a dark variant is supported via a user toggle.
 
 ### 2.2 Non-Goals (explicitly out of scope for v1)
 
