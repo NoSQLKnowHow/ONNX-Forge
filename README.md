@@ -1,10 +1,12 @@
 # ONNX Forge: Functional Specification
 
-**Version:** 1.4 (Draft for Implementation)
+**Version:** 1.5 (Draft for Implementation)
 **Status:** Proposed
 **Audience:** Engineers implementing the tool, and AI coding agents (Claude Code, Codex) generating its code.
-**Author:** Kirk Kirkconnell (Oracle)
+**Author:** Kirk Kirkconnell (Oracle) with design assistance
 **Last updated:** May 2026
+
+**Companion documents:** `/docs/DESIGN.md` (Redwood design governance, authoritative for all UI work).
 
 ---
 
@@ -27,7 +29,7 @@ The output is drop-in loadable. No further surgery, no figuring out tokenizer wr
 5. Output a downloadable zip containing the `.onnx` file, a README, and a templated SQL script ready for execution against Oracle Database 23ai/26ai or Autonomous Database.
 6. Operate fully inside a single Docker/Podman image, with persistent state on a mounted volume.
 7. Support direct network, HTTP/HTTPS proxy, pluggable mirror URL, and air-gapped sideloading.
-8. Web UI styled with Oracle's Redwood color palette as a proper design token system, dark mode default, light mode supported.
+8. Web UI built on Oracle Redwood, governed by `/docs/DESIGN.md`. Light mode is the Redwood-calibrated default; a dark variant is supported via a user toggle.
 
 ### 2.2 Non-Goals (explicitly out of scope for v1)
 
@@ -37,8 +39,9 @@ The output is drop-in loadable. No further surgery, no figuring out tokenizer wr
 4. **Advanced conversion options surface.** Knobs are present in v1 but advanced/expert flags (custom layer insertion, ONNX graph editing, custom tokenizers) are deferred to v2 behind an "Advanced" disclosure.
 5. **Multi-user / authentication / RBAC.** Single-user tool, binds to localhost by default.
 6. **Job queue / background workers.** Conversion runs in-process, synchronously from the user's perspective, with a streaming progress UI.
-7. **Direct push into Oracle Database from the UI.** v1 outputs a zip; the user runs the SQL script themselves. Direct push may be revisited in v2.
-8. **GPU-accelerated conversion.** GPU support is optional but not required. v1 ships CPU-only paths; GPU is a future enhancement.
+7. **Direct push into Oracle Database from the UI.** v1 outputs a zip and the user runs the SQL script themselves. OML4Py exposes `export2db()` for direct push; this is deferred to the roadmap (see section 11.3 and section 21), not v1.
+8. **GPU-accelerated conversion.** The OML4Py client container is CPU-only in current releases, so v1 is CPU-only. GPU is a future enhancement gated on OML4Py adding GPU support.
+9. **arm64 / Apple Silicon native execution.** The OML4Py client container is Linux x64 only. Apple Silicon developers run it under emulation (`--platform linux/amd64`).
 
 ### 2.3 Future-facing scaffolding
 
@@ -148,17 +151,23 @@ No external job queue. No worker container. No Redis. No Celery.
 - **SSE client:** native `EventSource`
 
 ### 5.3 Container
-- **Base image:** `python:3.11-slim`
-- **Build:** multi-stage. Stage 1 builds the React app with Node 20. Stage 2 installs Python deps and copies the built frontend assets in.
-- **User:** non-root (`appuser`, UID 1000)
-- **Exposed port:** 7860 (Hugging-Face-Spaces-friendly convention)
+- **Base image:** the Oracle Machine Learning for Python (OML4Py) Client 2.1 container from Oracle Container Registry. ONNX Forge is built as a layer on top of this image rather than starting from a generic Python base and installing OML4Py separately. Pulling the base requires an Oracle SSO login and license acceptance on `container-registry.oracle.com`.
+- **Python:** 3.12 (the version baked into the OML4Py client image; pin to the exact version the image ships, e.g. 3.12.6). v1 does not target 3.11. Align `numpy`, `pandas`, `scipy`, and related dependency pins to what the OML4Py image expects to avoid conflicts.
+- **Platform:** Linux x64 only. The OML4Py client container does not ship arm64. Apple Silicon developers run under emulation with `--platform linux/amd64`.
+- **Acceleration:** CPU-only. The current OML4Py client image does not provide GPU support.
+- **Image size:** the OML4Py base is roughly 5.2 GB before ONNX Forge is layered on. Realistic final size is approximately 6 GB. The earlier "aim for a small image" target does not apply; correctness against Oracle's ONNX expectations outweighs image size.
+- **Build:** multi-stage. Stage 1 builds the React app with Node 20. Stage 2 starts `FROM` the OML4Py client image, installs the FastAPI service dependencies, and copies the built frontend assets in.
+- **User:** non-root (`appuser`, UID 1000) where the base image permits; otherwise document the base image's default user.
+- **Exposed port:** 7860
 - **Mount point:** `/data`
+
+**Exact image tag:** to be confirmed by the implementation team from the Oracle Container Registry OML4Py listing (the conversational best guess is a tag of the form `database/oml4py-client:2.1`, but the canonical tag from the registry page must be used verbatim in the Dockerfile and the README pull instructions).
 
 ### 5.4 Why not other choices
 
 - **Not HTMX + Jinja2.** Would be more Python-shop friendly but cannot achieve the Open-WebUI/ChatGPT feel cleanly.
 - **Not Next.js.** Server-side rendering and routing complexity are unjustified for a single-user local tool.
-- **Not Oracle Linux base.** OL is more on-brand for Oracle but adds image size and friction for community contributors. Documented as a future swap for internal/enterprise builds.
+- **Not a generic `python:3.11-slim` base with OML4Py installed via wheel.** Building on the official OML4Py client container removes the multi-step manual OML4Py install (Python 3.12 build, Instant Client, supporting packages, license acceptance) and guarantees the conversion path matches what Oracle ships and validates.
 - **Not WebSockets.** SSE is simpler and sufficient.
 
 ## 6. UI Design
@@ -198,54 +207,64 @@ No external job queue. No worker container. No Redis. No Celery.
   - Top bar with breadcrumbs and contextual actions
   - Routed content area
 
-- **Modal/drawer system** for model detail, conversion configuration, and settings forms
+- **Detail pane and modal system:** model detail is the right-hand pane of the master-detail Browser (section 6.3.2); modals are used for first-run setup and confirmations. A drawer is only a narrow-viewport fallback for the detail pane.
 
 ### 6.2 Theme
 
-- **Default:** dark mode
-- **Light mode** fully supported, toggle in sidebar
-- **Implementation:** CSS custom properties (design tokens) on `:root` and `[data-theme="light"]`, consumed by Tailwind via `theme.extend.colors` referencing the CSS variables
+The UI is governed by Oracle Redwood as documented in `/docs/DESIGN.md`, which is authoritative for all visual and interaction decisions. Key points carried here for convenience:
+
+- **Default:** light mode, matching Redwood's calibrated look (warm neutral canvas, near-white work surfaces, deep teal rail).
+- **Dark mode:** supported as a user toggle in the rail. (This reverses the dark-default choice in spec versions up to 1.4. Light default is the Redwood-aligned decision; it is reversible by an explicit product call, recorded as a documented delta in `DESIGN.md`.)
+- **Accent:** deep teal (`#2f6871`) is the single app accent, with pale teal (`#e4f2f5`) selection fills. Oracle Red is reserved for the oval O logo and the About screen only.
+- **Implementation:** Oracle JET Redwood theme as the baseline (CDN noted in `DESIGN.md`), with bounded CSS-variable overrides for the accent and the dark variant. Prefer JET Redwood components before custom CSS.
+- **Conformance:** every screen is built to a named Redwood archetype (see the per-screen headings below) and must pass the generated-UI hard-red-flag checks captured in section 17.3.
 
 ### 6.3 Pages / Views
 
-#### 6.3.1 First-Run Setup (one-time)
+Each screen below names its Redwood **archetype**. Archetype selection is a binding design requirement, not a suggestion: it determines the shell, the work surface, and where the next action lives.
+
+#### 6.3.1 First-Run Setup (one-time) - archetype: form
 Triggered when `/data/settings/settings.json` does not exist. Modal-overlay wizard, 3 steps:
 1. **Retention:** "How many past conversions should ONNX Forge keep?" Default: 5. Range: 1-50.
 2. **Network mode:** Direct / HTTP(S) Proxy / Mirror URL / Air-gapped. If proxy or mirror, capture URL(s).
 3. **Hugging Face token (optional):** for gated/private models.
 
-On finish, writes `settings.json` and routes to Model Browser.
+On finish, writes `settings.json` and routes to Model Browser. The standalone first-run privacy step (section 12.7) uses the same flat form archetype: two columns for what-we-send / what-we-never-send separated by a hairline, the exact payload in a flat code block, the telemetry toggle, and a single continue action.
 
-#### 6.3.2 Model Browser
-- **Filter bar** (sticky, top of main pane):
+#### 6.3.2 Model Browser - archetype: master-detail
+The Browser is a master-detail layout (a list pane plus a detail pane), **not** a card-grid gallery. A card grid here is a Redwood hard-red-flag failure.
+
+- **List pane** (left): a compact filter toolbar (search plus filter chips), then a flat list of model rows. Preconfigured models (see section 9) appear first under a "Preconfigured by OML4Py" group label with a star, followed by the full Hugging Face result set under an "All results" group label. Each row shows the model id, author and license, an inline metric run (dimensions, tokens, size, downloads), and a status chip.
+- **Detail pane** (right): when a row is selected, shows the model name and author, a divided mini metric band (dim / tokens / size / downloads), the pre-flight check results as flat rows, and the primary "Configure conversion" action in the pane footer. Empty state when nothing is selected.
+- **Filter bar** lives in the list-pane toolbar:
   - Text search (matches `id`, `author`)
   - Dimensions (multi-select: 384, 512, 768, 1024, 1536, 2048+, custom range)
   - Max tokens (multi-select: ≤256, 512, 1024, 2048, 4096+)
   - Language (multi-select including "multilingual")
   - Domain (multi-select: general, code, scientific, legal, medical, finance, multilingual): derived from tags
   - Size on disk (range slider: <100MB, 100-500MB, 500MB-1GB, >1GB)
-  - "Compatible only" toggle (default on)
-- **Model grid/table** with columns: Model, Dimensions, Tokens, Size, License, Downloads, Status (compatibility badge)
-- **Featured section** at the top before any filter is applied: shows the ~5 bundled featured models prominently, marked with a star icon
+  - "Compatible only" toggle (default on), plus a "Preconfigured" chip
+- **Model list** rendered as rows in the list pane (not a card grid), each row carrying the model id, author/license, inline metrics (dimensions, tokens, size, downloads), and a status chip
+- **Preconfigured group** at the top under a "Preconfigured by OML4Py" label with a star, before the "All results" group
 - **Empty state:** when filters return zero results, show a clear message and a "Clear filters" button
 - **Loading state:** skeleton rows
-- **Error state:** if Hugging Face API is unreachable, fall back to featured + cached + air-gapped models with a banner explaining the degraded mode
+- **Error state:** if Hugging Face API is unreachable, fall back to preconfigured + cached + air-gapped models with a banner explaining the degraded mode
 
-##### 6.3.2.0 Selection Affordances (every model surface must be obviously clickable)
+##### 6.3.2.0 Selection Affordances (every model row must be obviously selectable)
 
-**Both featured cards and catalog table rows are interactive surfaces that open the Model Detail drawer** when activated. The UI must make this obvious, not discoverable-only-by-trial. Two patterns:
+**Model list rows are interactive surfaces that load the model into the detail pane** when activated. The UI must make this obvious, not discoverable-only-by-trial.
 
-- **Featured cards** include a `<div class="card-cta">` footer row below the metrics with the text "Select this model" (or "Review & select" for warned models) and a circular arrow icon. At rest the CTA is rendered in muted text; on card hover it animates to the accent color and the arrow circle gains an accent-tinted background and a 2px right translate.
-- **Catalog table rows** include an 8th narrow column containing a right-arrow chevron. The chevron is hidden by default (opacity 0) and fades in plus translates 2px right on row hover, signaling the row is actionable. The grid template adds `0.3fr` for this column.
+- **List rows** carry the model id, inline metrics, and a status chip, plus a right-edge chevron that fades in and translates 2px right on hover, signaling the row is actionable. The selected row shows the Redwood selected state: a pale teal fill and a left accent border.
+- On narrow viewports where the detail pane collapses below the split breakpoint, activating a row opens the detail as a drawer fallback instead of a side pane.
 
 **Activation behavior:**
-- Both cards and rows have `onclick="openDrawer()"`-equivalent handlers wired to the model id.
-- Both have `tabindex="0"` and `role="button"` so they're focusable for keyboard users.
-- A global keyboard listener triggers the click on the focused card/row when Enter or Space is pressed.
-- Cards and rows have `cursor: pointer` to make pointer-device interactivity unambiguous.
-- A visible `:focus-visible` outline (using `--color-focus`) appears on either surface when keyboard-focused.
+- Rows have a `selectModel()`-equivalent handler wired to the model id, which populates the detail pane.
+- Rows have `tabindex="0"` and `role="button"` so they are focusable for keyboard users.
+- A global keyboard listener triggers selection on the focused row when Enter or Space is pressed.
+- Rows have `cursor: pointer` to make pointer-device interactivity unambiguous.
+- A visible `:focus-visible` outline appears on the focused row.
 
-**Why this matters:** an earlier draft of the mockup left rows without an obvious selection affordance and users had no idea clicking was the path forward. The CTA footer on cards and the chevron column on rows are not decorative; they are the primary discoverability mechanism for the entire conversion flow.
+**Why this matters:** an earlier draft of the mockup left rows without an obvious selection affordance and users had no idea clicking was the path forward. The selected-row treatment and the hover chevron are not decorative; they are the primary discoverability mechanism for the entire conversion flow.
 
 ##### 6.3.2.1 Column Headers and Tooltips
 
@@ -253,17 +272,17 @@ On finish, writes `settings.json` and routes to Model Browser.
 
 **Header label rules:**
 - Column labels are spelled out in full, not abbreviated. Use `Dimensions`, not `Dim`. Use `Tokens` rather than `Tok`, etc.
-- Each header label is followed by a small question-mark indicator (a 13px circular `?` glyph) styled with the muted text color and a Sky-blue ring on hover/focus.
+- Each header label is followed by a small question-mark indicator (a 13px circular `?` glyph) styled with the muted text color and a teal accent ring on hover/focus.
 - The tooltip is keyboard-accessible: the wrapper has `tabindex="0"` and renders the same tooltip on `:focus-visible` as on `:hover`.
 - Tooltips animate in with the standard motion tokens (220ms ease-out, opacity + slight upward translate) and respect `prefers-reduced-motion`.
 - Tooltips near the right edge of the table (Status column) anchor to the right of their trigger to avoid overflowing the viewport.
-- Tooltip width: ~280px. Tooltip surface: `--color-surface-3` with a strong border and a shadow at low alpha.
+- Tooltip width: ~280-310px. Tooltip surface: the `--surface` token with a `--border-strong` border and a low-alpha shadow.
 
 **Required tooltip content per column** (the implementer may copy these verbatim or paraphrase, but the *substance* must match):
 
 | Column | Tooltip substance | Oracle docs link |
 |---|---|---|
-| **Model** | The Hugging Face model identifier (author/model-name) and the publishing organization. This is the canonical reference used to download the model and to fill the `source` field in the generated `manifest.json` and SQL script. Clicking a row opens the detail drawer with the pre-flight report. | `DOCS_ONNX_PIPELINE_26` |
+| **Model** | The Hugging Face model identifier (author/model-name) and the publishing organization. This is the canonical reference used to download the model and to fill the `source` field in the generated `manifest.json` and SQL script. Selecting a row opens the detail pane with the pre-flight report. | `DOCS_ONNX_PIPELINE_26` |
 | **Dimensions** | The size of the embedding vector this model produces, in floating-point numbers. Larger dimensions capture finer semantic distinctions but consume more storage and memory. Common values: 384, 768, 1024, 1536. Note that Oracle's `VECTOR` data type encodes dimensions in the column definition (`VECTOR(1024, FLOAT32)`), so picking dimensions early matters for your schema. | `DOCS_AI_CONCEPTS_26` |
 | **Tokens** | The longest piece of text the model can read in a single embedding call. Anything longer is silently truncated. Most models cap at 512 tokens (~350 words); long-context models go to 8192 or 32k. Shorter limits force more aggressive chunking, which often produces sharper retrieval; longer limits let you embed bigger semantic units at the cost of fuzzier vectors. Mention `VECTOR_CHUNKS` as the SQL function for chunking. | `DOCS_VECTOR_SQL_23` |
 | **Size** | Total size of the model weights on disk. Oracle's `DBMS_VECTOR.LOAD_ONNX_MODEL` caps loadable files at 1 GB; ONNX Forge blocks anything over 950 MB without quantization. Mention that Int8 quantization typically reduces size by ~75%. | `DOCS_ONNX_PIPELINE_26` |
@@ -280,24 +299,24 @@ All catalog header tooltips use the **rich variant** of `<ColumnHelp>` so the Or
 
 Both variants share styling, motion, accessibility, and positioning logic. Keyboard focus uses `:focus-visible` (simple variant) or `:focus-within` (rich variant, so focus inside the tooltip itself keeps it open).
 
-#### 6.3.3 Model Detail Drawer
-Right-side drawer (60% screen width on desktop, full screen on narrow). Sections:
+#### 6.3.3 Model Detail (detail pane of the master-detail Browser)
+In the Redwood master-detail layout the model detail is the **right-hand detail pane**, not a separate overlay drawer. (A drawer remains an acceptable narrow-viewport fallback below the split breakpoint.) Sections:
 - Header: model ID, author, links to HF page, license
-- Metadata: dimensions, max tokens, languages, downloads, likes, last modified, size on disk
+- Metadata: presented as a divided mini metric band (dimensions, max tokens, size, downloads), with languages, likes, and last-modified inline below
 - README excerpt (first 1500 chars of model card, with a "View full on Hugging Face" link)
-- **Pre-flight Report** (see §9): pass/warn/block per check, expandable details
-- Action buttons: `Convert →` (primary, enabled unless blocked), `Cancel`
+- **Pre-flight Report** (see section 9): preconfigured/pass/warn/block per check as flat rows, expandable details
+- Action buttons in the pane footer: `Configure conversion →` (primary, enabled unless blocked), and a secondary HF link
 
-#### 6.3.4 Conversion Panel (Configure Conversion screen)
+#### 6.3.4 Conversion Panel (Configure Conversion screen) - archetype: form/edit flow
 
-When the user clicks `Convert →` in the Model Detail drawer, the drawer closes and the app routes to a dedicated full-pane Configure screen at `/convert/<hf_model_id>`. The screen is the configuration step that sits between picking a model and watching it convert; it is the "I am about to generate my ONNX bundle" interface.
+When the user clicks `Configure conversion →` in the detail pane, the app routes to a dedicated full-pane Configure screen at `/convert/<hf_model_id>`. The screen is the configuration step that sits between picking a model and watching it convert; it is the "I am about to generate my ONNX bundle" interface.
 
-**Layout: two columns** (single column under 1080px viewport):
+**Layout: form/edit flow with a summary side rail** (single column under 1080px viewport):
 
-- **Left column (main content):** a hero header, a source-model context strip, then a single Configure card with four numbered sections and a footer CTA.
-- **Right column (sticky summary panel, ~320px wide):** a live Conversion Summary card, a Bundle Contents card, and a small reassurance card noting expected duration and cancellation behavior.
+- **Left column (work surface):** a page header with the primary `Start conversion` action at top right, a flat source-model context band, then flat numbered form sections separated by hairline dividers (Identity, Tokenization and pooling, Quantization and export, Advanced disclosure). No heavy "card" wrapper.
+- **Right column (sticky summary rail, ~320px wide):** a live Conversion Summary as a divided key/value list and the bundle contents, with a `Start conversion` action pinned to the rail foot.
 
-**Source-model context strip** (top of left column): a compact card showing the chosen HF model. Includes a square glyph (first 2-3 letters of the model name on a soft Pine/Sky gradient), the full HF id, a one-line meta string (dimensions, tokens, architecture, license, size on disk), a link to the HF page, and a green "Pre-flight passed" badge confirming the user isn't about to waste time. If pre-flight produced warnings, the badge reflects them and remains here for visibility.
+**Source-model context band** (top of work surface): a flat band showing the chosen HF model. Includes the full HF id, a one-line meta string (dimensions, tokens, architecture, license, size on disk), a link to the HF page, and a status chip reflecting the pre-flight outcome (Preconfigured / Compatible / Warning). Per `DESIGN.md`, this is a flat band, not a card with a gradient glyph.
 
 **Configure card, four numbered sections:**
 
@@ -317,16 +336,16 @@ When the user clicks `Convert →` in the Model Detail drawer, the drawer closes
 4. **Advanced**
    - A disabled disclosure row with a `v2` pill on the right edge, signaling that custom graph editing, layer insertion, custom tokenizers, and per-layer opset overrides are deferred per §2.3. Visual treatment: dashed border, muted text, `cursor: not-allowed`. This is the architectural seam the spec calls for; do not omit it.
 
-**Configure card footer:**
-A horizontal bar at the bottom of the card with:
-- Left: a live one-line summary in muted text ("Output: `BAAI_BGE_LARGE_EN_V1_5.onnx` · ~438 MB · 1024-dim") that updates as the user changes knobs.
-- Right: Cancel button (returns to browser) and the primary "Start conversion →" button with a soft Sky-blue glow underneath.
+**Configure footer:**
+A horizontal bar at the bottom of the form work surface with:
+- Left: a live one-line summary in muted text ("Output: `BAAI_BGE_BASE_EN_V1_5.onnx` · ~208 MB · 768-dim") that updates as the user changes knobs.
+- Right: Cancel button (returns to browser) and the dark-neutral primary "Start conversion →" button. No glow.
 
-**Right-side Summary panel (sticky):**
+**Right-side Summary rail (sticky):**
 
-- **Conversion Summary card**: eight key/value rows in monospace, refreshed live as the user adjusts the form. Rows: Target name, Dimensions, Max tokens, Pooling, Normalize, Quantization, ONNX opset, Target DB.
-- **Bundle Contents card**: a monospace tree view showing exactly what's about to be in the zip: `BAAI_BGE_LARGE_EN_V1_5.onnx`, `README.md`, `load_model.sql`, `manifest.json`, with file sizes. Below it, an "Estimated zip" callout in a larger Sky-blue numeric value.
-- **Reassurance card**: a short paragraph in muted text: "Conversion typically takes 1-3 minutes on a developer laptop. You can cancel mid-flight; no partial output is written."
+- **Conversion Summary**: eight key/value rows in monospace, refreshed live as the user adjusts the form. Rows: Target name, Dimensions, Max tokens, Pooling, Normalize, Quantization, ONNX opset, Target DB.
+- **Bundle Contents**: a monospace tree view showing exactly what's about to be in the zip: `BAAI_BGE_BASE_EN_V1_5.onnx`, `README.md`, `load_model.sql`, `manifest.json`, with file sizes. Below it, an "Estimated zip" callout with the numeric value in the teal accent.
+- **Reassurance line**: a short paragraph in muted text: "Conversion typically takes 1-3 minutes on CPU. You can cancel mid-flight; no partial output is written."
 
 **Behavioral notes:**
 - All form state lives client-side until the user clicks Start. Cancelling discards it.
@@ -362,11 +381,11 @@ A horizontal bar at the bottom of the card with:
 **Implementer notes:**
 - The `<ColumnHelp>` component should accept a `slot` prop (or children) carrying the tooltip body as JSX, so links and inline `<code>` can be rendered naturally.
 - A `placement` prop controls upward vs downward rendering. Default: downward; pass `placement="up"` for fields below the card's vertical midpoint.
-- Tooltip surface uses Surface-3, with a thin-rule divider between the explanatory body and the docs link. Doc links use the accent color with a subtle bottom-border-as-underline that hardens on hover.
+- Tooltip surface uses the `--surface` token, with a hairline divider between the explanatory body and the docs link. Doc links use the teal accent with a subtle bottom-border-as-underline that hardens on hover.
 - Tooltips must remain interactive (`pointer-events: auto`) once visible so users can click the doc link without the tooltip vanishing on mouseout. This is the reason the rich variant exists at all.
 
-#### 6.3.5 Conversion Progress
-Full-pane live view with:
+#### 6.3.5 Conversion Progress - archetype: operational task view
+Full-pane live view (flat stepper plus progress bar plus log tail, no decorative panels) with:
 - Step-by-step progress (each step has pending/running/success/error state):
   1. Download model from Hugging Face
   2. Load model and tokenizer
@@ -380,49 +399,49 @@ Full-pane live view with:
 - Cancel button (sends a cancel signal; cleanup happens server-side)
 - On success: the screen automatically transitions to the **Conversion Success** view (§6.3.5.1) within ~500ms after step 8 completes.
 
-##### 6.3.5.1 Conversion Success Screen
+##### 6.3.5.1 Conversion Success Screen - archetype: executive brief
 
-The success screen is the moment of payoff in the entire product. It must feel like a clear, well-earned win, not a sterile "operation completed" page. Layout is single-column, centered, max-width ~760px:
+The success screen is the moment of payoff in the product. It must read as a clear, well-earned result without resorting to decorative chrome. The Redwood treatment is an executive brief: a strong title, the decision/next action up top, evidence in a divided metric band, and supporting detail in flat sections. Layout is single-column on a work surface, max-width ~880px. None of the following appear: serif display headings, pulsing rings, radial gradients, glow effects, or card grids (all are `DESIGN.md` hard-red-flag failures).
 
-1. **Success hero:** a green check glyph (48-64px) with a soft pulsing ring, an Instrument-Serif headline ("Your model is *ready for Oracle.*" with the second clause in italic Pine-green), and a one-sentence summary mentioning the target name, conversion duration, and what's in the bundle. Top of the card has a subtle Pine-tinted horizontal gradient line; the card background uses a radial gradient (Pine at low alpha) to make the success state feel atmospheric rather than chrome-ish.
+1. **Page header:** a strong Oracle Sans title ("Your model is ready for Oracle"), a one-line summary mentioning the target name and conversion duration, and the primary `Download bundle` action at top right.
 
-2. **Big download row:** a prominent card with a `.ZIP` glyph on the left (in soft Sky/Pine gradient), the auto-generated zip filename in monospace, a metadata strip below it (file size, file count, SHA-256 prefix), and a glowing primary "Download bundle" button on the right with the download icon.
+2. **Download band:** a single flat band with a `.ZIP` glyph (flat soft surface, no gradient), the auto-generated zip filename in monospace, a metadata line (file size, file count, SHA-256 prefix), and a `Download` button. Dark-neutral primary button, no glow.
 
-3. **Manifest + Smoke test grid (two columns):** left card shows the `manifest.json` contents as a key/value list (source HF id, target name, dimensions, max tokens, pooling, normalization, quantization, opset, target DB), right card shows the validation results: a green "Validation succeeded" pill, a short paragraph explaining that the ONNX file loaded with `onnx.checker` and produced a vector for "Hello, Oracle AI Database", and a key/value list of the smoke test specifics (output shape, output norm, inference latency, file integrity).
+3. **Verification metric band (one divided band, not two cards):** a single divided metric band carrying the headline evidence (dimensions, output norm with L2 verified, inference latency, smoke-test PASS). This replaces the earlier two-column manifest-plus-smoke-test card grid.
 
-4. **SQL preview card:** a header with "SQL script · load_model.sql" and a Copy inline-action button on the right, and below it a syntax-highlighted preview of the actual `load_model.sql` contents (truncated to fit comfortably in ~12 lines, scrollable for longer). Colors: SQL keywords in Sky-blue, function names in Sienna, string literals in Pine, comments in muted text. The full script is in the downloaded bundle; this is a preview.
+4. **SQL preview section:** a flat section headed "SQL script · load_model.sql" with a Copy action, and a flat code block (`.note-block`) showing the actual `load_model.sql` contents (truncated to ~12 lines, scrollable). Keyword/function/string/comment highlighting stays within the Redwood accent family.
 
-5. **What's next card:** four numbered steps in compact cards explaining: (1) Download and extract on a server with DB access, (2) on-prem vs ADB load paths, (3) running the smoke-test query, (4) using `VECTOR_EMBEDDING(...)` going forward. Each step has a small monospace step number circle.
+5. **What's next section:** a flat ordered list of steps (numbered circle plus text rows, hairline dividers between them): (1) download and extract on a server with DB access, (2) on-prem vs ADB load paths, (3) running the smoke-test query, (4) using `VECTOR_EMBEDDING(...)` going forward.
 
-6. **Final action row** (centered, three buttons): "Convert another model" (ghost), "View in History" (secondary), and a second "Download bundle" (primary, glowing) so users don't have to scroll back up.
+6. **Header actions** double as the final actions: "Convert another" (secondary) and "Download bundle" (primary) live in the page header, so there is no separate centered glowing action row.
 
 **Behavioral notes:**
-- Both Download buttons trigger the same `GET /api/conversions/{job_id}/download` endpoint.
-- "Convert another model" routes to `/` (Model Browser).
+- Both Download affordances trigger the same `GET /api/conversions/{job_id}/download` endpoint.
+- "Convert another" routes to `/` (Model Browser).
 - "View in History" routes to `/history?selected={job_id}`, scrolling the relevant row into view and highlighting it briefly.
-- The pulsing ring on the success glyph respects `prefers-reduced-motion` and is dropped to instant when set.
+- Reduced-motion preference is respected: any state transitions on this screen drop to instant when set.
 - If the conversion produced any warnings (e.g. the user picked a non-Oracle-recommended pooling strategy and the smoke test still passed), they appear as a yellow callout between the hero and the download row, not hidden in the log.
 
-#### 6.3.6 History
+#### 6.3.6 History - archetype: operational dashboard
 
 The History screen is where someone who's done several conversions lands when they come back to the app a day, week, or month later. Two real use cases drive the design:
 
 1. **"I converted that thing a while ago, where's the zip?":** needs a fast download path with a clear filename and date.
 2. **"That conversion failed, what went wrong?":** needs access to the full conversion log.
 
-**Layout:** single column, centered, max-width ~1080px, four sections stacked vertically.
+**Layout:** operational dashboard on a work surface, max-width ~1080px: a metric band, a filtered work-queue table, and an empty state.
 
-**1. Header strip:** Title ("History"), one-line description ("Every conversion ONNX Forge has run on this install. Bundles are retained per your settings; logs are kept indefinitely.").
+**1. Page header:** Title ("History"), one-line description ("Every conversion ONNX Forge has run on this install. Bundles are retained per your settings; logs are kept indefinitely."), and export/browse actions at top right.
 
-**2. Stats strip:** Four equal-width cards in a row showing:
+**2. Metric band (one divided band, not four cards):** a single divided metric band showing:
    - Total conversions (all-time count)
-   - Success rate (percentage, with `X of Y completed` underneath; the value is rendered in Pine-green)
+   - Success rate (percentage, with `X of Y completed` underneath, value in muted green)
    - Disk used (size with `X of N bundles retained` subtitle pointing at the retention setting)
    - Average duration (across successful runs)
 
-   On narrow viewports the strip collapses to 2x2.
+   On narrow viewports the band stacks vertically. This replaces the earlier four floating stat cards (a Redwood hard-red-flag).
 
-**3. Filter toolbar:** A sticky bar with:
+**3. Filter toolbar:** A bar with:
    - Search box (matches against model id and target name)
    - Filter chips: All / Completed only / Failed only / With bundle on disk
    - A right-aligned sort indicator (default: "Most recent ↓")
@@ -440,12 +459,12 @@ The History screen is where someone who's done several conversions lands when th
 | Actions | Primary contextual action for the row (Download / Retry / View log / Re-convert) |
 | Toggle | Chevron indicating the row is expandable |
 
-**Row states (each with a distinctly colored pill):**
+**Row states (each with a compact, low-radius status chip in a muted semantic tint):**
 
-- **Completed** (Pine-green): finished successfully, bundle on disk
-- **Cancelled** (Sienna-yellow): user cancelled mid-flight, no bundle produced
-- **Failed** (Rose-red): conversion errored out; subtitle on the pill shows a short reason (e.g. `trust_remote_code`, `architecture unsupported`, `download timeout`)
-- **Evicted** (muted neutral): completed successfully at the time but the bundle has since been removed by retention policy. Record persists in `jobs.json` with `bundle_deleted: true`.
+- **Completed** (green): finished successfully, bundle on disk
+- **Cancelled** (muted neutral): user cancelled mid-flight, no bundle produced
+- **Failed** (clay/danger): conversion errored out; subtitle on the chip shows a short reason (e.g. `trust_remote_code`, `architecture unsupported`, `download timeout`)
+- **Evicted** (muted neutral with a history glyph): completed successfully at the time but the bundle has since been removed by retention policy. Record persists in `jobs.json` with `bundle_deleted: true`.
 
 **5. Expandable row detail:** Clicking any row expands it inline (smooth animation, ~220ms) to reveal a detail panel below the row containing:
    - Two side-by-side cards: **Bundle** (filename, SHA-256, on-disk status, created-at timestamp) and **Smoke test** (output shape, output norm, latency, integrity result).
@@ -457,9 +476,9 @@ The History screen is where someone who's done several conversions lands when th
    For Evicted rows, the Bundle card shows "Removed by retention on YYYY-MM-DD" and the Download button is replaced with "Re-convert from source".
 
 **6. Empty state:** When the install has zero conversions:
-   - A centered card with a clock-rewind glyph
-   - Title in Instrument Serif: "No conversions yet."
-   - Subtitle: "Once you convert a model, it'll show up here with its bundle, log, and SQL script. Bundles are kept on disk per your retention setting; logs are kept forever."
+   - A centered flat panel (dashed hairline border) with a clock-rewind glyph
+   - Strong Oracle Sans title: "No conversions yet"
+   - Subtitle: "Once you convert a model, it shows up here with its bundle, log, and SQL script. Bundles are kept on disk per your retention setting; logs are kept forever."
    - Primary CTA: "Browse models" routing to the Model Browser.
 
    For demo and review purposes, the implementation should also expose a way to preview the empty state when conversions exist (e.g. an admin/debug flag), so reviewers don't have to clear state to see it.
@@ -471,13 +490,13 @@ The History screen is where someone who's done several conversions lands when th
 - Filter chips can be combined (e.g. Completed only + With bundle on disk).
 - Clicking a "Recent jobs" item in the sidebar of any screen routes here and scrolls the corresponding row into view with a brief highlight pulse.
 
-#### 6.3.7 Settings
+#### 6.3.7 Settings - archetype: form/edit flow
 
-**Layout:** two-column. A sticky in-page section nav on the left (~220px), a column of section cards on the right. The nav anchors to section ids (`#sec-general`, `#sec-network`, `#sec-hf`, `#sec-privacy`, `#sec-compat`, `#sec-about`) and highlights the currently visible section as the user scrolls. Below 900px viewport, the layout collapses to a single column and the nav becomes a non-sticky pill row at the top.
+**Layout:** form/edit flow with section nav. A sticky in-page section nav on the left (~220px) and a single work surface of flat, hairline-divided sections on the right. The nav anchors to section ids (`#sec-general`, `#sec-network`, `#sec-hf`, `#sec-privacy`, `#sec-compat`, `#sec-about`) and highlights the currently visible section as the user scrolls. Below 900px viewport, the layout collapses to a single column and the nav becomes a non-sticky row at the top.
 
-Each section is a separate card (Surface-1, 12px radius, 1px subtle border) with a header (title + one-line description) and a body containing the fields. Sections, in order:
+Each section is a flat region separated by hairline dividers (not a stack of bordered cards) with a header (title plus one-line description) and a body containing the fields. Sections, in order:
 
-1. **General:** Theme (segmented control: Dark/Light, defaults Dark), Retention count (numeric input with stepper, 1-50, default 5). Help text below retention shows current disk usage under `/data/outputs/`.
+1. **General:** Theme (segmented control: Light/Dark, defaults Light per Redwood), Retention count (numeric input with stepper, 1-50, default 5). Help text below retention shows current disk usage under `/data/outputs/`.
 
 2. **Network:** Mode selector (segmented control: Direct/Proxy/Mirror/Air-gapped) plus conditional fields:
    - Proxy URL appears when mode is Proxy (or as a fallback when `HTTP_PROXY` env var is unset)
@@ -523,234 +542,114 @@ Each section is a separate card (Surface-1, 12px radius, 1px subtle border) with
 
 Coding agents implementing this should produce these reusable components:
 
-- `<AppShell>`, sidebar + main pane scaffolding, theme provider
-- `<Sidebar>`, collapsible nav
-- `<TopBar>`, breadcrumbs, theme toggle
+- `<AppShell>`, deep teal rail + main work area scaffolding, theme provider (light default, dark toggle)
+- `<Rail>`, product navigation rail (replaces a generic collapsible sidebar): nav items, recent jobs, theme toggle, version
+- `<Strip>`, thin Redwood strip cue rendered at the top of the work area
+- `<PageHeader>`, title, one-line summary, and primary action docked top-right (next-action placement)
 - `<Footer>`, copyright, Privacy link, version, Source link
 - `<BrandMark>`. Oracle oval O + ONNX Forge wordmark
-- `<ModelCard>` and `<ModelTableRow>`, two presentations of the same data
-- `<FilterBar>`, composable filter controls
-- `<ColumnHelp>`, header label + `?` indicator with hover/focus tooltip, used in any table or form where a column or field benefits from inline explanation (catalog table is the primary consumer; see §6.3.2.1)
-- `<CompatibilityBadge>`, three states with tooltips
-- `<PreflightReport>`, expandable list of checks
-- `<ConversionForm>`, react-hook-form + zod, drives the Configure Conversion screen (§6.3.4)
+- `<ModelListRow>`, a model rendered as a selectable list row; `<ModelDetailPane>`, the right-hand detail pane (master-detail). Both present the same data; no card-grid component.
+- `<FilterBar>`, composable filter controls in the list-pane toolbar
+- `<MetricBand>`, a divided metric band (internal hairline dividers) used for History stats and the Success verification summary. There is no standalone metric-card component.
+- `<FieldHelp>`, label + `?` indicator with hover/focus rich tooltip and Oracle doc links, used in any list or form where a field or metric benefits from inline explanation (see §6.3.2.1 and §6.3.4.1)
+- `<StatusChip>`, compact low-radius chip with four conversion states (Preconfigured, Compatible, Warning, Block) and the History states
+- `<PreflightReport>`, expandable list of checks rendered as flat rows
+- `<ConversionForm>`, react-hook-form + zod, drives the Configure Conversion screen (§6.3.4), rendered as flat hairline-divided sections
 - `<SegmentedControl>`, replacement for radio groups; used for Pooling and Quantization. Accepts an optional "recommended" badge on one option.
 - `<ToggleField>`, full-width row with title + description + toggle, used for L2 normalization and similar settings
-- `<SourceStrip>`, compact context card showing the chosen HF model on the Configure screen
-- `<SummaryPanel>`, right-side sticky panel on the Configure screen, composed of a Conversion Summary card, a Bundle Contents card, and a reassurance card
-- `<BundleTree>`, monospace tree view of zip contents with per-file size; used inside SummaryPanel
-- `<ProgressStepper>`, step list with live status
-- `<LogTail>`, virtualized log lines
+- `<SourceBand>`, flat context band showing the chosen HF model on the Configure screen (not a card)
+- `<SummaryRail>`, right-side sticky rail on the Configure screen: a Conversion Summary key/value list, a Bundle Contents tree, and a reassurance line, as flat sections
+- `<BundleTree>`, monospace tree view of zip contents with per-file size; used inside SummaryRail
+- `<ProgressStepper>`, flat step list with live status
+- `<LogTail>`, virtualized log lines in a flat console block
+- `<NoteBlock>`, flat code/SQL block (used by the Success SQL preview and the privacy payload)
 - `<JsonViewer>` (read-only, for advanced/debug)
-- `<SettingsForm>`
+- `<SettingsForm>`, section nav + flat hairline-divided sections
 - `<PrivacyPanel>`, `<TelemetryPreview>`. Settings → Privacy components (see §12.8)
 - `<EmptyState>`, `<ErrorState>`, `<LoadingSkeleton>`
 
-## 7. Redwood Design Token System
+## 7. Redwood Design System and Governance
 
 ### 7.1 Approach
 
-Implement Redwood as CSS custom properties on `:root` (dark mode default) and `[data-theme="light"]`. Tailwind reads them via `theme.extend.colors`. Component code references semantic tokens (e.g. `bg-surface-1`, `text-primary`), never raw color names.
+The UI is Oracle Redwood, adopted in **redwood-with-local-deltas** mode. The authoritative governance document is **`/docs/DESIGN.md`** (hybrid Markdown plus YAML), which encodes the philosophy checks, visual language, allowed and forbidden overrides, per-screen archetypes, and the Oracle JET implementation hints. This section summarizes the parts implementers need inline; where this section and `DESIGN.md` ever disagree, `DESIGN.md` wins.
 
-### 7.2 Token Layers
+Redwood is referenced, not recopied. Conformance is **not** just color and font: every screen is built to a named Redwood archetype (section 6.3), leads with its task spine and next action, and must pass the hard-red-flag checks in section 17.3. Treating a generic card dashboard with Redwood colors as "Redwood" is an explicit failure.
 
-**Layer 1. Palette (literal Redwood colors)**
+Implementation baseline is the **Oracle JET Redwood theme** (CSS at the CDN recorded in `DESIGN.md`). Prefer JET Redwood components and theme classes for buttons, forms, tables, list views, collection-detail flows, tabs, and navigation before writing custom CSS. Express the single app accent and the dark variant as bounded CSS-variable overrides, not a forked theme. Broad divergence requires an ADR.
 
-The full Redwood palette is bundled as `tokens-palette.css`. Sample literal tokens (full set in code):
+### 7.2 Calibrated Tokens (light default)
 
-```css
-:root {
-  /* Neutrals */
-  --rw-neutral-10:  #FBF9F8;
-  --rw-neutral-20:  #F5F4F2;
-  --rw-neutral-30:  #FBF9F8;
-  --rw-neutral-40:  #E4E1DD;
-  --rw-neutral-50:  #D4CFCA;
-  --rw-neutral-60:  #BCB6B1;
-  --rw-neutral-70:  #AEA8A2;
-  --rw-neutral-80:  #9E9892;
-  --rw-neutral-90:  #8B8580;
-  --rw-neutral-100: #7A736E;
-  --rw-neutral-110: #6F6964;
-  --rw-neutral-120: #665F5B;
-  --rw-neutral-130: #5C5651;
-  --rw-neutral-140: #514C47;
-  --rw-neutral-150: #47423E;
-  --rw-neutral-160: #3A3632;
-  --rw-neutral-170: #312D2A; /* Oracle Bark */
-  --rw-neutral-180: #201E1C;
-  --rw-neutral-190: #161513;
-
-  /* Pine (success / positive signals) */
-  --rw-pine-50: #B7D9C2;
-  --rw-pine-80: #74A683;
-  --rw-pine-100: #4C825C;
-  --rw-pine-120: #3F6B4B;
-
-  /* Sky (informational / links) */
-  --rw-sky-60: #8FBFD0;
-  --rw-sky-80: #5FA2BA;
-  --rw-sky-100: #227E9E;
-  --rw-sky-120: #00688C;
-
-  /* Sienna (warnings) */
-  --rw-sienna-60: #DEB068;
-  --rw-sienna-100: #AA643B;
-  --rw-sienna-110: #9B5734;
-
-  /* Rose (errors / destructive) */
-  --rw-rose-60: #D9ABB6;
-  --rw-rose-100: #A36472;
-  --rw-rose-110: #925865;
-  --rw-rose-130: #7A4753;
-
-  /* Brand accents */
-  --rw-oracle-red:     #C74634;
-  --rw-brand-yellow:   #F1B13F;
-  --rw-brand-green:    #5F7D4F;
-}
-```
-
-**Layer 2. Semantic tokens (dark mode default)**
+Redwood's calibrated look is light. Implement tokens as CSS custom properties on `:root` (light) and `[data-theme="dark"]` (the supported dark variant). The calibrated values, matching `DESIGN.md`:
 
 ```css
 :root {
-  /* Surfaces */
-  --color-surface-0:  var(--rw-neutral-190); /* deepest background */
-  --color-surface-1:  var(--rw-neutral-180); /* app shell */
-  --color-surface-2:  var(--rw-neutral-170); /* cards */
-  --color-surface-3:  var(--rw-neutral-160); /* elevated */
-
-  /* Text */
-  --color-text-primary:   var(--rw-neutral-10);
-  --color-text-secondary: var(--rw-neutral-60);
-  --color-text-muted:     var(--rw-neutral-90);
-  --color-text-inverse:   var(--rw-neutral-190);
-
-  /* Borders */
-  --color-border-subtle: var(--rw-neutral-150);
-  --color-border-strong: var(--rw-neutral-130);
-
-  /* Brand / accent */
-  --color-accent:         var(--rw-sky-80);
-  --color-accent-hover:   var(--rw-sky-60);
-  --color-accent-pressed: var(--rw-sky-100);
-
-  /* Status */
-  --color-success:  var(--rw-pine-80);
-  --color-warning:  var(--rw-sienna-60);
-  --color-danger:   var(--rw-rose-100);
-  --color-info:     var(--rw-sky-80);
-
-  /* Focus ring */
-  --color-focus: var(--rw-sky-60);
-}
-
-[data-theme="light"] {
-  --color-surface-0:  var(--rw-neutral-10);
-  --color-surface-1:  var(--rw-neutral-20);
-  --color-surface-2:  #FFFFFF;
-  --color-surface-3:  var(--rw-neutral-30);
-
-  --color-text-primary:   var(--rw-neutral-180);
-  --color-text-secondary: var(--rw-neutral-120);
-  --color-text-muted:     var(--rw-neutral-100);
-  --color-text-inverse:   var(--rw-neutral-10);
-
-  --color-border-subtle: var(--rw-neutral-40);
-  --color-border-strong: var(--rw-neutral-60);
-
-  --color-accent:         var(--rw-sky-100);
-  --color-accent-hover:   var(--rw-sky-120);
-  --color-accent-pressed: var(--rw-sky-80);
-
-  --color-success:  var(--rw-pine-100);
-  --color-warning:  var(--rw-sienna-100);
-  --color-danger:   var(--rw-rose-110);
-  --color-info:     var(--rw-sky-100);
-
-  --color-focus: var(--rw-sky-80);
+  /* surfaces */
+  --canvas:        #f7f5f2;  /* warm neutral page */
+  --surface:       #fffdfa;  /* near-white work surface */
+  --surface-soft:  #f3efea;
+  /* structure */
+  --rail:          #1f3d40;  /* deep teal product rail */
+  --ink:           #171513;  /* strongest text / primary button */
+  --text:          #2f2a27;
+  --muted:         #6f6862;
+  --border:        #d9d2c8;  /* hairline divider */
+  --border-strong: #aaa199;
+  /* accent + semantics (Redwood family) */
+  --accent:        #2f6871;  /* deep teal, single app accent */
+  --accent-soft:   #e4f2f5;  /* pale teal selection fill */
+  --clay:          #c94735;
+  --orange:        #d87908;
+  --green:         #5f8b4c;
+  --aqua:          #36a3a0;
+  --oracle-red:    #C74634;  /* logo + About only */
 }
 ```
 
-**Layer 3. Tailwind theme**
-
-In `tailwind.config.ts`:
-
-```ts
-theme: {
-  extend: {
-    colors: {
-      surface: {
-        0: 'var(--color-surface-0)',
-        1: 'var(--color-surface-1)',
-        2: 'var(--color-surface-2)',
-        3: 'var(--color-surface-3)',
-      },
-      text: {
-        primary: 'var(--color-text-primary)',
-        secondary: 'var(--color-text-secondary)',
-        muted: 'var(--color-text-muted)',
-        inverse: 'var(--color-text-inverse)',
-      },
-      border: {
-        subtle: 'var(--color-border-subtle)',
-        strong: 'var(--color-border-strong)',
-      },
-      accent: {
-        DEFAULT: 'var(--color-accent)',
-        hover: 'var(--color-accent-hover)',
-        pressed: 'var(--color-accent-pressed)',
-      },
-      success: 'var(--color-success)',
-      warning: 'var(--color-warning)',
-      danger: 'var(--color-danger)',
-      info: 'var(--color-info)',
-    },
-  },
-}
-```
+Rules:
+- Deep teal (`--accent`) is the **single** app accent. Pale teal (`--accent-soft`) is the selection fill. No second accent, no purple, no SaaS gradients.
+- Semantic tints map to the warm Redwood family: success green, warning orange, danger clay, info teal.
+- Oracle Red is reserved for the oval O logo and the About screen (section 7.6). It is never a UI accent, button, or destructive color.
+- Component code references semantic tokens, never raw hex.
 
 ### 7.3 Typography
 
-- **Font family:** Oracle Sans where available, falling back to `Inter, system-ui, -apple-system, sans-serif`
-- **Code/mono:** `JetBrains Mono, ui-monospace, monospace`
-- **Type scale:** 12 / 14 / 16 / 18 / 20 / 24 / 30 / 36 px
-- **Base size:** 14px on dense screens (settings, tables), 16px on conversational screens
+- **Font family:** `"Oracle Sans", "Oracle Sans UI", "Helvetica Neue", "Segoe UI", Arial, sans-serif`. Oracle Sans first; it is proprietary and not bundled, so the stack falls back to Helvetica Neue and system fonts until Oracle Sans is available in the container (recorded as an open delta in `DESIGN.md`).
+- **Code/mono:** `ui-monospace, "SF Mono", Menlo, Consolas, monospace`.
+- **Titles:** strong, unornamented Oracle Sans page titles with restrained letter spacing. **No serif display headings.**
+- **Base size:** 14px on dense screens, comfortable line height (1.5) on body.
 
 ### 7.4 Spacing, radius, elevation
 
-- **Spacing scale:** Tailwind defaults (4px base)
-- **Border radius:** 6px (small), 8px (default), 12px (large), 999px (pill)
-- **Elevation:** shadows use neutral-190 at low alpha in dark mode, neutral-90 in light mode (3 levels: subtle, raised, overlay)
+- **Spacing scale:** 4px base.
+- **Border radius:** 4px to 8px on controls, inputs, and surfaces. **Never above 12px on layout surfaces.** Pills are reserved for small status chips only; conversion and history chips use 4px low radius.
+- **Dividers:** flat sections separated by **hairline dividers** (`--border`). Do not rely on elevation and whitespace in place of dividers; Redwood is sectional and flat.
+- **Elevation:** subtle and structural, used only for overlays and the floating demo affordances. Repeated work surfaces do not float. No glassmorphism, gradient orbs, or heavy shadows.
 
-### 7.5 Visual Direction: Fresh and Modern
+### 7.5 Visual Direction: Redwood, task-led
 
-**The product must feel current, not corporate-stodgy.** Reference points: Linear, Vercel, Raycast, Open WebUI, modern ChatGPT, Arc browser. Anti-reference points: classic enterprise Java admin consoles, mid-2000s web portals, anything that screams "internal tool."
+**The product is an operational Oracle tool, not a consumer SaaS app.** The direction is Redwood: clear, deliberate, restrained, and task-forward. Reference points are Oracle Redwood enterprise patterns (order forms, schedule views, collection-detail, analytics workspaces). Anti-reference points are generic React/SaaS dashboards, marketing heroes, and trend-driven card mosaics.
 
 **Do:**
-- Generous whitespace; let elements breathe rather than packing density everywhere
-- Soft gradients and subtle glows on accent surfaces (e.g. a faint Sky-tinted gradient behind the Convert CTA, low alpha)
-- Rounded corners (8px default, 12px on large surfaces and cards)
-- Crisp typography with tight line-heights on display text (1.2) and comfortable on body (1.5)
-- Smooth motion: 150-200ms ease-out for hover and focus transitions, 250-300ms for panel slides
-- Tasteful microinteractions: progress steps that animate in, the compatibility badge that subtly pulses if the model is still being analyzed
-- Monochrome line icons (lucide-react), never colored cartoon icons
-- Compact, modern data tables with hover row highlight and zebra-free design
-- Generous use of muted text (`text-secondary`, `text-muted`) for hierarchy rather than rules and borders everywhere
+- Lead each screen with its task spine and put the next action at top right or in a clear action dock.
+- Use flat sections with hairline dividers, divided metric bands, rows, tables, and split panes.
+- Use the deep teal rail for product context and a thin Redwood strip cue at the top of the work area.
+- Use quiet, low-saturation selection states (pale teal fill plus a left accent border).
+- Use compact, monochrome line icons.
+- Keep copy minimal on the surface; push depth into rich tooltips with Oracle doc links.
 
-**Don't:**
-- No heavy 1px borders dividing every section; rely on surface elevation and spacing instead
-- No 3D shadows, gradients, or skeuomorphic textures
-- No clipart-style icons or emoji-as-decoration
-- No tight, dense form layouts with everything left-aligned in a single column. Use grid layouts and let forms breathe.
-- No "Oracle blue" gradients, no swooping decorative arcs, no spinning gears
-- No fixed header that takes up a third of the viewport
-- No dense tabular layouts where row height is ≤24px
+**Don't (these are hard-red-flag failures, see section 17.3):**
+- No card-grid dashboards or model galleries; the Browser is master-detail.
+- No four floating metric widgets where one divided band works.
+- No gradient glows, radial color fields, glassmorphism, or marketing hero composition.
+- No pulsing or purely decorative motion. Motion is purposeful: where did this come from, what happened, what is next.
+- No serif display headings.
+- No border radius above 12px on layout surfaces.
+- No Oracle Red, purple, or SaaS gradients as general accent.
 
-**Default density:** comfortable, not compact. Buttons are 36-40px tall, inputs 40px, list rows 56-72px. This makes the app feel modern at the cost of a few more pixels per row, which is the right trade for a developer tool used by humans, not for back-office data entry.
+**Default density:** Redwood operational density. Tables and the model list may be compact for scanning; forms stay comfortable. The Browser uses a real master-detail split rather than a card gallery because the task is assessment and selection.
 
-**Motion philosophy:** purposeful, not decorative. Every animation must answer a question (where did this come from, what happened, what's next). No animations that exist purely for delight.
+**Motion philosophy:** purposeful, not decorative. `prefers-reduced-motion` drops all transitions to instant.
 
 ### 7.6 Branding and Attribution
 
@@ -764,15 +663,15 @@ theme: {
 - **Favicon:** the Oracle oval O on a transparent background, 32x32 and 16x16 ICO + a 180x180 Apple touch icon and 512x512 maskable PNG.
 - **About screen:** larger Oracle oval O at 56px above the wordmark, with version number, copyright, and links to Oracle AI Database docs and the project repo.
 
-**Oracle Red usage rule:** Oracle Red (`#C74634`) is **reserved for the Oracle oval O and the About screen**. It does not appear as a UI accent, button color, or destructive-action color. Destructive uses the Rose-based `--color-danger` token. This protects Oracle Red as a brand mark rather than diluting it into UI chrome.
+**Oracle Red usage rule:** Oracle Red (`#C74634`) is **reserved for the Oracle oval O and the About screen**. It does not appear as a UI accent, button color, or destructive-action color. Destructive actions use the clay-based `--clay` / danger token. This protects Oracle Red as a brand mark rather than diluting it into UI chrome.
 
-**Brand Yellow and Brand Green** from the Redwood palette are not used in v1 UI surfaces. They are bundled in `tokens-palette.css` for future use.
+**Brand Yellow and Brand Green** from the wider Redwood palette are not used as v1 UI accents.
 
 **Token additions:**
 ```css
 :root {
-  --color-brand-oracle:    var(--rw-oracle-red);  /* logo only */
-  --color-brand-wordmark:  var(--color-text-primary);
+  --color-brand-oracle:   var(--oracle-red);  /* logo + About only */
+  --color-brand-wordmark: var(--ink);
 }
 ```
 
@@ -825,7 +724,7 @@ Two copyright strings are used in the product, matching the convention on oracle
 
 Modern look does not mean low contrast. The token system above is calibrated so:
 - Body text on every surface meets WCAG AA contrast (≥4.5:1)
-- Focus rings (`--color-focus`) are visible against every surface, never removed for aesthetic reasons
+- Focus rings are visible against every surface, never removed for aesthetic reasons
 - Interactive elements have a minimum 44x44 tap target on touch
 - All icons used as buttons have a `aria-label`
 - The app is fully keyboard-navigable; the tab order matches visual order
@@ -879,10 +778,11 @@ If `settings.network.mode == "airgapped"`:
 
 ### 9.1 Inputs to the Check
 
-For a given HF model id, the pre-flight checker fetches `config.json` and the file list (`/api/models/{id}` and `/api/models/{id}/tree/main`), then evaluates the following:
+For a given HF model id, the pre-flight checker first checks the OML4Py preconfigured list, then fetches `config.json` and the file list (`/api/models/{id}` and `/api/models/{id}/tree/main`), then evaluates the following:
 
 | Check | Result mapping |
 |------|----------------|
+| **Preconfigured by OML4Py** (model id appears in `ONNXPipelineConfig.show_preconfigured()`) | **Preconfigured** (best outcome; Oracle has validated this exact model for ONNXPipeline conversion). Short-circuits warnings about architecture and pooling, since OML4Py supplies a known-good config. |
 | Denylist match (by `id` or by regex) | **Block** |
 | Allowlist match (when allowlist enforcement is enabled) | **Pass** (overrides other warnings only when configured) |
 | Architecture recognized (`bert`, `distilbert`, `roberta`, `mpnet`, `xlm-roberta`, `e5`, `bge`, `gte`, `nomic-bert`, etc.) | **Pass** / **Warn** if unknown |
@@ -892,9 +792,11 @@ For a given HF model id, the pre-flight checker fetches `config.json` and the fi
 | Custom code required (`trust_remote_code: true` in model card) | **Warn** (security advisory shown; user must explicitly confirm) |
 | License is permissive (allowlisted licenses: `apache-2.0`, `mit`, `bsd-*`, `cc-by-*`, `openrail`, etc.) | **Pass** / **Warn** if unrecognized / **Block** if explicitly denylisted |
 
+**Preconfigured status (4th state, best outcome).** OML4Py ships a list of known-good embedding models via `ONNXPipelineConfig.show_preconfigured()` (roughly 18-20 models). When a model matches, the pre-flight reports **Preconfigured** and the Browser shows it with a teal/star badge in the "Preconfigured by OML4Py" group. The preconfigured set drives `featured_models.json` (section 14.3). Note for implementers: `BAAI/bge-large-en-v1.5` and `intfloat/e5-large-v2` are **not** preconfigured; the recommended English default is `BAAI/bge-base-en-v1.5`. The checker reads the list from OML4Py at runtime rather than hardcoding it, so it tracks the installed OML4Py version.
+
 ### 9.2 Configurable Lists
 
-- `/data/config/allowlist.json`, a list of `{ "id": "BAAI/bge-large-en-v1.5", "reason": "validated", "added": "2026-01-15" }` entries. Empty by default; allowlist enforcement is off by default.
+- `/data/config/allowlist.json`, a list of `{ "id": "BAAI/bge-base-en-v1.5", "reason": "validated", "added": "2026-01-15" }` entries. Empty by default; allowlist enforcement is off by default.
 - `/data/config/denylist.json`, a list of `{ "id_pattern": "...", "reason": "...", "added": "..." }` entries. Used to block known-broken or licensing-problematic models.
 
 Both files are watched (poll every 60s) so edits take effect without restart.
@@ -902,11 +804,14 @@ Both files are watched (poll every 60s) so edits take effect without restart.
 ### 9.3 Report Shape
 
 ```ts
+type PreflightStatus = 'preconfigured' | 'pass' | 'warn' | 'block';
+
 type PreflightReport = {
-  overall: 'pass' | 'warn' | 'block';
+  overall: PreflightStatus;
+  preconfigured: boolean;            // true when on the OML4Py known-good list
   checks: Array<{
     name: string;
-    status: 'pass' | 'warn' | 'block';
+    status: PreflightStatus;
     message: string;
     details?: string;
   }>;
@@ -915,7 +820,7 @@ type PreflightReport = {
 };
 ```
 
-The UI displays `overall` as a badge on the model card and renders the full `checks` list in the detail drawer.
+`overall` resolves to `preconfigured` when the model is on the OML4Py list and nothing else blocks it. The UI displays `overall` as a status chip on the model row and renders the full `checks` list in the detail pane. The four chip states are Preconfigured, Compatible (pass), Warning (warn), and Block.
 
 ## 10. Conversion Pipeline
 
@@ -978,6 +883,8 @@ The README is generated from a Jinja2 template and includes:
 - Link to Oracle docs for `DBMS_VECTOR.LOAD_ONNX_MODEL`
 
 ### 11.3 load_model.sql (templated)
+
+The v1 path is OML4Py's `export2file()`: ONNX Forge writes the augmented `.onnx` to disk, bundles it, and the user runs this generated script to load it via `DBMS_VECTOR.LOAD_ONNX_MODEL`. OML4Py also offers `export2db()`, which pushes the model straight into a connected database without an intermediate file. Direct push is deferred to the roadmap (section 2.2 non-goal 7, section 21), since v1 deliberately produces a portable bundle rather than holding a live DB connection. When direct push is implemented, this generated script becomes the alternative path for users who prefer a reviewable artifact.
 
 ```sql
 -- ============================================================
@@ -1318,7 +1225,8 @@ type ModelSummary = {
   likes: number;
   last_modified: string;
   featured: boolean;
-  compatibility: 'pass' | 'warn' | 'block' | 'unknown';
+  preconfigured: boolean;            // on the OML4Py show_preconfigured() list
+  compatibility: 'preconfigured' | 'pass' | 'warn' | 'block' | 'unknown';
   has_onnx: boolean;
 };
 
@@ -1382,7 +1290,7 @@ There is one `JsonStore` instance per file. They are instantiated at app startup
 
 ### 14.3 `featured_models.json` (bundled, ~5 entries)
 
-Editable example structure:
+The featured set must be drawn from the OML4Py preconfigured list (section 9.1), so every featured model is a guaranteed best-outcome conversion. **Do not feature `BAAI/bge-large-en-v1.5` or `intfloat/e5-large-v2`; neither is preconfigured.** The recommended English default is `BAAI/bge-base-en-v1.5`. At runtime the Browser cross-checks featured ids against `ONNXPipelineConfig.show_preconfigured()` and badges them accordingly. Editable example structure:
 
 ```json
 {
@@ -1390,28 +1298,42 @@ Editable example structure:
   "updated_at": "2026-05-01",
   "models": [
     {
-      "hf_id": "sentence-transformers/all-MiniLM-L12-v2",
-      "display_name": "all-MiniLM-L12-v2",
-      "summary": "Compact general-purpose English embedding model. Good default.",
-      "dimensions": 384,
-      "max_tokens": 256,
+      "hf_id": "BAAI/bge-base-en-v1.5",
+      "display_name": "bge-base-en-v1.5",
+      "summary": "English general-purpose retrieval. Recommended default.",
+      "dimensions": 768,
+      "max_tokens": 512,
       "languages": ["en"],
-      "domains": ["general"],
-      "size_bytes": 134000000,
+      "domains": ["general", "retrieval"],
+      "size_bytes": 208000000,
       "recommended_quantization": "none",
-      "rationale": "Small footprint, broad applicability, Oracle-validated."
+      "preconfigured": true,
+      "rationale": "On the OML4Py preconfigured list; strong general-purpose default."
     },
-    { "hf_id": "BAAI/bge-base-en-v1.5", "...": "..." },
-    { "hf_id": "BAAI/bge-large-en-v1.5", "...": "..." },
-    { "hf_id": "intfloat/multilingual-e5-base", "...": "..." },
-    { "hf_id": "intfloat/e5-large-v2", "...": "..." }
+    { "hf_id": "sentence-transformers/all-MiniLM-L12-v2", "preconfigured": true, "...": "..." },
+    { "hf_id": "intfloat/multilingual-e5-base", "preconfigured": true, "...": "..." },
+    { "hf_id": "BAAI/bge-small-en-v1.5", "preconfigured": true, "...": "..." },
+    { "hf_id": "thenlper/gte-base", "preconfigured": true, "...": "..." }
   ]
 }
 ```
 
 ## 15. Container Packaging
 
+**Supported environment matrix** (driven by the OML4Py client base image, section 5.3):
+
+| Dimension | v1 support |
+|---|---|
+| Base image | Oracle Container Registry OML4Py Client 2.1 (SSO + license acceptance required to pull) |
+| Python | 3.12 (pin to the image's exact version) |
+| Platform | Linux x64 only |
+| Apple Silicon | emulation only (`--platform linux/amd64`) |
+| Acceleration | CPU-only (no GPU) |
+| Approx. image size | ~6 GB (OML4Py base is ~5.2 GB) |
+
 ### 15.1 Dockerfile (multi-stage)
+
+The runtime stage builds **on top of the OML4Py client image**, not a generic Python base. The exact base tag must be copied verbatim from the Oracle Container Registry OML4Py listing (the placeholder below shows the expected shape).
 
 ```dockerfile
 # Stage 1: build the React frontend
@@ -1422,36 +1344,46 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: Python runtime
-FROM python:3.11-slim
+# Stage 2: Python runtime, built on the Oracle OML4Py client image.
+# Requires `docker login container-registry.oracle.com` and license
+# acceptance for the OML4Py repository before this will pull.
+# Confirm the exact tag from the OCR OML4Py listing.
+FROM container-registry.oracle.com/database/oml4py-client:2.1
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgomp1 ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN useradd --create-home --uid 1000 appuser
 WORKDIR /app
+# Service deps only. Align numpy/pandas/scipy pins to what the
+# OML4Py base ships (Python 3.12) to avoid dependency conflicts.
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend /app/dist ./static
-RUN mkdir -p /data && chown -R appuser:appuser /data /app
-USER appuser
+RUN mkdir -p /data
+# Use the base image's default user where it is non-root; otherwise
+# document the user explicitly. Ensure /data is writable.
 EXPOSE 7860
 ENV ONNX_FORGE_DATA_DIR=/data
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
 ```
 
+Build note: the base image is large and gated. CI must authenticate to Oracle Container Registry and accept the OML4Py license before building. Document this clearly in the README so community contributors are not surprised by the SSO + license step.
+
 ### 15.2 docker run example
 
 ```bash
+# First: docker login container-registry.oracle.com (and accept the OML4Py license once)
 docker run -d \
   --name onnx-forge \
+  --platform linux/amd64 \
   -p 7860:7860 \
   -v onnx-forge-data:/data \
   -e ONNX_FORGE_DATA_DIR=/data \
   oracle/onnx-forge:1.0
 ```
 
+The `--platform linux/amd64` flag is only required on Apple Silicon or other non-x64 hosts; on Linux x64 it is a harmless no-op.
+
 With proxy:
+
 
 ```bash
 docker run -d \
@@ -1645,11 +1577,16 @@ The v1 build is complete when all of the following are true.
 
 ### 17.1 Container
 
-- [ ] `docker build -t oracle/onnx-forge:1.0 .` succeeds with no warnings beyond informational.
+- [ ] The Dockerfile's runtime stage builds `FROM` the Oracle Container Registry OML4Py Client 2.1 image (exact tag confirmed from the OCR listing), not a generic Python base.
+- [ ] Build instructions document the required `docker login container-registry.oracle.com` and one-time OML4Py license acceptance.
+- [ ] `docker build -t oracle/onnx-forge:1.0 .` succeeds (after registry auth) with no warnings beyond informational.
 - [ ] `docker run -p 7860:7860 -v onnx-forge-data:/data oracle/onnx-forge:1.0` brings up the app, and `http://localhost:7860` responds with the SPA.
-- [ ] Container runs as non-root user (UID 1000).
-- [ ] Image size is documented in the README, recorded at build time.
-- [ ] The same image runs under Podman (`podman run`) with identical commands.
+- [ ] The container's Python is 3.12 and `from oml.utils import ONNXPipeline, ONNXPipelineConfig` imports cleanly inside the running container.
+- [ ] `ONNXPipelineConfig.show_preconfigured()` returns a non-empty list inside the container (used to drive preconfigured status).
+- [ ] Image runs on Linux x64. On Apple Silicon it runs under `--platform linux/amd64` emulation; this is documented, and arm64-native is explicitly out of scope.
+- [ ] Conversion runs CPU-only; the README does not promise GPU acceleration.
+- [ ] Approximate image size (~6 GB) is documented in the README, recorded at build time.
+- [ ] The same image runs under Podman with equivalent commands.
 
 ### 17.2 First-Run
 
@@ -1659,27 +1596,34 @@ The v1 build is complete when all of the following are true.
 
 ### 17.3 Model Browser
 
-- [ ] Featured models load from bundled `featured_models.json` and render before any network call returns.
-- [ ] Live HF API results merge in once available.
+- [ ] The Browser renders as a master-detail split (list pane plus detail pane), **not** a card-grid gallery.
+- [ ] Featured/preconfigured models load from bundled `featured_models.json` and render in a "Preconfigured by OML4Py" group before any network call returns.
+- [ ] Live HF API results merge into an "All results" group once available.
 - [ ] All six filters (name, dimensions, max tokens, language, domain, size) work and can be combined.
-- [ ] Compatible-only toggle filters by preflight result.
+- [ ] Compatible-only and Preconfigured chips filter by preflight result.
 - [ ] Empty state, loading state, and error state are all distinguishable visually.
-- [ ] Catalog refresh clears the cache and refetches.
-- [ ] All seven catalog column headers (Model, Dimensions, Tokens, Size, License, Downloads, Status) display a `?` indicator and reveal a tooltip on hover and on keyboard focus. Tooltip content matches the substance of the table in §6.3.2.1.
-- [ ] Catalog header tooltips use the rich variant and embed clickable Oracle documentation links matching the URLs in Appendix A.
-- [ ] Catalog header tooltips remain interactive once visible (mouse can move from the trigger onto the tooltip without it disappearing) so the user can click the docs link.
-- [ ] No catalog column label is abbreviated (`Dim`, `Tok`, etc.); every label is spelled out in full.
-- [ ] Tooltips animate per the standard motion tokens and respect `prefers-reduced-motion`.
-- [ ] Tooltips near the right edge of the table anchor to the right of their trigger and remain on-screen.
-- [ ] Every featured card has a visible "Select this model" (or "Review & select" for warnings) CTA footer with an arrow indicator, and every catalog table row has a chevron column that fades in on hover.
-- [ ] All featured cards and all catalog table rows are wired to open the Model Detail drawer when clicked.
-- [ ] All featured cards and all catalog table rows are keyboard-focusable (`tabindex="0"`, `role="button"`) and trigger the drawer on Enter or Space.
-- [ ] Both featured cards and catalog rows show `cursor: pointer` on hover and a visible focus outline when keyboard-focused.
+- [ ] Selecting a row populates the detail pane with the model's metadata band, pre-flight checks, and the Configure action; an empty detail pane is shown before any selection.
+- [ ] Model list rows are keyboard-focusable (`tabindex="0"`, `role="button"`), show `cursor: pointer` and a visible focus outline, and select on Enter or Space.
+- [ ] Rich tooltips on metric labels and pre-flight rows embed clickable Oracle documentation links matching Appendix A and remain interactive once visible.
+- [ ] Tooltips animate per the motion tokens, respect `prefers-reduced-motion`, and anchor to stay on-screen near edges.
+
+**Redwood conformance (hard red flags, per `DESIGN.md` and section 7.5):**
+
+- [ ] No screen uses a card-grid dashboard, marketing hero, glassmorphism, `backdrop-filter`, radial gradient blobs, or SaaS gradients.
+- [ ] No `border-radius` above 12px on layout surfaces; pills only on small status chips.
+- [ ] Grouped metrics render as a single divided metric band, never as four floating widgets (History stats and the Success verification summary specifically).
+- [ ] No serif display headings anywhere.
+- [ ] Oracle Red appears only on the oval O logo and the About screen.
+- [ ] Each screen is built to its named archetype: Browser = master-detail, Configure = form/edit, Progress = operational task view, Success = executive brief, History = operational dashboard, Settings = form/edit, First-run = form.
+- [ ] Light is the default theme; the dark variant is reachable via the rail toggle.
+- [ ] No em dashes appear in any UI copy, microcopy, or tooltip.
 
 ### 17.4 Pre-flight
 
-- [ ] Every model card displays a compatibility badge derived from a real preflight evaluation.
-- [ ] Denylist matches produce `Block` and prevent the Convert button from being enabled.
+- [ ] Every model row displays a status chip derived from a real preflight evaluation (Preconfigured, Compatible, Warning, or Block).
+- [ ] Models on the OML4Py `show_preconfigured()` list report `preconfigured` and appear in the Preconfigured group with a star badge.
+- [ ] The preconfigured list is read from OML4Py at runtime, not hardcoded; `BAAI/bge-large-en-v1.5` and `intfloat/e5-large-v2` are not treated as preconfigured.
+- [ ] Denylist matches produce `Block` and prevent the Configure/convert action from being enabled.
 - [ ] Allowlist matches are reflected in the report.
 - [ ] Files >950MB without quantization produce `Block`; with int8 selected later in conversion, the user is informed they may proceed.
 - [ ] Unknown architectures produce `Warn`, never `Block`.
@@ -1687,26 +1631,27 @@ The v1 build is complete when all of the following are true.
 ### 17.5 Conversion
 
 - [ ] A featured model can be converted end-to-end without user intervention beyond clicking Convert and accepting defaults.
-- [ ] Clicking `Convert →` in the Model Detail drawer routes to the dedicated Configure Conversion screen described in §6.3.4 (not a drawer-replacement form).
-- [ ] The Configure screen renders the two-column layout (form + sticky summary panel) on viewports ≥1080px and collapses to single-column below.
-- [ ] The source-model context strip, all four numbered form sections (Identity, Tokenization & Pooling, Quantization & Export, Advanced), and the summary side panel are all present.
+- [ ] Clicking `Configure conversion →` in the detail pane routes to the dedicated Configure Conversion screen described in section 6.3.4 (form/edit archetype, not a drawer-replacement form).
+- [ ] The Configure screen renders the form work surface plus a sticky summary rail on viewports ≥1080px and collapses to single-column below.
+- [ ] The flat source-model context band, all four numbered form sections (Identity, Tokenization and pooling, Quantization and export, Advanced), and the summary side rail are all present, with no heavy card wrapper around the form.
 - [ ] Every form field on the Configure screen (Target model name, Max sequence length, Pooling strategy, L2 normalization, Quantization, ONNX opset version, Output bundle filename) carries a `?` indicator next to its label and reveals a rich tooltip on hover and on keyboard focus.
 - [ ] Tooltip content for each field substantively matches §6.3.4.1, including the canonical Oracle documentation link where specified.
 - [ ] Tooltips remain interactive while visible (a user can move the mouse onto the tooltip and click the docs link without the tooltip disappearing).
 - [ ] Fields below the vertical midpoint of the configure card render tooltips upward (`tip-up`) rather than downward to avoid clipping.
 - [ ] All documentation URLs in tooltips come from a single `frontend/src/lib/docs.ts` constants file (see Appendix A).
 - [ ] The Advanced disclosure is visibly disabled with a `v2` pill.
-- [ ] The summary panel's Conversion Summary and Bundle Contents update live as the user changes form values.
+- [ ] The summary rail's Conversion Summary and Bundle Contents update live as the user changes form values.
 - [ ] The "Recommended" badge on quantization is computed from pre-flight: it appears on `None` for models comfortably under 950 MB and on `Int8` for models approaching the cap.
 - [ ] The progress UI shows live step transitions via SSE.
 - [ ] Cancellation stops the conversion within ~5 seconds and cleans up partial files.
 - [ ] A second concurrent conversion attempt returns 409.
+- [ ] The conversion uses OML4Py's `ONNXPipeline` / `ONNXPipelineConfig` with `export2file()` to produce the `.onnx`, running CPU-only inside the container.
 - [ ] The resulting `.onnx` file loads cleanly into Oracle Database 23ai via `DBMS_VECTOR.LOAD_ONNX_MODEL` and produces an embedding for the smoke-test query in the generated SQL script. **This is the headline acceptance criterion.**
 - [ ] When step 8 of the conversion completes, the UI automatically transitions to the Conversion Success screen described in §6.3.5.1.
-- [ ] The Success screen displays the success hero, the prominent download row with zip filename and metadata, the manifest + smoke-test grid, the SQL preview card with syntax-highlighted `load_model.sql`, the "What's next" steps card, and the three-button final action row.
-- [ ] Both Download buttons on the Success screen trigger `GET /api/conversions/{job_id}/download`.
-- [ ] "Convert another model" navigates to the Model Browser; "View in History" navigates to the History view with the conversion's row highlighted.
-- [ ] The pulsing success glyph respects `prefers-reduced-motion` (no animation when set).
+- [ ] The Success screen (executive brief) displays the page header with title and `Download bundle` action, the flat download band with zip filename and metadata, a single divided verification metric band (dimensions, output norm, latency, smoke-test PASS), the flat SQL preview block with highlighted `load_model.sql`, and the flat ordered "What's next" steps.
+- [ ] The Success screen contains no serif headline, pulsing ring, radial gradient, glow, or two-column card grid (all hard-red-flag failures).
+- [ ] Both Download affordances on the Success screen trigger `GET /api/conversions/{job_id}/download`.
+- [ ] "Convert another" navigates to the Model Browser; the conversion appears in History with its row retrievable.
 
 ### 17.6 Output Bundle
 
@@ -1742,8 +1687,9 @@ The v1 build is complete when all of the following are true.
 
 ### 17.10 Theming
 
-- [ ] Dark mode is the default; toggling to light mode swaps tokens without page reload.
-- [ ] No hardcoded color hex values appear in component source files; only token references via Tailwind classes.
+- [ ] Light mode is the default (Redwood-calibrated); toggling to dark mode swaps tokens without page reload.
+- [ ] The Oracle JET Redwood theme is the implementation baseline; the accent and dark variant are bounded CSS-variable overrides, not a forked theme.
+- [ ] No hardcoded color hex values appear in component source files; only token references.
 - [ ] Focus rings are visible in both themes.
 - [ ] Contrast ratios meet WCAG AA for body text in both themes.
 
@@ -1754,7 +1700,7 @@ The v1 build is complete when all of the following are true.
 
 ### 17.12 Settings
 
-- [ ] The Settings screen renders the two-column layout (sticky in-page section nav + section cards) on viewports ≥900px and collapses to single-column below.
+- [ ] The Settings screen renders the form/edit layout (sticky in-page section nav plus flat hairline-divided sections) on viewports ≥900px and collapses to single-column below.
 - [ ] All six sections are present: General, Network, Hugging Face, Privacy & Telemetry, Compatibility, About.
 - [ ] Every form field across all sections carries a `?` indicator with a rich tooltip on hover and keyboard focus, matching the content in §6.3.7.1.
 - [ ] The Hugging Face token field's tooltip links to `HF_DOCS_TOKENS`; the telemetry toggle tooltip links to `ORACLE_PRIVACY_STATEMENT`.
@@ -1789,14 +1735,16 @@ The v1 build is complete when all of the following are true.
 | Models >1GB even after quantization | Surface this in preflight as `Block` with a clear message; document Oracle's `LOAD_ONNX_MODEL` limit. |
 | User picks a model the augmentation pipeline silently mishandles | Smoke inference in step 6 of the conversion catches this before the bundle is delivered. |
 | Tokenizer-in-ONNX-graph compatibility issues across architectures | Allowlist of known-good architectures starts permissive; denylist accumulates as issues are reported; allowlist enforcement can be turned on for stricter customer environments. |
-| Container image grows too large to distribute conveniently | Use slim base, single-stage Python after frontend build, no model weights baked in. Documented size budget: aim ≤4GB compressed for v1. |
+| Large container image (~6 GB) due to the OML4Py base | Accept the size as the cost of guaranteed Oracle conversion fidelity. Document it in the README, no model weights baked in, rely on layer caching. The OML4Py base is the floor; do not chase a small-image target at the expense of correctness. |
+| OML4Py base image is gated (SSO + license) | Document the `docker login` and license-acceptance step prominently; add a CI secret for registry auth; provide a clear error if the base pull fails. |
 | Single concurrent conversion is too restrictive | Documented limitation; v2 can introduce a small in-process queue. |
 
 ## 19. Glossary
 
 - **Augmentation:** the Oracle-specific step of wrapping a sentence-transformers model with a tokenizer-in-graph, pooling layer, and optional L2 normalization so the resulting ONNX file is directly loadable by `DBMS_VECTOR.LOAD_ONNX_MODEL`.
-- **OML4Py:** Oracle Machine Learning for Python. Provides the `ONNXPipelineModels` / `EmbeddingModel` helpers that produce Oracle-augmented ONNX files.
-- **Featured model:** a model curated by ONNX Forge maintainers as a sensible default. Lives in `featured_models.json`.
+- **OML4Py:** Oracle Machine Learning for Python. Provides the `ONNXPipeline` and `ONNXPipelineConfig` helpers (`from oml.utils import ...`) that produce Oracle-augmented ONNX files via `export2file()` (bundle path, v1) or `export2db()` (direct push, roadmap). ONNX Forge is built on the OML4Py client container.
+- **Preconfigured model:** a model on OML4Py's `ONNXPipelineConfig.show_preconfigured()` known-good list. Pre-flight reports these as the best outcome and the Browser badges them. Distinct from a featured model, though the featured set is drawn from preconfigured models.
+- **Featured model:** a model curated by ONNX Forge maintainers as a sensible default, drawn from the OML4Py preconfigured list. Lives in `featured_models.json`.
 - **Allowlist / Denylist:** configurable JSON files governing pre-flight outcomes.
 - **Air-gapped mode:** operation with zero outbound network calls; models come from a mounted directory of pre-downloaded HF snapshots.
 - **Mirror URL:** an internal or self-hosted Hugging Face API-compatible endpoint.
@@ -1805,11 +1753,14 @@ The v1 build is complete when all of the following are true.
 
 These were intentionally left for the build team to resolve as part of the work.
 
-1. Exact OML4Py version pin and whether to depend on it via pip or by installing from an Oracle-hosted wheel.
-2. Whether to ship Oracle Sans font files in the image (licensing) or rely on the Inter fallback.
-3. Whether History should be filterable/searchable in v1 (low effort) or deferred (v2).
-4. Whether to support GitHub-style "share a model preset" URLs that pre-fill the Conversion form (probably v2).
-5. Whether the SQL template should include privilege-check `SELECT` queries to help DBAs diagnose missing grants.
+1. **Resolved in v1.5.** OML4Py is obtained by building on the Oracle Container Registry OML4Py Client 2.1 image (Python 3.12), not via pip or a separate wheel. The build team still confirms the exact image tag from the OCR listing and pins it.
+2. Whether to ship Oracle Sans font files in the image (licensing) or rely on the `"Helvetica Neue", "Segoe UI", Arial` system fallback. The font stack is correct either way; this is purely a licensing/bundling decision. (Recorded as a documented delta in `DESIGN.md`.)
+3. Whether to bundle the official Redwood strip asset or keep the self-contained thin linear strip cue (licensing/asset-availability question; both are spec-conformant).
+4. Whether History should be filterable/searchable in v1 (low effort) or deferred (v2).
+5. Whether to support GitHub-style "share a model preset" URLs that pre-fill the Conversion form (probably v2).
+6. Whether the SQL template should include privilege-check `SELECT` queries to help DBAs diagnose missing grants.
+
+Resolved by v1.5 and no longer open: GPU support (out, OML4Py CPU-only), arm64 (out, emulation only), `export2db()` direct push (roadmap, not v1), default theme (light, per Redwood, reversible by product decision).
 
 ## 21. Out-of-Scope Roadmap (for context)
 
@@ -1845,6 +1796,7 @@ The tooltips in §6.3.2.1 and §6.3.4.1 link to Oracle documentation. To keep th
 | **1.2** | Added field-level tooltips on the Configure screen (§6.3.4.1) with required content per field and links to canonical Oracle documentation. Extended the `<ColumnHelp>` component spec to describe both simple (text-only) and rich (interactive HTML, with links) variants. Added Appendix A centralizing all external doc URLs. |
 | **1.3** | Upgraded catalog header tooltips (§6.3.2.1) to the rich variant with embedded Oracle doc links. Expanded the Settings section (§6.3.7) with a full two-column layout specification and added §6.3.7.1 for Settings field tooltips. Extended Appendix A with `HF_DOCS_TOKENS` and `ORACLE_PRIVACY_STATEMENT` constants. Added §17.12 Settings acceptance criteria (Branding renumbered to §17.13). |
 | **1.4** | Corrected author name. Added §6.3.2.0 mandating explicit selection affordances on featured cards (CTA footer with arrow) and catalog rows (chevron column on hover), with keyboard support. Promoted the "on success" line to a full §6.3.5.1 Conversion Success screen specification covering the success hero, download row, manifest + smoke test grid, SQL preview, what's next steps, and final action row. Expanded §6.3.6 History into a complete specification covering the stats strip, filter toolbar, eight-column table, four row states, expandable detail panel, empty state, and multi-expansion behavior. Added matching acceptance criteria for the Success and History screens. |
+| **1.5** | Integrated the Oracle Redwood `redwood-theme` skill as binding governance and added the companion `/docs/DESIGN.md`. Reframed section 7 from a token dump into Redwood governance plus calibrated light-default tokens and a Redwood-aligned visual direction (replacing the prior "fresh and modern" SaaS direction). Named a Redwood archetype for every screen (Browser = master-detail, Configure/Settings/First-run = form, Progress = operational task view, Success = executive brief, History = operational dashboard). Rewrote the Success screen to an executive brief (removed serif headline, pulsing ring, radial gradient, glow, and the two-column card grid) and converted History stats to a divided metric band. Switched the default theme to light (Redwood-calibrated) with dark as a supported toggle, recorded as a reversible delta. Added Redwood hard-red-flag acceptance checks. Rebased the container on the Oracle Container Registry OML4Py Client 2.1 image (Python 3.12, Linux x64, CPU-only, ~6 GB, SSO + license to pull); updated the Dockerfile, supported-environment matrix, and container acceptance. Added "Preconfigured" as the best pre-flight outcome and fourth status driven by OML4Py's `show_preconfigured()`; corrected `featured_models.json` to preconfigured models only (new English default `BAAI/bge-base-en-v1.5`; dropped `bge-large-en-v1.5` and `e5-large-v2`). Noted `export2db()` direct push as roadmap. Answered the OML4Py open questions. |
 
 ---
 
