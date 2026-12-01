@@ -102,6 +102,15 @@ pipeline.export2file(<file name>, output_dir=<dir>)   # .onnx, or a .zip when ex
 
 The text template uses mean pooling and normalization by default. [Oracle docs] The output file is created with opset 17 and IR version 8. [Oracle docs] The model contract is `string` in, `float32 [batch, dimensions]` out. [Oracle docs]
 
+**Output artifact depends on `use_external_data`.** [Demo]
+
+| `use_external_data` | Artifact from `export2file` | Notes |
+|---|---|---|
+| `false` | `<name>.onnx` (one file) | The unquantized Nomic conversion produced a single 547,912,283-byte file. [Demo] |
+| `true` | `<name>.zip` containing one `.onnx` graph, one or more external data files, and one `*_external_data.json` manifest listing the data groups | Oracle documents that `export2file` produces this ZIP. [Demo/Oracle docs] The demo's `config.toml` defaults to `true` and says it "enables memory sharing once the model is in an Oracle database". The demo's own setup doc says this archive path has not yet been verified in the container. [Demo] |
+
+The demo names the artifact `<model.name>_ONNX` plus `_INT8` when quantized, and the database model `<model.name>` plus `_INT8`. [Demo] ONNX Forge should keep one naming rule for both.
+
 ### 6.2 Form fields
 
 | Field | v1 behavior |
@@ -113,7 +122,12 @@ The text template uses mean pooling and normalization by default. [Oracle docs] 
 | Pooling | Shown as Mean, fixed. CLS and Max are not offered. [Unverified: depends on how `post_processors` accepts them.] |
 | FP16 | Not offered in v1. `use_float16` exists in the demo config. [Demo] Its behavior is **[Unverified]**. |
 | ONNX opset | **Removed.** Fixed at 17 by OML4Py. [Oracle docs] (The mockup and v1.5 spec showed an editable opset of 14. That was wrong.) |
-| Output file layout | Single `.onnx` (`use_external_data=false`). [Proposal] The demo used external data, which yields a ZIP with data files and needs the external-data import path. Which layout `LOAD_ONNX_MODEL` accepts is **[Unverified]**. |
+| **External data** | A UI setting, mapped to `use_external_data`. [Demo] Two choices: **Single file** (`.onnx`) or **With external data** (`.zip`). Default is **[Proposal]** "With external data", matching the demo's `config.toml`. The Configure screen and bundle preview show which file type will result. |
+| Distance metric | `distance_metrics`, default `COSINE`. [Demo] **[Proposal]** under an Advanced disclosure. |
+| Lowercase input | `do_lower_case`, default true. [Demo] **[Proposal]** under Advanced. Should be prefilled from the model's tokenizer config when known. |
+| Languages | `languages`, default empty. [Demo] **[Proposal]** under Advanced. |
+| Dimensions | In the demo this is a hand-entered check value that does not resize anything. [Demo] **[Proposal]** ONNX Forge detects it from the model and from the smoke test, and shows it read-only. |
+| Smoke-test text | The demo's `model.query`. [Demo] **[Proposal]** editable, with a default. |
 
 Quantized output differed from the reference embeddings in the demo's one tested model. [Demo] The UI says quantization changes output and recommends it only for large models.
 
@@ -128,12 +142,19 @@ Quantized output differed from the reference embeddings in the demo's one tested
 
 Zip file `<TARGET>_<timestamp>.zip` containing:
 
-- `<TARGET>.onnx`
+- **The model artifact, exactly as OML4Py produced it.** [Proposal] Either `<TARGET>.onnx` (single file) or `<TARGET>.zip` (external data). It is not unpacked or re-zipped, so the v1.1 importer can consume the same bytes the demo's importer reads, and the SHA-256 in the manifest matches the artifact.
 - `load_model.sql`
 - `README.md`
-- `manifest.json` (source model id and revision, parameters, dimensions, size, SHA-256, tool version)
+- `manifest.json` (source model id and revision, parameters including the external-data choice, artifact file name, dimensions, size, SHA-256, tool version)
 
-`load_model.sql` is generated from the on-prem path: directory object, `DBMS_VECTOR.LOAD_ONNX_MODEL`, smoke test `VECTOR_EMBEDDING`. [Oracle docs] An ADB variant uses object storage. Oracle's docs say `LOAD_ONNX_MODEL` is needed only after `export2file`. [Oracle docs] The SQL is **[Unverified]** against a live database and is labeled as such in the bundle README until the owner tests it.
+The outer bundle is therefore a zip that may contain an inner zip when external data is on. Whether to unpack it instead is an open question for the owner.
+
+**SQL depends on the artifact.**
+
+- **Single `.onnx`:** `load_model.sql` uses the on-prem path (directory object, `DBMS_VECTOR.LOAD_ONNX_MODEL`, smoke test `VECTOR_EMBEDDING`). [Oracle docs] An ADB variant uses object storage. Oracle's docs say `LOAD_ONNX_MODEL` is needed only after `export2file`. [Oracle docs]
+- **External-data `.zip`:** the demo loads this with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, passing the graph, the external-data JSON and the data files as BLOBs through PL/SQL. [Demo] That cannot be expressed as a plain SQL script. Whether `LOAD_ONNX_MODEL` accepts the zip from a directory object is **[Unverified]**. **[Proposal]** For v1 the bundle README explains the zip case and the generated SQL covers only what has been verified. Full import for the zip case is the v1.1 importer.
+
+The SQL is **[Unverified]** against a live database and is labeled as such in the bundle README until the owner tests it.
 
 ## 8. Screens
 
@@ -195,6 +216,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Size thresholds 800 and 950 MB | Oracle recommends quantization above 400 MB. Other thresholds are unsourced. |
 | `ONNXPipelineModels` / `EmbeddingModel` | `ONNXPipeline` / `ONNXPipelineConfig` |
 | Quantization as one none/int8/fp16 setting | `quantize_model` and `use_float16` are separate options in OML4Py. FP16 deferred. |
+| Download always contains one `.onnx`; no external-data option | The artifact is `.onnx` or `.zip` depending on `use_external_data`, and the choice is a UI setting. The first draft of this spec wrongly forced a single `.onnx`. |
 | Cancel via thread flag | Subprocess per job, cancel kills it |
 | "Binds to localhost by default" with `0.0.0.0` in the Dockerfile | Bind inside the container, publish to host loopback only, plus token auth |
 | Oracle JET theme together with Tailwind/shadcn | Mockup CSS tokens ported to plain CSS |
@@ -205,7 +227,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 
 1. Output of `ONNXPipelineConfig.show_templates()`, `show_preconfigured()` and `help(from_template)`.
 2. Which HF tokenizer classes OML4Py accepts, to build the class-to-family table.
-3. Whether `use_external_data=false` is accepted for larger models, and what `LOAD_ONNX_MODEL` accepts.
+3. Whether `export2file` with `use_external_data=true` really yields the zip layout the demo's importer expects (one graph, one `*_external_data.json`, named data groups), and what `LOAD_ONNX_MODEL` accepts for each layout.
 4. Whether pooling other than mean and FP16 are usable.
 5. Whether FastAPI, uvicorn and httpx are present, and the image's default user and pip index.
 6. Whether local `onnxruntime` smoke inference works on the augmented graph.
@@ -215,7 +237,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 
 - `docker build` from the repo URL succeeds after Oracle registry login, and the container starts with the UI reachable on `127.0.0.1:7860` using the printed token.
 - A model with an unsupported tokenizer shows Not eligible with the reason, and Configure cannot be reached.
-- A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains exactly the four files in section 7.
+- A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains the model artifact (`.onnx` or `.zip`, matching the External data setting) plus `load_model.sql`, `README.md` and `manifest.json`. Both settings are tested.
 - Cancel stops a running conversion within a few seconds and leaves no partial output.
 - A second concurrent conversion returns 409.
 - History shows completed, failed and cancelled jobs, and keeps at most 5 bundles.
