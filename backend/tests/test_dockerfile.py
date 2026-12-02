@@ -70,6 +70,10 @@ def test_the_placeholder_build_skips_every_oracle_step():
     assert "ONNX_FORGE_CONVERTER=${ONNX_FORGE_CONVERTER}" in DOCKERFILE
 
 
+def test_matplotlib_gets_a_writable_config_dir_because_the_app_user_has_no_home():
+    assert "MPLCONFIGDIR=/data/cache/matplotlib" in DOCKERFILE
+
+
 def test_the_build_fails_fast_when_onnxpipeline_is_missing():
     assert "from oml.utils import ONNXPipeline, ONNXPipelineConfig" in DOCKERFILE
 

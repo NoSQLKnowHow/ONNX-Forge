@@ -1,0 +1,187 @@
+{
+ "_comment": "Observed on the project owner's Oracle Linux (OCI) machine, Podman, Python 3.13.18, OML4Py client 2.1.1, by running ONNXPipelineConfig.show_preconfigured() and show_templates(). 'text_models' adds each text model's tokenizer declaration as seen on Hugging Face on 2026-12-02.",
+ "observed": "2026-12-02",
+ "templates": [
+  "image_convnext",
+  "image_vit",
+  "multimodal_clip",
+  "text"
+ ],
+ "preconfigured": [
+  "sentence-transformers/all-mpnet-base-v2",
+  "sentence-transformers/all-MiniLM-L6-v2",
+  "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+  "sentence-transformers/distiluse-base-multilingual-cased-v2",
+  "sentence-transformers/all-MiniLM-L12-v2",
+  "BAAI/bge-small-en-v1.5",
+  "BAAI/bge-base-en-v1.5",
+  "taylorAI/bge-micro-v2",
+  "intfloat/e5-small-v2",
+  "intfloat/e5-base-v2",
+  "thenlper/gte-base",
+  "thenlper/gte-small",
+  "TaylorAI/gte-tiny",
+  "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+  "intfloat/multilingual-e5-base",
+  "intfloat/multilingual-e5-small",
+  "sentence-transformers/stsb-xlm-r-multilingual",
+  "Snowflake/snowflake-arctic-embed-xs",
+  "Snowflake/snowflake-arctic-embed-s",
+  "Snowflake/snowflake-arctic-embed-m",
+  "mixedbread-ai/mxbai-embed-large-v1",
+  "openai/clip-vit-large-patch14",
+  "google/vit-base-patch16-224",
+  "microsoft/resnet-18",
+  "microsoft/resnet-50",
+  "WinKawaks/vit-tiny-patch16-224",
+  "Falconsai/nsfw_image_detection",
+  "WinKawaks/vit-small-patch16-224",
+  "nateraw/vit-age-classifier",
+  "rizvandwiki/gender-classification",
+  "AdamCodd/vit-base-nsfw-detector",
+  "trpakov/vit-face-expression",
+  "BAAI/bge-reranker-base",
+  "BAAI/bge-large-en-v1.5",
+  "ibm-granite/granite-embedding-278m-multilingual",
+  "thenlper/gte-large",
+  "Snowflake/snowflake-arctic-embed-l",
+  "WhereIsAI/UAE-Large-V1"
+ ],
+ "text_models": [
+  {
+   "model": "sentence-transformers/all-mpnet-base-v2",
+   "tokenizer_class": "MPNetTokenizer",
+   "model_type": "mpnet"
+  },
+  {
+   "model": "sentence-transformers/all-MiniLM-L6-v2",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "sentence-transformers/distiluse-base-multilingual-cased-v2",
+   "tokenizer_class": null,
+   "model_type": "distilbert"
+  },
+  {
+   "model": "sentence-transformers/all-MiniLM-L12-v2",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "BAAI/bge-small-en-v1.5",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "BAAI/bge-base-en-v1.5",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "taylorAI/bge-micro-v2",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "intfloat/e5-small-v2",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "intfloat/e5-base-v2",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "thenlper/gte-base",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "thenlper/gte-small",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "TaylorAI/gte-tiny",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+   "tokenizer_class": null,
+   "model_type": "xlm-roberta"
+  },
+  {
+   "model": "intfloat/multilingual-e5-base",
+   "tokenizer_class": "XLMRobertaTokenizer",
+   "model_type": "xlm-roberta"
+  },
+  {
+   "model": "intfloat/multilingual-e5-small",
+   "tokenizer_class": "XLMRobertaTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "sentence-transformers/stsb-xlm-r-multilingual",
+   "tokenizer_class": null,
+   "model_type": "xlm-roberta"
+  },
+  {
+   "model": "Snowflake/snowflake-arctic-embed-xs",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "Snowflake/snowflake-arctic-embed-s",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "Snowflake/snowflake-arctic-embed-m",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "mixedbread-ai/mxbai-embed-large-v1",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "openai/clip-vit-large-patch14",
+   "tokenizer_class": "CLIPTokenizer",
+   "model_type": "clip"
+  },
+  {
+   "model": "BAAI/bge-large-en-v1.5",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "ibm-granite/granite-embedding-278m-multilingual",
+   "tokenizer_class": "XLMRobertaTokenizer",
+   "model_type": "xlm-roberta"
+  },
+  {
+   "model": "thenlper/gte-large",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "Snowflake/snowflake-arctic-embed-l",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  },
+  {
+   "model": "WhereIsAI/UAE-Large-V1",
+   "tokenizer_class": "BertTokenizer",
+   "model_type": "bert"
+  }
+ ]
+}

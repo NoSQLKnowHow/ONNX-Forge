@@ -44,11 +44,11 @@ def test_xlm_roberta_maps_to_sentencepiece_and_position_offset():
 
 
 def test_unmapped_tokenizer_is_not_eligible_with_reason():
-    r = run("sentence-transformers/all-mpnet-base-v2")
+    r = run("Qwen/Qwen3-Embedding-0.6B")
     assert r["verdict"] == "not_eligible"
     c = check(r, "tokenizer")
     assert c["status"] == "block"
-    assert "MPNetTokenizer" in c["detail"]
+    assert "Qwen2Tokenizer" in c["detail"]
     assert "BERT, GPT2, SENTENCEPIECE, CLIP, ROBERTA" in c["detail"]
 
 
@@ -94,7 +94,7 @@ def test_custom_code_needs_opt_in_but_is_not_blocked():
 
 
 def test_custom_code_does_not_override_a_bad_tokenizer():
-    repos = {"x/y": make_repo(tokenizer_class="MPNetTokenizer", auto_map=True)}
+    repos = {"x/y": make_repo(tokenizer_class="Qwen2Tokenizer", auto_map=True)}
     assert run("x/y", repos)["verdict"] == "not_eligible"
 
 
@@ -156,3 +156,27 @@ def test_size_unknown_is_not_a_failure():
     repo["info"]["siblings"] = [s for s in repo["info"]["siblings"] if s["rfilename"] != "model.safetensors"]
     assert check(run("x/y", {"x/y": repo}), "size")["status"] == "pass"
     assert 200 * MB  # keep MB import used
+
+
+def test_mpnet_is_eligible_because_oracle_preconfigures_it():
+    r = run("sentence-transformers/all-mpnet-base-v2")
+    assert r["verdict"] == "eligible"
+    assert r["tokenizer"]["class"] == "MPNetTokenizer"
+    assert r["tokenizer"]["family"] == "BERT"
+
+
+def test_distilbert_without_a_declared_class_is_found_through_model_type():
+    repos = {"x/y": make_repo(tokenizer_class=None, model_type="distilbert")}
+    r = run("x/y", repos)
+    assert r["tokenizer"]["class"] == "DistilBertTokenizer"
+    assert r["tokenizer"]["inferred"] is True
+    assert r["verdict"] in {"eligible", "eligible_with_warnings"}
+
+
+def test_every_extra_row_is_backed_by_written_evidence():
+    import json
+    from importlib import resources
+
+    raw = json.loads(resources.files("onnx_forge").joinpath("data/supported_tokenizers.json").read_text("utf-8"))
+    assert set(raw["evidence"]) <= set(raw["class_to_family"]), "evidence names a class that is not mapped"
+    assert not set(raw["evidence"]) & set(raw["unmapped_notes"]), "a class cannot be both accepted and unmapped"

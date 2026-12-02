@@ -49,7 +49,7 @@ def test_eligibility_endpoint(client):
     ok = client.post("/api/eligibility", json={"model_id": "BAAI/bge-base-en-v1.5"}).json()
     assert ok["verdict"] == "eligible"
     assert ok["preconfigured"] is None  # unknown without OML4Py; never guessed
-    bad = client.post("/api/eligibility", json={"model_id": "sentence-transformers/all-mpnet-base-v2"}).json()
+    bad = client.post("/api/eligibility", json={"model_id": "Qwen/Qwen3-Embedding-0.6B"}).json()
     assert bad["verdict"] == "not_eligible"
     assert client.post("/api/eligibility", json={"model_id": "nope/nothing"}).status_code == 404
 
@@ -139,7 +139,7 @@ def test_cancel_stops_the_worker_and_cleans_up(tmp_path):
 
 
 def test_not_eligible_is_refused_server_side(client):
-    r = client.post("/api/conversions", json=convert_body(model_id="sentence-transformers/all-mpnet-base-v2"))
+    r = client.post("/api/conversions", json=convert_body(model_id="Qwen/Qwen3-Embedding-0.6B"))
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "not_eligible"
     assert client.get("/api/conversions").json()["jobs"] == []

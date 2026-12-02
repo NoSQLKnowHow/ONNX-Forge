@@ -106,6 +106,7 @@ ENV ONNX_FORGE_DATA_DIR=/data \
     ONNX_FORGE_CONVERTER=${ONNX_FORGE_CONVERTER} \
     HF_HOME=/data/cache/hf \
     XDG_CACHE_HOME=/data/cache \
+    MPLCONFIGDIR=/data/cache/matplotlib \
     PYTHONPATH=/app \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

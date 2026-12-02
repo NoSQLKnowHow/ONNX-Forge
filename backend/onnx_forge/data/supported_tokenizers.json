@@ -1,12 +1,18 @@
 {
-  "_comment": "Single source of truth for the tokenizer eligibility gate (spec section 5). Oracle's documentation decides which families are supported. The class mapping below is ours and conservative: a tokenizer class that is not listed is NOT eligible. Add a row only with evidence from the OML4Py container.",
+  "_comment": "Single source of truth for the tokenizer eligibility gate (spec section 5). Oracle's documentation decides which families are supported. The class mapping is ours and conservative: a tokenizer class that is not listed is NOT eligible. Add a row only with evidence. Rows listed under 'evidence' are accepted because a model that uses that class is on OML4Py's own preconfigured list (ONNXPipelineConfig.show_preconfigured(), observed 2026-12-02 on OML4Py 2.1.1); the family label on those rows is our inference.",
   "source": {
     "title": "ONNX Pipeline Models: Text Embedding, Limitations table",
     "url": "https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html",
     "quote": "Tokenizers: Must be either BERT, GPT2, SENTENCEPIECE, CLIP, or ROBERTA.",
     "last_verified": "2026-12-01"
   },
-  "families": ["BERT", "GPT2", "SENTENCEPIECE", "CLIP", "ROBERTA"],
+  "families": [
+    "BERT",
+    "GPT2",
+    "SENTENCEPIECE",
+    "CLIP",
+    "ROBERTA"
+  ],
   "class_to_family": {
     "BertTokenizer": "BERT",
     "BertTokenizerFast": "BERT",
@@ -19,7 +25,11 @@
     "XLMRobertaTokenizer": "SENTENCEPIECE",
     "XLMRobertaTokenizerFast": "SENTENCEPIECE",
     "T5Tokenizer": "SENTENCEPIECE",
-    "T5TokenizerFast": "SENTENCEPIECE"
+    "T5TokenizerFast": "SENTENCEPIECE",
+    "MPNetTokenizer": "BERT",
+    "MPNetTokenizerFast": "BERT",
+    "DistilBertTokenizer": "BERT",
+    "DistilBertTokenizerFast": "BERT"
   },
   "model_type_to_class": {
     "bert": "BertTokenizer",
@@ -27,15 +37,19 @@
     "xlm-roberta": "XLMRobertaTokenizer",
     "gpt2": "GPT2Tokenizer",
     "clip": "CLIPTokenizer",
-    "t5": "T5Tokenizer"
+    "t5": "T5Tokenizer",
+    "distilbert": "DistilBertTokenizer",
+    "mpnet": "MPNetTokenizer"
   },
   "unmapped_notes": {
     "PreTrainedTokenizerFast": "A generic fast tokenizer. The repo does not say which family it is, so it cannot be positively identified.",
-    "MPNetTokenizer": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
-    "MPNetTokenizerFast": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
-    "DistilBertTokenizer": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
-    "DistilBertTokenizerFast": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
     "ElectraTokenizer": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
     "AlbertTokenizer": "SentencePiece-based, but not yet confirmed as OML4Py's SENTENCEPIECE family."
+  },
+  "evidence": {
+    "MPNetTokenizer": "Used by sentence-transformers/all-mpnet-base-v2, which is on OML4Py's preconfigured list. WordPiece-based, so labelled BERT (inference).",
+    "MPNetTokenizerFast": "Fast variant of MPNetTokenizer. Labelled BERT (inference).",
+    "DistilBertTokenizer": "distiluse-base-multilingual-cased-v2 (model_type distilbert, no tokenizer_class declared) is on OML4Py's preconfigured list. Labelled BERT (inference).",
+    "DistilBertTokenizerFast": "Fast variant of DistilBertTokenizer. Labelled BERT (inference)."
   }
 }

@@ -70,6 +70,8 @@ REPOS = {
     "BAAI/bge-base-en-v1.5": make_repo(),
     "intfloat/multilingual-e5-base": make_repo(tokenizer_class="XLMRobertaTokenizer", model_type="xlm-roberta", max_pos=514),
     "sentence-transformers/all-mpnet-base-v2": make_repo(tokenizer_class="MPNetTokenizer", model_type="mpnet"),
+    # A real embedding model whose tokenizer (Qwen2) is not one of Oracle's supported families.
+    "Qwen/Qwen3-Embedding-0.6B": make_repo(tokenizer_class="Qwen2Tokenizer", model_type="qwen3"),
     "nomic-ai/nomic-embed-text-v1.5": make_repo(auto_map=True),
     "big/model-large": make_repo(size=900 * MB),
 }

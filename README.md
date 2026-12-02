@@ -86,11 +86,10 @@ This is the step-by-step procedure for standing the app up and checking that it 
 Each step says what you should see. **If a step does not behave as described, stop and note the step number and the
 output**; that is exactly the information needed to fix it.
 
-> **Status.** The interface, API, eligibility rules, bundle and container hardening are tested. Two things are **not** verified yet,
-> because they need Oracle's real client: (1) installing Oracle's OML4Py client from its zip in this build, and (2) a real
-> conversion. Oracle documents the client install, but its pages do not say the ONNX pipeline (`ONNXPipeline`) is included in it.
-> The build checks that and **stops with a clear message if it is not**; if so, use the fallback in step 3. Section "Not yet
-> verified" of [docs/SPEC.md](docs/SPEC.md) (16.3) lists what is still open.
+> **Status.** The interface, API, eligibility rules, bundle and container hardening are tested. **Verified on a real Oracle Linux
+> machine (Podman, SELinux enforcing):** the build installs Oracle's OML4Py client from the downloaded zip, `ONNXPipeline` imports,
+> it runs as the unprivileged user, and it lists Oracle's 38 preconfigured models. **Not verified yet:** a real conversion (steps 7 to 9),
+> the bundle's external-data layout, and database import. Section "Verification status" of [docs/SPEC.md](docs/SPEC.md) (16.3) has the details.
 
 ### What you need
 
@@ -298,11 +297,11 @@ In the browser:
 | Do this | You should see |
 |---|---|
 | Click `BAAI/bge-base-en-v1.5` | **Eligible, review**. Tokenizer family BERT, supported. Size 418 MB with a "quantization recommended" advisory. License MIT. |
-| Type `sentence-transformers/all-mpnet-base-v2` and press **Check model** | **Not eligible**: its tokenizer class (MPNetTokenizer) is not one ONNX Forge can match to Oracle's supported families. **Configure conversion** is greyed out. |
+| Type `Qwen/Qwen3-Embedding-0.6B` and press **Check model** | **Not eligible**: its tokenizer class (Qwen2Tokenizer) is not one ONNX Forge can match to Oracle's supported families. **Configure conversion** is greyed out. |
 | Type `nomic-ai/nomic-embed-text-v1.5` and press **Check model** | **Eligible, review** with a "needs custom model code" row. On the Configure screen the start button stays disabled until you tick the opt-in. Do not convert it yet. |
 | Type `not-a-real-org/not-a-model` | An error saying the model may not exist or may be gated or private. |
 
-If the tokenizer verdict for a model you care about looks wrong, note the model id. The class-to-family table is
+`sentence-transformers/all-mpnet-base-v2` is **Eligible** (and shows a **Preconfigured** badge once the client has been asked): Oracle lists it as preconfigured. If the tokenizer verdict for a model you care about looks wrong, note the model id. The class-to-family table is
 deliberately conservative and is meant to grow with your evidence.
 
 ### Step 7. Convert a model for real
