@@ -313,7 +313,7 @@ In the browser:
 |---|---|
 | Click `BAAI/bge-base-en-v1.5` | **Eligible, review**. Tokenizer family BERT, supported. Size 418 MB with a "quantization recommended" advisory. License MIT. |
 | Type `Qwen/Qwen3-Embedding-0.6B` and press **Check model** | **Not eligible**: its tokenizer class (Qwen2Tokenizer) is not one ONNX Forge can match to Oracle's supported families. **Configure conversion** is greyed out. |
-| Type `nomic-ai/nomic-embed-text-v1.5` and press **Check model** | **Eligible, review** with a "needs custom model code" row. On the Configure screen the start button stays disabled until you tick the opt-in. Do not convert it yet. |
+| Type `nomic-ai/nomic-embed-text-v1.5` and press **Check model** | **Eligible, review** with a "needs custom model code" row. On the Configure screen the start button stays disabled until you tick the opt-in. Try converting it only after bge-base works; it runs the model's own code. |
 | Type `not-a-real-org/not-a-model` | An error saying the model may not exist or may be gated or private. |
 
 `sentence-transformers/all-mpnet-base-v2` is **Eligible** (and shows a **Preconfigured** badge once the client has been asked): Oracle lists it as preconfigured. If the tokenizer verdict for a model you care about looks wrong, note the model id. The class-to-family table is
@@ -432,6 +432,7 @@ use `podman` in place of `docker` for Podman.
 | Port 7860 is already in use | Publish another host port, for example `-p 127.0.0.1:7861:7860` (in `docker-compose.yml`, change the `ports:` line to `"127.0.0.1:7861:7860"`), and change the port in the link. If it is the placeholder service from step 1, stop it first (`docker compose --profile mock down`). |
 | "Could not reach Hugging Face" | The machine needs outbound HTTPS. Behind a proxy, set it in Settings, or add `HTTPS_PROXY: http://proxy:3128` under `environment:` in `docker-compose.yml` (or `-e HTTPS_PROXY=...` to `docker run`). |
 | A model that needs a Hugging Face login says it may be gated | Add a read-only token in Settings, then check again. Gated models that also need custom code cannot be converted (see section 5.5 of the spec). |
+| A job fails with "This model's own code needs the Python package(s) ..." | Custom-code models import extra libraries, and the image cannot install them at run time. The message names them. Add them to `backend/requirements.txt` and rebuild. `einops` (needed by `nomic-embed-text`) is already included. |
 | Conversion fails with "OML4Py (the 'oml' package) is not installed" | The image was built as the placeholder-only image. Rebuild without `--build-arg ONNX_FORGE_CONVERTER=mock` and with Oracle's zip in `vendor/`. |
 | Permission errors writing `/data` with a bind mount | Use the named volume from step 4, or `chown 10001:10001` the host folder (it is owned by UID 10001 inside the container). |
 | Apple Silicon | Add `--platform linux/amd64` to the build and run commands (in `docker-compose.yml`, add `platform: linux/amd64` to the service); Oracle's client is x86_64 only and runs under emulation. |

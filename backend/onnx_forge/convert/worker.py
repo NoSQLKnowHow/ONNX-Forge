@@ -90,6 +90,9 @@ def main(argv: list[str]) -> int:
     except oml_backend.ConverterUnavailable as exc:
         emit.error("converter_unavailable", str(exc))
         return 3
+    except oml_backend.DryRunFailed as exc:
+        emit.error("dry_run_failed", str(exc))
+        return 5
     except validate.ValidationError as exc:
         emit.error("validation_failed", str(exc))
         return 4

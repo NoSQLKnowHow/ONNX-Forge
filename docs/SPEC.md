@@ -88,7 +88,7 @@ Input: a Hugging Face model id. Output: a verdict plus the list of checks behind
 3. **Tokenizer files present.** The files needed to load the tokenizer exist.
 4. **Custom code needs an explicit opt-in.** [Decision D17] A model that needs `trust_remote_code` (an `auto_map` in its config) passes this check only when the user ticks the opt-in on the Configure screen. Without it the Configure action stays blocked and the verdict says why. With it the verdict is **Eligible with warnings**. This opt-in applies to custom code only. The tokenizer rule (check 2) has no override. (The demo shows Transformers prompting for approval of custom code, and that the prompt can time out. Oracle's docs do not mention `trust_remote_code`.)
 5. **Is a text embedding model.** Evidence of a sentence-embedding setup, for example sentence-transformers module files or a feature-extraction tag. [Proposal] Oracle's docs say only "transformer models that support text embedding".
-6. **Converter dry run passes.** [Decision D5] The converter attempts to build the pipeline without exporting. A failure blocks. A pass never overrides check 2.
+6. **Converter dry run passes.** [Decision D5] The converter builds the OML4Py pipeline and checks that the tokenizer downloads and loads, at the revision the eligibility check reviewed, before the big download starts. A failure blocks. A pass never overrides check 2. **Observed with the real client:** building an `ONNXPipeline` only validates the settings and takes under a second; OML4Py downloads and loads the model inside `export2file`. The first version of this step logged "Model and tokenizer loaded" at that point, which was false; it now says what is true, and the tokenizer check is the part that really loads something early.
 
 ### 5.3 Advisory checks (warnings only)
 
@@ -113,7 +113,7 @@ Custom model code is arbitrary Python from the model's Hugging Face repo, run on
 - Download happens in the parent process. The converter subprocess does not receive the HF token, any DB credentials, or the wallet path in its environment.
 - The converter runs as the same non-root user, with no capabilities, `no-new-privileges`, and only `/data` writable. This limits damage but is not a sandbox: the code can still read anything that user can read, and make outbound network calls. If database import is enabled, a mounted wallet is readable by that user, so the UI warns about this.
 - OML4Py asks for approval interactively. How to answer that non-interactively is **[Unverified]** and must be shown in the container before this feature is built. If it cannot be done safely, the opt-in is shipped as disabled and the models stay blocked.
-- Packages the custom code imports (the demo needed `einops` for Nomic) are not installable at runtime by a non-root user with a read-only filesystem. Such models fail with a clear message until the package is added to the image. **[Unverified]**
+- Packages the custom code imports are not installable at runtime by a non-root user with a read-only filesystem. **Observed:** converting `nomic-ai/nomic-embed-text-v1.5` failed with "requires the following packages that were not found in your environment: einops", which OML4Py reported only as "ValueError: Could not download model". `einops` is now in `backend/requirements.txt` (audited in CI), and the job reports a missing package by name and says to add it to `requirements.txt` and rebuild. Other models may need other packages.
 
 ## 6. Conversion
 
@@ -263,7 +263,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 A. **RESOLVED (2026-12-02): yes.** The self-contained build completed on the owner's Oracle Linux machine, and the build's last step is the `ONNXPipeline` import. *Original question:* **Does Oracle's manual client install include the ONNX pipeline?** Does `from oml.utils import ONNXPipeline, ONNXPipelineConfig` work after installing `oml-2.1.1-cp313-cp313-linux_x86_64.whl` on Python 3.13 (D23)? The build checks this and fails clearly if not; the answer decides whether the registry-image fallback can be removed.
 B. **Partly resolved:** `import oml` and `ONNXPipelineConfig.show_preconfigured()` work **without** Instant Client. Whether a conversion needs it is still unknown. *Original question:* does `import oml` and a conversion need Oracle Instant Client, or only database connections?
 C. **Partly resolved:** it installs cleanly next to Oracle's pinned libraries and imports as UID 10001. Writing to `/data` during a conversion is untested. *Original question:* does the wheel install cleanly next to Oracle's pinned libraries (`backend/requirements-oml4py.txt`), and does it run as an unprivileged user with only `/data` writable?
-0. How OML4Py's custom-code approval prompt can be answered non-interactively, and whether packages such as `einops` can be provided (section 5.5).
+0. **Partly resolved (2026-12-02):** the custom-code approval prompt *is* answered by feeding `y` to the worker's stdin; a real run printed the prompt, went on to execute the model's code and failed only on a missing package (`einops`, now added). Still unknown: whether a full Nomic conversion then succeeds, and what other packages custom-code models need.
 1. Output of `ONNXPipelineConfig.show_templates()`, `show_preconfigured()` and `help(from_template)`.
 2. Which HF tokenizer classes OML4Py accepts, to build the class-to-family table.
 3. Whether `export2file` with `use_external_data=true` really yields the zip layout the demo's importer expects (one graph, one `*_external_data.json`, named data groups), and what `LOAD_ONNX_MODEL` accepts for each layout.
@@ -306,11 +306,11 @@ Findings from running the code against the real Hugging Face API, a real browser
 
 ### 16.2 Deviations from the sections above
 
-- **Steps.** Five steps, not the eight in the mockup: eligibility check, load model and tokenizer (dry run), convert and export, validate, package. OML4Py's own constructor does download, load and augmentation together, so finer steps would be invented.
+- **Steps.** Five steps, not the eight in the mockup: eligibility check, build pipeline and check the tokenizer (dry run), download, convert and export, validate, package. OML4Py does the download, load and augmentation together inside `export2file`, so finer steps would be invented.
 - **Hugging Face token and custom code.** The token is passed to the converter **unless** custom model code is allowed for that job; then it is withheld. Spec 5.5 wanted download in the parent process; that needs OML4Py to accept a local path, which is unverified. As a result, gated models that also need custom code cannot be converted.
-- **Revision pinning for custom code is not enforced.** OML4Py downloads the model itself. The revision shown to the user is the one the eligibility check saw, and it is recorded in the manifest, but the converter cannot be forced to use it.
+- **Revision pinning is partial.** The tokenizer check is pinned to the revision the eligibility check reviewed (bandit's B615 rule flagged the unpinned version). OML4Py downloads the model itself inside `export2file` and cannot be forced to use a revision, so for custom code the model files may differ from what was reviewed. The reviewed revision is recorded in the manifest.
 - **Environment for the converter** is the app's environment minus anything matching TOKEN, PASSWORD, SECRET, CREDENTIAL, API_KEY, WALLET or TNS_ADMIN (a deny-list, because OML4Py may need variables an allow-list would drop).
-- **Custom-code prompt.** When the opt-in is ticked, the worker's stdin is fed `y` lines so transformers' approval prompts are answered. **Unverified.**
+- **Custom-code prompt.** When the opt-in is ticked, the worker's stdin is fed `y` lines so transformers' approval prompts are answered. **Observed working** on the real client (see open item 0).
 - **Preconfigured badge.** Read at startup by a subprocess that calls `ONNXPipelineConfig.show_preconfigured()`. Until that works (it needs OML4Py), no model is labelled preconfigured.
 - **Settings storage.** The Hugging Face token is stored in `settings.json` (mode 0600) on the data volume, masked in every API response.
 - **Telemetry.** Removed. No stub module was added: an unused file with nothing behind it would only be dead code.

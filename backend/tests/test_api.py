@@ -234,6 +234,13 @@ def test_db_import_refuses_mock_bundles(client):
     assert r.json()["error"]["code"] == "mock_job"
 
 
+def test_the_worker_is_given_the_revision_that_eligibility_reviewed(client, config):
+    job = client.post("/api/conversions", json=convert_body()).json()
+    wait_for(client, job["id"], {"completed"})
+    sent = json.loads((config.jobs_dir / job["id"] / "request.json").read_text())
+    assert sent["revision"] == job["eligibility"]["revision"] == "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+
+
 def test_secrets_never_reach_the_job_record_or_log(client, config):
     client.patch("/api/settings", json={"hf_token": "hf_TOPSECRETTOKENVALUE"})
     job = client.post("/api/conversions", json=convert_body()).json()

@@ -150,7 +150,8 @@ class JobManager:
         (job_dir / "home").mkdir(mode=0o700)
         (job_dir / "cwd").mkdir(mode=0o700)
         req_dict = req.model_dump()
-        (job_dir / "request.json").write_text(json.dumps(req_dict), encoding="utf-8")
+        # The worker also gets the exact revision the eligibility check reviewed, so its tokenizer check uses that same code.
+        (job_dir / "request.json").write_text(json.dumps({**req_dict, "revision": eligibility["revision"]}), encoding="utf-8")
         job = {
             "id": job_id,
             "created_at": now_iso(),
@@ -304,7 +305,7 @@ class JobManager:
                 await proc.stdin.drain()
 
         outcome: dict[str, Any] = {}
-        lib_lines = 0
+        lib = events.LibraryLog(MAX_LIB_LINES)
 
         async def read_events() -> None:
             if proc.stdout is None:
@@ -327,18 +328,13 @@ class JobManager:
                     }
 
         async def read_lib() -> None:
-            nonlocal lib_lines
             if proc.stderr is None:
                 return
             async for raw in proc.stderr:
                 text = events.clean_line(raw.decode("utf-8", "replace")).strip()
-                if not text:
-                    continue
-                lib_lines += 1
-                if lib_lines <= MAX_LIB_LINES:
-                    self._log(job_id, "INFO", f"[converter] {text}")
-                elif lib_lines == MAX_LIB_LINES + 1:
-                    self._log(job_id, "WARN", "Further converter output is hidden to keep the log readable.")
+                if text:
+                    for level, message in lib.feed(text):
+                        self._log(job_id, level, message)
 
         readers = asyncio.gather(read_events(), read_lib())
         try:
@@ -358,6 +354,8 @@ class JobManager:
             await asyncio.wait_for(readers, 10)
         if self._cancel:
             return outcome
+        if "error" in outcome:
+            outcome["error"] = lib.explain(outcome["error"])
         if "error" not in outcome and "result" not in outcome:
             code = proc.returncode
             outcome = {"error": {"code": "worker_failed", "message": f"The converter stopped unexpectedly (exit code {code})."}}
