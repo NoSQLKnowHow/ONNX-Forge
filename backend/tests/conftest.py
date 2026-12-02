@@ -26,7 +26,7 @@ def make_repo(
     files: list[str] | None = None,
     hidden: int = 768,
     max_pos: int = 512,
-    sha: str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    sha: str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",  # pragma: allowlist secret
 ) -> dict[str, Any]:
     names = (
         files if files is not None else ["config.json", "tokenizer_config.json", "tokenizer.json", "vocab.txt", "modules.json"]

@@ -1,0 +1,16 @@
+.git
+.github
+docs
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+backend/tests
+frontend/src/**/*.test.ts
+frontend/src/**/*.test.tsx
+*.onnx
+*.zip
+data
+wallet
+.env

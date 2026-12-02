@@ -1,6 +1,6 @@
 # ONNX Forge: POC Specification (v2 draft)
 
-**Status:** Draft for owner review. No application code exists yet.
+**Status:** Implemented as a proof of concept (section 16 says what is verified and what is not).
 **Replaces:** `docs/archive/ONNX_Forge_Functional_Spec_v1.5.md` (kept for reference, not authoritative).
 **Visual target:** `docs/archive/ONNX_Forge_UI_Mockup.html` (7 static screens).
 
@@ -277,3 +277,52 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - Database import is disabled on a fresh install: the UI action is disabled and the API refuses with a "disabled" error. When enabled and given valid details, it imports the artifact under a staging name, validates the embedding dimension, and renames it into place. (Owner-verified, since it needs a database.)
 - Security checks in section 9.1 pass in CI with no high or critical findings.
 - The bundle loads into Oracle AI Database via the generated SQL and returns an embedding of the expected dimension. (Owner-verified, since it needs a database.)
+
+
+## 16. Implementation notes
+
+### 16.1 What the build changed or found
+
+Findings from running the code against the real Hugging Face API, a real browser and a real container build.
+
+| Topic | What happened | What was done |
+|---|---|---|
+| Flagship model size | `BAAI/bge-base-en-v1.5` is **418 MB** on Hugging Face. The old mockup and spec said 208 MB. | Oracle's 400 MB guidance applies, so it shows "Eligible, review". Quantization still **defaults to None** (matches the demo); Int8 is only badged as recommended. |
+| Missing repos | Hugging Face answers **401** for a repo that does not exist, the same as for a gated one. | The message names both causes and the browser receives a 404. |
+| Licenses | The first license pattern let `cc-by-nc-*` (non-commercial) count as permissive. A test caught it. | Only `cc-by-<version>` and `cc-by-sa-<version>` are pre-approved. |
+| Tokenizer evidence | Real repos declare classes such as `BertTokenizer`, `XLMRobertaTokenizer`, `RobertaTokenizer`, `GPT2Tokenizer`, `T5Tokenizer`, `MPNetTokenizer` and the ambiguous `PreTrainedTokenizerFast`. CLIP repos may declare no class at all. | The class-to-family table maps only unambiguous classes and falls back to `model_type` when no class is declared. MPNet, DistilBERT, Electra, ALBERT and generic fast tokenizers are **not eligible until the table is extended with container evidence**. |
+| Smoke test on the default path | With External data on (the default), the first build never ran inference, so dimensions were only an estimate. | The archive is now extracted and run through onnxruntime on a best-effort basis. Layout acceptance is still unverified for real OML4Py output. |
+| Dockerfile | `ARG` used in a later `FROM` must be declared before the first `FROM`. The first build failed on it. | Fixed. The image now builds, runs as UID 10001, passes all checks in `scripts/container-smoke.sh`, and also runs with `--read-only`. |
+| Bind address | A default of `0.0.0.0` in code is a finding for scanners and a footgun outside Docker. | Code defaults to `127.0.0.1`. The image sets `0.0.0.0`; the documented run command publishes on loopback only. |
+
+### 16.2 Deviations from the sections above
+
+- **Steps.** Five steps, not the eight in the mockup: eligibility check, load model and tokenizer (dry run), convert and export, validate, package. OML4Py's own constructor does download, load and augmentation together, so finer steps would be invented.
+- **Hugging Face token and custom code.** The token is passed to the converter **unless** custom model code is allowed for that job; then it is withheld. Spec 5.5 wanted download in the parent process; that needs OML4Py to accept a local path, which is unverified. As a result, gated models that also need custom code cannot be converted.
+- **Revision pinning for custom code is not enforced.** OML4Py downloads the model itself. The revision shown to the user is the one the eligibility check saw, and it is recorded in the manifest, but the converter cannot be forced to use it.
+- **Environment for the converter** is the app's environment minus anything matching TOKEN, PASSWORD, SECRET, CREDENTIAL, API_KEY, WALLET or TNS_ADMIN (a deny-list, because OML4Py may need variables an allow-list would drop).
+- **Custom-code prompt.** When the opt-in is ticked, the worker's stdin is fed `y` lines so transformers' approval prompts are answered. **Unverified.**
+- **Preconfigured badge.** Read at startup by a subprocess that calls `ONNXPipelineConfig.show_preconfigured()`. Until that works (it needs OML4Py), no model is labelled preconfigured.
+- **Settings storage.** The Hugging Face token is stored in `settings.json` (mode 0600) on the data volume, masked in every API response.
+- **Telemetry.** Removed. No stub module was added: an unused file with nothing behind it would only be dead code.
+
+### 16.3 Verification status
+
+| Verified here | How |
+|---|---|
+| Eligibility rules, security layer, job lifecycle, cancel-by-kill, retention, bundles, importer SQL flow (fake cursor) | 139 backend tests |
+| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 27 frontend tests |
+| Full flow in a real browser: login, eligibility against the real Hugging Face API, Configure, progress, success, download, history, settings, dark theme, no CSP violations | Playwright run against the server running as an unprivileged user |
+| Image builds, non-root, one port, no capabilities, read-only root filesystem, health check, `--user 0` refused | Docker build on a stand-in base plus `scripts/container-smoke.sh` |
+| Lint and security tooling | `ruff`, `bandit` (0 findings, 2 justified suppressions), `pip-audit` and `npm audit` (0 vulnerabilities), secret scan |
+
+| **Needs your environment** | Why it cannot be checked here |
+|---|---|
+| A real conversion through OML4Py, including `from_template` arguments, `export2file` output names and the external-data zip layout | `oml` only runs in Oracle's gated image |
+| Building on `oml4py-client:2.1.1.0.0`: the default user, where `python3` and pip point, whether `groupadd`/`useradd` exist, writable paths under `--read-only` | The registry needs your login |
+| `show_preconfigured()` contents and which tokenizer classes OML4Py accepts (to grow the mapping table) | Same |
+| The custom-code approval mechanism | Same |
+| Database import and the generated SQL against a real Autonomous Database | No database here |
+| Whether onnxruntime can run an Oracle-augmented graph locally (custom tokenizer ops) | Needs a real OML4Py output |
+
+Nothing in the second table has been guessed into working: where the code depends on it, the code reports a clear error or skips with a stated reason.

@@ -235,7 +235,9 @@ def run_import(tmp_path, artifact_name, existing=None, dims=768, expected=768, c
             make_zip_artifact(tmp_path / "inner.zip")
             z.write(tmp_path / "inner.zip", artifact_name)
     return import_to_database(
-        cfg=cfg or {"dsn": "db_low", "user": "DEMO", "wallet_dir": "/wallet"}, password="pw", wallet_password=None,
+        cfg=cfg or {"dsn": "db_low", "user": "DEMO", "wallet_dir": "/wallet"},
+        password="pw",  # pragma: allowlist secret
+        wallet_password=None,
         bundle_zip=bundle_zip, artifact_name=artifact_name, target_name="BGE_BASE", expected_dims=expected,
         smoke_text="hello", tmp_dir=tmp, connect=FakeConn, blob_type="BLOB",
     )  # fmt: skip
@@ -252,7 +254,7 @@ def test_import_single_onnx_uses_staging_then_rename(tmp_path):
     assert rename[1]["target"] == "BGE_BASE" and rename[1]["backup"] is None
     assert out["dimensions"] == 768 and out["backup_name"] is None
     assert FakeConn.current.closed
-    assert FakeConn.current.kwargs["password"] == "pw"
+    assert FakeConn.current.kwargs["password"] == "pw"  # pragma: allowlist secret
     assert FakeConn.current.kwargs["config_dir"] == "/wallet"
 
 

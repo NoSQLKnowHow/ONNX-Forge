@@ -19,8 +19,8 @@ def test_settings_never_return_secrets(client):
     assert r.status_code == 200
     body = r.json()
     assert body["hf_token_set"] is True
-    assert "hf_abcdefghijklmnopqrstuvwxyz" not in json.dumps(body)
-    assert "hf_abcdefghijklmnopqrstuvwxyz" not in json.dumps(client.get("/api/settings").json())
+    assert "hf_abcdefghijklmnopqrstuvwxyz" not in json.dumps(body)  # pragma: allowlist secret
+    assert "hf_abcdefghijklmnopqrstuvwxyz" not in json.dumps(client.get("/api/settings").json())  # pragma: allowlist secret
     cleared = client.patch("/api/settings", json={"hf_token": ""}).json()
     assert cleared["hf_token_set"] is False
 
