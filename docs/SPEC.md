@@ -37,6 +37,8 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D8 | Oracle logo on the page and as the favicon. Palette is the mockup's Redwood palette. Footer keeps the "© 2026 Oracle." text. | [Decision] |
 | D9 | Telemetry exists but is **disabled by default** (opt-in). | [Decision] |
 | D10 | Database import is v1.1. | [Decision] |
+| D11 | The External data setting (`use_external_data`) defaults to **true**, matching the demo's `config.toml`. It is user-changeable on the Configure screen. | [Decision] |
+| D12 | The model artifact is kept exactly as OML4Py creates it (`.onnx` or `.zip`). It is never unpacked or re-zipped. | [Decision] |
 
 Proposals awaiting owner confirmation are marked **[Proposal]** where they appear.
 
@@ -122,7 +124,7 @@ The demo names the artifact `<model.name>_ONNX` plus `_INT8` when quantized, and
 | Pooling | Shown as Mean, fixed. CLS and Max are not offered. [Unverified: depends on how `post_processors` accepts them.] |
 | FP16 | Not offered in v1. `use_float16` exists in the demo config. [Demo] Its behavior is **[Unverified]**. |
 | ONNX opset | **Removed.** Fixed at 17 by OML4Py. [Oracle docs] (The mockup and v1.5 spec showed an editable opset of 14. That was wrong.) |
-| **External data** | A UI setting, mapped to `use_external_data`. [Demo] Two choices: **Single file** (`.onnx`) or **With external data** (`.zip`). Default is **[Proposal]** "With external data", matching the demo's `config.toml`. The Configure screen and bundle preview show which file type will result. |
+| **External data** | A UI setting, mapped to `use_external_data`. [Demo] Two choices: **Single file** (`.onnx`) or **With external data** (`.zip`). Default is "With external data". [Decision D11] The Configure screen and bundle preview show which file type will result. |
 | Distance metric | `distance_metrics`, default `COSINE`. [Demo] **[Proposal]** under an Advanced disclosure. |
 | Lowercase input | `do_lower_case`, default true. [Demo] **[Proposal]** under Advanced. Should be prefilled from the model's tokenizer config when known. |
 | Languages | `languages`, default empty. [Demo] **[Proposal]** under Advanced. |
@@ -142,12 +144,12 @@ Quantized output differed from the reference embeddings in the demo's one tested
 
 Zip file `<TARGET>_<timestamp>.zip` containing:
 
-- **The model artifact, exactly as OML4Py produced it.** [Proposal] Either `<TARGET>.onnx` (single file) or `<TARGET>.zip` (external data). It is not unpacked or re-zipped, so the v1.1 importer can consume the same bytes the demo's importer reads, and the SHA-256 in the manifest matches the artifact.
+- **The model artifact, exactly as OML4Py produced it.** [Decision D12] Either `<TARGET>.onnx` (single file) or `<TARGET>.zip` (external data). It is not unpacked or re-zipped, so the v1.1 importer can consume the same bytes the demo's importer reads, and the SHA-256 in the manifest matches the artifact.
 - `load_model.sql`
 - `README.md`
 - `manifest.json` (source model id and revision, parameters including the external-data choice, artifact file name, dimensions, size, SHA-256, tool version)
 
-The outer bundle is therefore a zip that may contain an inner zip when external data is on. Whether to unpack it instead is an open question for the owner.
+The outer bundle is therefore a zip that contains an inner zip whenever external data is on, which is the default.
 
 **SQL depends on the artifact.**
 
