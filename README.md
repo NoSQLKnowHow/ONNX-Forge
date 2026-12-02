@@ -40,7 +40,7 @@ creates a persistent data volume, and applies the security hardening for you.
 
 | | Docker | Podman |
 |---|---|---|
-| Build and start | `docker compose up -d --build` | `podman compose up -d --build` |
+| Build and start | `docker compose up -d --build onnx-forge` | `podman compose up -d --build onnx-forge` |
 | Show the link with your access token | `docker compose logs onnx-forge` | `podman compose logs onnx-forge` |
 | Stop | `docker compose stop` | `podman compose stop` |
 | Start again | `docker compose start` | `podman compose start` |
@@ -51,8 +51,20 @@ Open the `http://127.0.0.1:7860/#token=...` link from the logs. The token after 
 it to the server. Set your own with `ONNX_FORGE_TOKEN=<24+ characters> docker compose up -d`, or put it in a `.env` file next to
 `docker-compose.yml`.
 
-`podman compose` needs a compose provider installed (`podman-compose` or `docker-compose`). If it says none was found, see the
-troubleshooting table below.
+`podman compose` only wraps a compose provider, so one must be installed. On Oracle Linux the dependable way is pip, which needs no
+extra repositories and no root access to the machine's package set:
+
+```bash
+sudo dnf install -y python3-pip            # only if pip is missing
+python3 -m pip install --user podman-compose
+export PATH="$HOME/.local/bin:$PATH"       # if the command is not found afterwards
+podman-compose --version
+```
+
+You can then run `podman-compose ...` directly, or `podman compose ...`, which calls it. `podman-compose` drives the `podman`
+command itself, so it needs no background service or socket. Its volume is named after the project (`onnx-forge_onnx-forge-data`),
+so data from an earlier plain `podman run` stays in that container's separate `onnx-forge-data` volume. If a container named
+`onnx-forge` already exists from a `podman run`, remove it first (`podman rm -f onnx-forge`).
 
 ### Without Compose
 
@@ -182,18 +194,21 @@ Everything after the build works the same, because the image has the same name.
 
 | | Docker | Podman |
 |---|---|---|
-| Start in the background | `docker compose up -d` | `podman compose up -d` |
+| Start in the background | `docker compose up -d onnx-forge` | `podman compose up -d onnx-forge` |
 | Show the link and token | `docker compose logs onnx-forge` | `podman compose logs onnx-forge` |
 
-(`up -d --build` does steps 3 and 4 together.) This is the whole file Compose uses, `docker-compose.yml` in the repository root:
+(`up -d --build onnx-forge` does steps 3 and 4 together. Naming the service is a safety measure: a compose tool that ignores profiles would otherwise also start the placeholder service, which uses the same port.) This is the whole file Compose uses, `docker-compose.yml` in the repository root:
 
 <!-- docker-compose.yml -->
 ```yaml
-# Docker:  docker compose up -d --build
-# Podman:  podman compose up -d --build
+# Docker:  docker compose up -d --build onnx-forge
+# Podman:  podman compose up -d --build onnx-forge     (or: podman-compose up -d --build onnx-forge)
 #
 # Before the first build, download Oracle's OML4Py client zip and put it in ./vendor/ (see vendor/README.md).
 # No registry login is needed. For a placeholder-only try-out that needs no Oracle file, use the "mock" profile below.
+# An explicit project name: the repository folder is called ONNX-Forge, and project names must be lowercase.
+name: onnx-forge
+
 services:
   onnx-forge:
     build: .

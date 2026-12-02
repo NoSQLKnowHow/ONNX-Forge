@@ -1,8 +1,11 @@
-# Docker:  docker compose up -d --build
-# Podman:  podman compose up -d --build
+# Docker:  docker compose up -d --build onnx-forge
+# Podman:  podman compose up -d --build onnx-forge     (or: podman-compose up -d --build onnx-forge)
 #
 # Before the first build, download Oracle's OML4Py client zip and put it in ./vendor/ (see vendor/README.md).
 # No registry login is needed. For a placeholder-only try-out that needs no Oracle file, use the "mock" profile below.
+# An explicit project name: the repository folder is called ONNX-Forge, and project names must be lowercase.
+name: onnx-forge
+
 services:
   onnx-forge:
     build: .

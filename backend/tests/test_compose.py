@@ -70,3 +70,8 @@ def test_placeholder_service_builds_without_any_oracle_file(spec):
     build = spec["services"]["onnx-forge-mock"]["build"]
     assert build["args"]["ONNX_FORGE_CONVERTER"] == "mock"
     assert "OML4PY_IMAGE" not in str(build), "the old registry base image is no longer used"
+
+
+def test_project_name_is_explicit_and_lowercase(spec):
+    """The repository folder is ONNX-Forge (uppercase); compose project names must be lowercase."""
+    assert spec["name"] == "onnx-forge"
