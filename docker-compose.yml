@@ -1,0 +1,56 @@
+# Docker:  docker compose up -d --build
+# Podman:  podman compose up -d --build
+#
+# Needs a one-time login to Oracle's registry first (see the README):
+#   docker login container-registry.oracle.com      (or: podman login container-registry.oracle.com)
+services:
+  onnx-forge:
+    build: .
+    image: onnx-forge
+    container_name: onnx-forge
+    # Publish on the host's loopback only. Never use "7860:7860" (that exposes every interface).
+    ports:
+      - "127.0.0.1:7860:7860"
+    volumes:
+      - onnx-forge-data:/data
+      # Optional, only for database import. Mount a wallet read-only, then enter "/wallet" in Settings.
+      # On Podman with SELinux (Oracle Linux, Fedora, RHEL) add :Z, for example ./wallet:/wallet:ro,Z
+      # - ./wallet:/wallet:ro
+    environment:
+      # Leave empty to get a random token printed in the container log at startup.
+      ONNX_FORGE_TOKEN: ${ONNX_FORGE_TOKEN:-}
+      # Optional proxy for Hugging Face traffic:
+      # HTTPS_PROXY: http://proxy.example.com:3128
+    # Hardening. The image already runs as UID 10001, never root.
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Stricter still, once verified with your OML4Py image (it may need other writable paths):
+    # read_only: true
+    # tmpfs: ["/tmp:size=1g,mode=1777"]
+    restart: unless-stopped
+
+  # Optional: try the interface with a placeholder converter. No Oracle login is needed, and the
+  # bundles it makes are NOT real models. Start it with:  docker compose --profile mock up --build onnx-forge-mock
+  # (stop the real service first; both use port 7860)
+  onnx-forge-mock:
+    profiles: ["mock"]
+    build:
+      context: .
+      args:
+        OML4PY_IMAGE: docker.io/library/python:3.13-slim
+    image: onnx-forge:mock
+    container_name: onnx-forge-mock
+    ports:
+      - "127.0.0.1:7860:7860"
+    environment:
+      ONNX_FORGE_CONVERTER: mock
+      ONNX_FORGE_TOKEN: ${ONNX_FORGE_TOKEN:-}
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  onnx-forge-data:

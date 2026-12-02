@@ -13,7 +13,7 @@
 ARG OML4PY_IMAGE=container-registry.oracle.com/database/oml4py-client:2.1.1.0.0
 
 # ---------- Stage 1: build the React UI ----------
-FROM node:22-slim AS frontend
+FROM docker.io/library/node:22-slim AS frontend
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund

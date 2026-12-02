@@ -72,7 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: docker build --build-arg OML4PY_IMAGE=python:3.13-slim -t onnx-forge:ci .
+        run: docker build --build-arg OML4PY_IMAGE=docker.io/library/python:3.13-slim -t onnx-forge:ci .
       - name: Security smoke test
         run: ./scripts/container-smoke.sh onnx-forge:ci
 
