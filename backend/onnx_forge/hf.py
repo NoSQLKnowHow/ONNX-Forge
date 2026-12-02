@@ -16,6 +16,11 @@ from .names import REVISION_RE, valid_model_id
 HF_BASE = "https://huggingface.co"
 MAX_FILE_BYTES = 2 * 1024 * 1024  # small JSON config files only
 USER_AGENT = "onnx-forge"
+# Hugging Face answers 401 for a repo that does not exist exactly as it does for a gated one, so say both.
+NO_ACCESS = (
+    "Hugging Face did not give access to this model. It may not exist (check the spelling), "
+    "or it may be gated or private; for those, add an access token in Settings."
+)
 
 
 class HFError(Exception):
@@ -57,7 +62,7 @@ class HFClient:
         except httpx.HTTPError as exc:
             raise HFError("hf_unreachable", f"Could not reach Hugging Face ({type(exc).__name__}).") from exc
         if resp.status_code in (401, 403):
-            raise HFError("hf_gated", "This model is gated or private. Add a Hugging Face token in Settings.", 403)
+            raise HFError("hf_no_access", NO_ACCESS, 404)
         if resp.status_code == 404:
             raise HFError("hf_not_found", "Model not found on Hugging Face.", 404)
         if resp.status_code != 200:
@@ -82,7 +87,7 @@ class HFClient:
                 if resp.status_code == 404:
                     return None
                 if resp.status_code in (401, 403):
-                    raise HFError("hf_gated", "This model is gated or private.", 403)
+                    raise HFError("hf_no_access", NO_ACCESS, 404)
                 if resp.status_code != 200:
                     raise HFError("hf_error", f"Hugging Face answered with status {resp.status_code}.")
                 buf = bytearray()

@@ -6,3 +6,4 @@ pip-audit>=2.7
 # Used only so tests can exercise real ONNX validation against the mock converter.
 onnx>=1.16
 numpy>=1.26
+onnxruntime>=1.18

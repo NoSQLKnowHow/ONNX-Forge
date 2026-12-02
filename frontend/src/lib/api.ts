@@ -1,0 +1,138 @@
+import { clearToken } from "./token";
+import type { ConversionRequest, FeaturedModel, Job, JobEvent, Report, Session, Settings } from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public details: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+}
+
+let token = "";
+let onUnauthorized: () => void = () => {};
+
+export function configureApi(t: string, unauthorized: () => void): void {
+  token = t;
+  onUnauthorized = unauthorized;
+}
+
+function headers(json = false): HeadersInit {
+  const h: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (json) h["Content-Type"] = "application/json";
+  return h;
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+  try {
+    const body = await res.json();
+    const e = body?.error;
+    return new ApiError(res.status, String(e?.code ?? "error"), String(e?.message ?? res.statusText), e?.details ?? {});
+  } catch {
+    return new ApiError(res.status, "error", res.statusText || "Request failed");
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method, headers: headers(body !== undefined), body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, "network", "Could not reach the ONNX Forge server.");
+  }
+  if (res.status === 401) {
+    clearToken();
+    onUnauthorized();
+    throw new ApiError(401, "unauthorized", "The access token was not accepted.");
+  }
+  if (!res.ok) throw await parseError(res);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const api = {
+  session: () => request<Session>("GET", "/api/session"),
+  settings: () => request<Settings>("GET", "/api/settings"),
+  patchSettings: (patch: Record<string, unknown>) => request<Settings>("PATCH", "/api/settings", patch),
+  testHf: () => request<{ ok: boolean; message: string }>("POST", "/api/settings/test-hf"),
+  featured: () => request<{ models: FeaturedModel[] }>("GET", "/api/featured"),
+  eligibility: (model_id: string) => request<Report>("POST", "/api/eligibility", { model_id }),
+  start: (req: ConversionRequest) => request<Job>("POST", "/api/conversions", req),
+  jobs: () => request<{ jobs: Job[]; running_job: string | null }>("GET", "/api/conversions"),
+  job: (id: string) => request<Job>("GET", `/api/conversions/${id}`),
+  cancel: (id: string) => request<{ ok: boolean }>("POST", `/api/conversions/${id}/cancel`),
+  remove: (id: string) => request<void>("DELETE", `/api/conversions/${id}`),
+  ticket: (id: string) => request<{ ticket: string; expires_in: number }>("POST", `/api/conversions/${id}/download-ticket`),
+  importDb: (id: string, password: string, wallet_password?: string) =>
+    request<{ ok: boolean; model_name: string; backup_name: string | null; dimensions: number; steps: string[] }>(
+      "POST",
+      `/api/conversions/${id}/import`,
+      wallet_password ? { password, wallet_password } : { password },
+    ),
+};
+
+/** Start a bundle download using a short-lived single-use ticket. */
+export async function downloadBundle(jobId: string): Promise<void> {
+  const { ticket } = await api.ticket(jobId);
+  window.location.assign(`/api/download/${encodeURIComponent(ticket)}`);
+}
+
+/** Parse a server-sent-events byte stream. Exported for tests. */
+export function parseSse(buffer: string): { events: JobEvent[]; rest: string } {
+  const events: JobEvent[] = [];
+  const parts = buffer.split("\n\n");
+  const rest = parts.pop() ?? "";
+  for (const part of parts) {
+    const data = part
+      .split("\n")
+      .filter((l) => l.startsWith("data: "))
+      .map((l) => l.slice(6))
+      .join("");
+    if (!data) continue;
+    try {
+      events.push(JSON.parse(data) as JobEvent);
+    } catch {
+      /* ignore a malformed frame */
+    }
+  }
+  return { events, rest };
+}
+
+/** Stream job events with fetch so the Authorization header can be used (EventSource cannot set headers). */
+export async function streamEvents(jobId: string, after: number, onEvent: (e: JobEvent) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch(`/api/conversions/${jobId}/events?after=${after}`, { headers: headers(), signal });
+  if (res.status === 401) {
+    clearToken();
+    onUnauthorized();
+    return;
+  }
+  if (!res.ok || !res.body) throw await parseError(res);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parsed = parseSse(buffer);
+    buffer = parsed.rest;
+    parsed.events.forEach(onEvent);
+  }
+}
+
+export async function fetchAllEvents(jobId: string): Promise<JobEvent[]> {
+  const out: JobEvent[] = [];
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    await streamEvents(jobId, 0, (e) => out.push(e), ctl.signal);
+  } catch {
+    /* return what arrived */
+  } finally {
+    clearTimeout(timer);
+  }
+  return out;
+}

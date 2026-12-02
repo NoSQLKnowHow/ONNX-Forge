@@ -306,3 +306,74 @@ def test_import_validates_inputs(tmp_path):
             artifact_name="a.onnx", target_name="X; DROP TABLE T", expected_dims=None, smoke_text="s", tmp_dir=tmp_path,
             connect=FakeConn, blob_type="BLOB",
         )  # fmt: skip
+
+
+# ---- real inference through onnxruntime on a tiny genuine ONNX graph ----
+def _string_to_vector_graph() -> bytes:
+    """string input -> Cast to float -> reshape [1,1]. Lets a test run a real session with a string input."""
+    onnx = pytest.importorskip("onnx")
+    import numpy as np
+    from onnx import TensorProto, helper, numpy_helper
+
+    x = helper.make_tensor_value_info("input", TensorProto.STRING, [1])
+    y = helper.make_tensor_value_info("embedding", TensorProto.FLOAT, [1, 1])
+    shape = numpy_helper.from_array(np.array([1, 1], dtype=np.int64), "shape")
+    graph = helper.make_graph(
+        [
+            helper.make_node("Cast", ["input"], ["f"], to=TensorProto.FLOAT),
+            helper.make_node("Reshape", ["f", "shape"], ["embedding"]),
+        ],
+        "g",
+        [x],
+        [y],
+        [shape],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
+    model.ir_version = 8
+    onnx.checker.check_model(model)
+    return model.SerializeToString()
+
+
+def test_validate_runs_real_inference_on_single_onnx(tmp_path):
+    pytest.importorskip("onnxruntime")
+    p = tmp_path / "m.onnx"
+    p.write_bytes(_string_to_vector_graph())
+    rep = validate.validate_artifact(p, external_data=False, smoke_text="0.5", log=lambda *_: None)
+    assert rep["smoke"]["status"] == "passed"
+    assert rep["smoke"]["dimensions"] == 1
+    assert rep["smoke"]["norm"] == 0.5
+
+
+def test_validate_runs_real_inference_inside_external_data_archive(tmp_path):
+    pytest.importorskip("onnxruntime")
+    z = tmp_path / "m.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("M.onnx", _string_to_vector_graph())
+        zf.writestr("w.bin", b"\x00" * 16)
+        zf.writestr("M_external_data.json", json.dumps({"external_data_groups": [{"group_name": "w.bin"}]}))
+    rep = validate.validate_artifact(z, external_data=True, smoke_text="0.25", log=lambda *_: None)
+    assert rep["smoke"]["status"] == "passed" and rep["smoke"]["norm"] == 0.25
+
+
+def test_inference_failure_is_skipped_not_fatal(tmp_path):
+    pytest.importorskip("onnxruntime")
+    from onnx_forge.convert.mock_backend import _tiny_graph_bytes
+
+    p = tmp_path / "mock.onnx"
+    p.write_bytes(_tiny_graph_bytes())  # takes a float tensor, so a string input must fail cleanly
+    logs = []
+    rep = validate.validate_artifact(p, external_data=False, smoke_text="hello", log=lambda lvl, m: logs.append(lvl))
+    assert rep["smoke"]["status"] == "skipped"
+    assert "WARN" in logs
+
+
+def test_external_archive_is_extracted_safely_and_checked(tmp_path):
+    from onnx_forge.convert.mock_backend import _tiny_graph_bytes
+
+    z = tmp_path / "m.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("M.onnx", _tiny_graph_bytes())
+        zf.writestr("w.bin", b"0")
+        zf.writestr("M_external_data.json", json.dumps({"external_data_groups": [{"group_name": "w.bin"}]}))
+    rep = validate.validate_artifact(z, external_data=True, smoke_text="x", log=lambda *_: None, run_inference=False)
+    assert rep["smoke"] == {"status": "skipped", "reason": "disabled"}

@@ -1,0 +1,130 @@
+export type Verdict = "eligible" | "eligible_with_warnings" | "not_eligible";
+export type CheckStatus = "pass" | "warn" | "block" | "pending";
+
+export interface Check {
+  key: string;
+  title: string;
+  status: CheckStatus;
+  detail: string;
+}
+
+export interface Report {
+  model_id: string;
+  revision: string;
+  author: string | null;
+  license: string | null;
+  downloads: number;
+  likes: number;
+  last_modified: string | null;
+  hf_url: string;
+  verdict: Verdict;
+  requires_opt_in: boolean;
+  preconfigured: boolean | null;
+  tokenizer: {
+    class: string | null;
+    family: string | null;
+    inferred: boolean;
+    supported_families: string[];
+    docs_url: string;
+    docs_last_verified: string;
+  };
+  estimates: { dimensions: number | null; max_tokens: number | null; size_bytes: number | null; do_lower_case: boolean | null };
+  recommended_quantization: "none" | "int8";
+  checks: Check[];
+}
+
+export interface FeaturedModel {
+  id: string;
+  summary: string;
+}
+
+export interface Session {
+  ok: boolean;
+  version: string;
+  converter: "oml" | "mock";
+  mock: boolean;
+  preconfigured_known: boolean;
+  db_import_enabled: boolean;
+  source_url: string;
+  running_job: string | null;
+}
+
+export interface Settings {
+  theme: "light" | "dark";
+  proxy_url: string;
+  hf_token_set: boolean;
+  hf_token_hint: string;
+  db_import: { enabled: boolean; dsn: string; user: string; wallet_dir: string };
+}
+
+export interface ConversionRequest {
+  model_id: string;
+  target_name: string;
+  max_sequence_length: number;
+  normalize: boolean;
+  quantization: "none" | "int8";
+  external_data: boolean;
+  distance_metric: string;
+  do_lower_case: boolean;
+  languages: string[];
+  smoke_text: string;
+  trust_remote_code: boolean;
+}
+
+export type StepStatus = "pending" | "running" | "done" | "error";
+export interface Step {
+  key: string;
+  label: string;
+  status: StepStatus;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+
+export interface Smoke {
+  status: "passed" | "skipped" | "failed";
+  dimensions?: number;
+  norm?: number;
+  latency_ms?: number;
+  reason?: string;
+}
+
+export interface JobResult {
+  bundle_name: string;
+  bundle_bytes: number;
+  bundle_sha256: string;
+  artifact_name: string;
+  artifact_bytes: number;
+  artifact_sha256: string;
+  dimensions: number | null;
+  dimensions_source: string;
+  smoke: Smoke;
+  sql: string;
+}
+
+export interface Job {
+  id: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  status: JobStatus;
+  request: ConversionRequest;
+  eligibility: Report;
+  mock: boolean;
+  steps: Step[];
+  error: { code: string; message: string } | null;
+  result: JobResult | null;
+  bundle_deleted: boolean;
+  db_import: { status: string; at: string; message?: string; model_name?: string; backup_name?: string | null; dimensions?: number; steps?: string[] } | null;
+}
+
+export interface JobEvent {
+  seq: number;
+  ts: string;
+  type: "log" | "step" | "done";
+  level?: "INFO" | "OK" | "WARN" | "ERROR";
+  msg?: string;
+  key?: string;
+  status?: string;
+}

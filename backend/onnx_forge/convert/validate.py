@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import tempfile
 import time
 import zipfile
@@ -103,12 +104,16 @@ def validate_artifact(path: Path, *, external_data: bool, smoke_text: str, log, 
         _try_onnx_check(path, log)
         smoke = _smoke_inference(path, smoke_text, log) if run_inference else {"status": "skipped", "reason": "disabled"}
         return {"artifact_bytes": size, "smoke": smoke}
-    layout = inspect_artifact_zip(path)
+    layout = inspect_artifact_zip(path)  # also rejects unsafe member names
     log("OK", f"Archive holds {layout['graph']} and {len(layout['data_files'])} external data file(s).")
-    with tempfile.TemporaryDirectory(prefix="onnxforge-validate-") as tmp:
+    # Extract next to each other so the graph can find its data files, then check and (best effort) run it.
+    with tempfile.TemporaryDirectory(prefix="onnxforge-validate-", dir=os.environ.get("TMPDIR")) as tmp:
         with zipfile.ZipFile(path) as z:
-            z.extract(layout["graph"], tmp)
-            graph = Path(tmp) / layout["graph"]
-            _try_onnx_check(graph, log)
-            smoke = {"status": "skipped", "reason": "external-data archives are not run locally"}
+            z.extractall(tmp)  # noqa: S202  # nosec B202 - member names were validated by inspect_artifact_zip
+        graph = Path(tmp) / layout["graph"]
+        _try_onnx_check(graph, log)
+        if run_inference:
+            smoke = _smoke_inference(graph, smoke_text, log)
+        else:
+            smoke = {"status": "skipped", "reason": "disabled"}
     return {"artifact_bytes": size, "smoke": smoke}

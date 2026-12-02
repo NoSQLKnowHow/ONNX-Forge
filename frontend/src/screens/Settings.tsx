@@ -1,0 +1,203 @@
+import { useEffect, useRef, useState } from "react";
+import { useApp } from "../app-context";
+import { PageHeader, Shell } from "../components/Shell";
+import { Button, Callout, DocLink, Help, OracleO, Segmented, Toggle } from "../components/ui";
+import { api, ApiError } from "../lib/api";
+import * as docs from "../lib/docs";
+
+const SECTIONS = [
+  ["general", "General"],
+  ["network", "Network"],
+  ["huggingface", "Hugging Face"],
+  ["database", "Database import"],
+  ["about", "About"],
+] as const;
+
+export function SettingsScreen() {
+  const { settings, refreshSettings, refreshSession, setTheme, theme, session } = useApp();
+  const [active, setActive] = useState<string>("general");
+  const [msg, setMsg] = useState<{ kind: "info" | "danger"; text: string } | null>(null);
+  const [proxy, setProxy] = useState(settings.proxy_url);
+  const [token, setToken] = useState("");
+  const [db, setDb] = useState({ dsn: settings.db_import.dsn, user: settings.db_import.user, wallet_dir: settings.db_import.wallet_dir });
+  const refs = useRef<Record<string, HTMLElement | null>>({});
+
+  useEffect(() => {
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (visible) setActive(visible.target.id.replace("sec-", ""));
+      },
+      { rootMargin: "-10% 0px -70% 0px" },
+    );
+    Object.values(refs.current).forEach((el) => el && obs.observe(el));
+    return () => obs.disconnect();
+  }, []);
+
+  const save = async (patch: Record<string, unknown>, ok: string) => {
+    setMsg(null);
+    try {
+      await api.patchSettings(patch);
+      await refreshSettings();
+      await refreshSession();
+      setMsg({ kind: "info", text: ok });
+    } catch (e) {
+      setMsg({ kind: "danger", text: e instanceof ApiError ? e.message : "Could not save." });
+    }
+  };
+
+  const go = (id: string) => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    refs.current[id]?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    setActive(id);
+  };
+  const reg = (id: string) => (el: HTMLElement | null) => { refs.current[id] = el; };
+
+  const testHf = async () => {
+    setMsg(null);
+    try {
+      const r = await api.testHf();
+      setMsg({ kind: "info", text: r.message });
+    } catch (e) {
+      setMsg({ kind: "danger", text: e instanceof ApiError ? e.message : "Hugging Face could not be reached." });
+    }
+  };
+
+  return (
+    <Shell active="settings">
+      <PageHeader crumbs={["Settings", "General"]} title="Settings" sub="Appearance, network, access to Hugging Face and the optional database import. Nothing here is sent anywhere except Hugging Face and your own database." />
+      <div className="workspace medium">
+        {msg && <Callout kind={msg.kind} title={msg.kind === "info" ? "Saved" : "Could not save"}>{msg.text}</Callout>}
+        <div className="settings-grid">
+          <nav className="section-nav" aria-label="Settings sections">
+            {SECTIONS.map(([id, label]) => (
+              <button key={id} type="button" className={active === id ? "active" : ""} aria-current={active === id ? "true" : undefined} onClick={() => go(id)}>
+                <span className="nd" />{label}
+              </button>
+            ))}
+          </nav>
+          <div className="content">
+            <div className="section" id="sec-general" ref={reg("general")}>
+              <div className="section-h">General</div>
+              <div className="field">
+                <div className="field-label">
+                  <Help label="Theme"><p>Switches design tokens between light and dark. Light is the default. Applies instantly and is remembered on the server.</p></Help>
+                </div>
+                <div style={{ maxWidth: 300 }}>
+                  <Segmented
+                    label="Theme"
+                    value={theme}
+                    onChange={(t) => setTheme(t)}
+                    options={[{ value: "light", label: "Light", sub: "default" }, { value: "dark", label: "Dark", sub: "supported" }]}
+                  />
+                </div>
+              </div>
+              <div className="field-help" style={{ marginTop: 16 }}>The five newest bundles are kept on disk. This is fixed in this version.</div>
+            </div>
+
+            <div className="section" id="sec-network" ref={reg("network")}>
+              <div className="section-h">Network</div>
+              <div className="field">
+                <div className="field-label">
+                  <Help label="HTTP(S) proxy">
+                    <p>Route Hugging Face traffic through a proxy, for example <code>http://proxy.example.com:3128</code>. Leave empty to connect directly. The standard <code>HTTP_PROXY</code> and <code>HTTPS_PROXY</code> environment variables are also honoured.</p>
+                  </Help>
+                  <span className="opt">optional</span>
+                </div>
+                <div className="field-input with-action">
+                  <input aria-label="HTTP(S) proxy" placeholder="http://proxy.example.com:3128" value={proxy} onChange={(e) => setProxy(e.target.value)} spellCheck={false} />
+                  <Button small variant="secondary" onClick={() => save({ proxy_url: proxy }, "Proxy saved.")}>Save</Button>
+                </div>
+                <div className="field-help">Only http:// and https:// addresses are accepted.</div>
+              </div>
+            </div>
+
+            <div className="section" id="sec-huggingface" ref={reg("huggingface")}>
+              <div className="section-h">Hugging Face</div>
+              <div className="field">
+                <div className="field-label">
+                  <Help label="Access token">
+                    <p>A Hugging Face user access token, needed only for gated or private models. Public models work without one. It is stored on the server's data volume, never shown again, and is not passed to model code you allowed to run.</p>
+                    <span className="tip-div" /><span className="tip-doc">Hugging Face docs</span>
+                    <p><a href={docs.HF_DOCS_TOKENS} target="_blank" rel="noopener noreferrer">User Access Tokens</a></p>
+                  </Help>
+                  <span className="opt">optional</span>
+                </div>
+                <div className="field-input with-action">
+                  <input type="password" aria-label="Access token" autoComplete="new-password" placeholder={settings.hf_token_set ? `A token is saved (${settings.hf_token_hint})` : "hf_..."} value={token} onChange={(e) => setToken(e.target.value)} />
+                  <Button small variant="secondary" onClick={testHf}>Test</Button>
+                  <Button small variant="primary" disabled={!token} onClick={() => save({ hf_token: token }, "Token saved.").then(() => setToken(""))}>Save</Button>
+                </div>
+                <div className="field-help">
+                  {settings.hf_token_set ? <>A token is stored. <button type="button" className="chip" onClick={() => save({ hf_token: "" }, "Token removed.")}>Remove it</button></> : "No token stored."}
+                </div>
+              </div>
+            </div>
+
+            <div className="section" id="sec-database" ref={reg("database")}>
+              <div className="section-h">Database import</div>
+              <div className="field">
+                <div className="toggle-field">
+                  <div>
+                    <div className="tf-t">
+                      <Help label="Allow importing into Oracle Autonomous AI Database">
+                        <p>Adds an <b>Import into database</b> action to finished conversions. It stages the model under a temporary name, checks it, then renames it into place and keeps a backup of any previous model.</p>
+                        <p>Off by default. The database password is typed for each import and is never stored.</p>
+                        <DocLink href={docs.DOCS_ONNX_PIPELINE_26}>ONNX Pipeline Models</DocLink>
+                      </Help>
+                    </div>
+                    <div className="tf-d">Off by default. Needs a wallet mounted into the container and a database user with CREATE MINING MODEL.</div>
+                  </div>
+                  <Toggle on={settings.db_import.enabled} onChange={(v) => save({ db_import: { enabled: v } }, v ? "Database import is on." : "Database import is off.")} label="Allow database import" />
+                </div>
+              </div>
+              {settings.db_import.enabled && (
+                <div style={{ marginTop: 16 }}>
+                  <div className="field-row">
+                    <div className="field">
+                      <div className="field-label">Service alias</div>
+                      <div className="field-input"><input aria-label="Service alias" placeholder="mydb_low" value={db.dsn} onChange={(e) => setDb({ ...db, dsn: e.target.value })} spellCheck={false} /></div>
+                      <div className="field-help">A name from the wallet's tnsnames.ora.</div>
+                    </div>
+                    <div className="field">
+                      <div className="field-label">Database user</div>
+                      <div className="field-input"><input aria-label="Database user" placeholder="EMBEDDING_DEMO" value={db.user} onChange={(e) => setDb({ ...db, user: e.target.value })} spellCheck={false} /></div>
+                    </div>
+                  </div>
+                  <div className="field">
+                    <div className="field-label">Wallet directory <span className="opt">inside the container</span></div>
+                    <div className="field-input with-action">
+                      <input aria-label="Wallet directory" placeholder="/wallet" value={db.wallet_dir} onChange={(e) => setDb({ ...db, wallet_dir: e.target.value })} spellCheck={false} />
+                      <Button small variant="primary" onClick={() => save({ db_import: db }, "Database connection saved.")}>Save</Button>
+                    </div>
+                    <div className="field-help">An absolute path. Mount the wallet read-only, for example <span className="inline-code">-v ~/wallet:/wallet:ro</span>.</div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="section" id="sec-about" ref={reg("about")}>
+              <div className="section-h">About</div>
+              <div className="context-band" style={{ marginBottom: 14 }}>
+                <OracleO className="about-o" />
+                <div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: "var(--ink)" }}>ONNX Forge</div>
+                  <div className="mono muted" style={{ fontSize: 11.5, marginTop: 2 }}>v{session.version} · converter: {session.converter}</div>
+                  <div style={{ fontSize: 12, marginTop: 8 }}>
+                    &copy; 2026 Oracle. Independent project, not endorsed by Oracle.
+                  </div>
+                </div>
+              </div>
+              <div className="link-list">
+                <a href={docs.DOCS_VECSE_26} target="_blank" rel="noopener noreferrer"><span>AI Vector Search User's Guide (26ai)</span><span className="arr">↗</span></a>
+                <a href={docs.DOCS_ONNX_PIPELINE_26} target="_blank" rel="noopener noreferrer"><span>ONNX Pipeline Models for text embedding</span><span className="arr">↗</span></a>
+                <a href={docs.DOCS_AI_VECTOR_SEARCH} target="_blank" rel="noopener noreferrer"><span>Oracle AI Vector Search overview</span><span className="arr">↗</span></a>
+                <a href={session.source_url} target="_blank" rel="noopener noreferrer"><span>Source repository</span><span className="arr">↗</span></a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+}

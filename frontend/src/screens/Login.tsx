@@ -1,0 +1,33 @@
+import { useState, type FormEvent } from "react";
+import { Button, Callout, OracleO } from "../components/ui";
+
+export function Login({ error, onSubmit }: { error: string | null; onSubmit: (token: string) => void }) {
+  const [value, setValue] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (value.trim()) onSubmit(value.trim());
+  };
+  return (
+    <div className="login-wrap">
+      <form className="login" onSubmit={submit}>
+        <div className="strip" />
+        <div className="login-body">
+          <div className="login-brand"><OracleO /><span>ONNX Forge</span></div>
+          <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 16 }}>
+            Paste the access token to continue. It is printed in the container's log when ONNX Forge starts, as part of the link it shows
+            (the part after <span className="inline-code">#token=</span>).
+          </p>
+          {error && <Callout kind="danger" title="That token was not accepted">{error}</Callout>}
+          <div className="field">
+            <div className="field-label">Access token</div>
+            <div className="field-input">
+              <input type="password" aria-label="Access token" autoComplete="off" autoFocus value={value} onChange={(e) => setValue(e.target.value)} />
+            </div>
+          </div>
+          <Button type="submit" variant="primary" disabled={!value.trim()}>Continue</Button>
+          <div className="sr-note">The token stays in this browser tab only. Closing the tab forgets it.</div>
+        </div>
+      </form>
+    </div>
+  );
+}
