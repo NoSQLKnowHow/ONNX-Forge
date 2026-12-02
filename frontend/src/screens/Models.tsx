@@ -155,6 +155,12 @@ export function Models({ initialModel }: { initialModel: string | null }) {
   );
 }
 
+/** Problems first: what blocks the model, then warnings, then the checks that passed. Order is otherwise kept. */
+function sortChecks<T extends { status: string }>(checks: T[]): T[] {
+  const rank = (s: string) => (s === "block" ? 0 : s === "warn" ? 1 : 2);
+  return checks.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.status) - rank(b.c.status) || a.i - b.i).map((x) => x.c);
+}
+
 function Detail({ report, onConfigure }: { report: Report; onConfigure: () => void; preconfiguredKnown: boolean }) {
   const blocked = report.verdict === "not_eligible";
   const t = report.tokenizer;
@@ -177,11 +183,15 @@ function Detail({ report, onConfigure }: { report: Report; onConfigure: () => vo
         <div className="m"><div className="l">↓ 30d</div><div className="v">{compactNumber(report.downloads)}</div></div>
       </div>
       <div className="checks">
-        {report.checks.map((c) => (
-          <div className="check" key={c.key}>
+        {sortChecks(report.checks).map((c) => (
+          <div className={`check ${c.status}`} key={c.key} role={c.status === "block" ? "alert" : undefined}>
             <CheckIcon status={c.status} />
             <div className="c-body">
-              <div className="c-t">{c.title}</div>
+              <div className="c-t">
+                {c.title}
+                {c.status === "block" && <span className="c-tag">Blocks conversion</span>}
+                {c.status === "warn" && <span className="c-tag">Warning</span>}
+              </div>
               <div className="c-d">{c.detail}</div>
             </div>
           </div>

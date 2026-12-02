@@ -17,6 +17,14 @@ from .hf import HFError
 from .names import REVISION_RE
 
 SIZE_ADVISORY_BYTES = 400 * 1024 * 1024  # Oracle recommends quantization above 400 MB
+
+
+def _human_size(size: int) -> str:
+    """418 MB, or 14.1 GB once it reaches a gigabyte."""
+    mb = size / 1024 / 1024
+    return f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{mb:.0f} MB"
+
+
 TEXT_EMBEDDING_PIPELINES = {"feature-extraction", "sentence-similarity"}
 # Pre-approved licenses. Non-commercial (cc-by-nc*) and no-derivatives (cc-by-nd*) are deliberately NOT matched.
 PERMISSIVE_LICENSE = re.compile(
@@ -214,11 +222,11 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
                 "size",
                 "Large model: quantization recommended",
                 "warn",
-                f"{size / 1024 / 1024:.0f} MB. Oracle recommends quantization above 400 MB.",
+                f"{_human_size(size)}. Oracle recommends quantization above 400 MB.",
             )
         )
     else:
-        checks.append(_check("size", "Size is comfortable", "pass", f"{size / 1024 / 1024:.0f} MB. No quantization needed."))
+        checks.append(_check("size", "Size is comfortable", "pass", f"{_human_size(size)}. No quantization needed."))
 
     # 6. License.
     lic = _license_of(info)

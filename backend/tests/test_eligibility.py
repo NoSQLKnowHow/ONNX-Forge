@@ -180,3 +180,11 @@ def test_every_extra_row_is_backed_by_written_evidence():
     raw = json.loads(resources.files("onnx_forge").joinpath("data/supported_tokenizers.json").read_text("utf-8"))
     assert set(raw["evidence"]) <= set(raw["class_to_family"]), "evidence names a class that is not mapped"
     assert not set(raw["evidence"]) & set(raw["unmapped_notes"]), "a class cannot be both accepted and unmapped"
+
+
+def test_size_wording_switches_to_gb_for_big_models():
+    from onnx_forge.eligibility import _human_size
+
+    assert _human_size(418 * MB) == "418 MB"
+    assert _human_size(15_000_000_000) == "14.0 GB"
+    assert _human_size(1024 * MB) == "1.0 GB"

@@ -538,6 +538,19 @@ a { color: var(--teal); text-decoration: none; }
 .check .ci.block { color: var(--danger); }
 .check .c-body .c-t { color: var(--text); font-weight: 500; }
 .check .c-body .c-d { color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+/* Problems are boxed, like the verdict chip on the left, so they cannot be missed. */
+.check.block, .check.warn {
+  margin: 6px 16px; padding: 12px 14px; gap: 12px;
+  border: 1.5px solid; border-left-width: 6px; border-radius: var(--r);
+}
+.check.block { background: var(--danger-soft); border-color: var(--danger); }
+.check.warn { background: var(--warn-soft); border-color: var(--warn); }
+.check.block .ci, .check.warn .ci { width: 22px; height: 22px; margin-top: 0; }
+.check.block .c-t, .check.warn .c-t { font-size: 14.5px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.check.block .c-t { color: color-mix(in srgb, var(--danger) 78%, var(--ink)); }
+.check.warn .c-t { color: color-mix(in srgb, var(--warn) 70%, var(--ink)); }
+.check.block .c-d, .check.warn .c-d { color: var(--text); font-size: 12.5px; margin-top: 4px; line-height: 1.5; }
+.check .c-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 7px; border-radius: 3px; border: 1px solid currentColor; }
 .detail-foot {
   padding: 14px 20px;
   border-top: 1px solid var(--border);
