@@ -19,8 +19,7 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 
 | Version | In scope |
 |---|---|
-| **v1 (this POC)** | Enter a model id. Eligibility check. Configure. Convert. Live progress. Download bundle. History. Minimal Settings. Opt-in telemetry (off by default). |
-| **v1.1 (planned, not built)** | Import the converted model into Oracle Autonomous AI Database from the UI, using the staged import, validate and rename flow proven in the demo. v1 must leave clean seams for it (section 10). |
+| **v1 (this POC)** | Enter a model id. Eligibility check. Configure. Convert. Live progress. Download bundle. History. Minimal Settings. Opt-in telemetry (off by default). **Database import into Oracle Autonomous AI Database, disabled by default** (section 10). |
 | **Cut** | Hugging Face catalog search and filters, first-run wizard, mirror mode, air-gapped mode, retention settings UI (fixed at 5), allow/deny list hot reload, rerankers, sparse encoders, MTEB, GPU. |
 
 ## 3. Decisions log
@@ -36,9 +35,11 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D7 | One long-lived branch (`claude/funny-tesla-xdy9dk`) with one PR against `main`, updated on every push. | [Decision] |
 | D8 | Oracle logo on the page and as the favicon. Palette is the mockup's Redwood palette. Footer keeps the "© 2026 Oracle." text. | [Decision] |
 | D9 | Telemetry exists but is **disabled by default** (opt-in). | [Decision] |
-| D10 | Database import is v1.1. | [Decision] |
+| D10 | Database import is part of v1 and is **disabled by default**. (Supersedes the earlier "v1.1" decision.) | [Decision] |
 | D11 | The External data setting (`use_external_data`) defaults to **true**, matching the demo's `config.toml`. It is user-changeable on the Configure screen. | [Decision] |
 | D12 | The model artifact is kept exactly as OML4Py creates it (`.onnx` or `.zip`). It is never unpacked or re-zipped. | [Decision] |
+| D13 | The extra conversion options from the demo's `config.toml` are exposed as listed in section 6.2: distance metric, lowercase and languages under Advanced, dimensions auto-detected and read-only, smoke-test text editable. | [Decision] |
+| D14 | "Secure" means three things: the app answers on **one port only**, the code has **no known security problems** (checked, section 9), and it **never runs as root**. Anything beyond those three in section 9 is a proposal until confirmed. | [Decision] |
 
 Proposals awaiting owner confirmation are marked **[Proposal]** where they appear.
 
@@ -51,8 +52,8 @@ Proposals awaiting owner confirmation are marked **[Proposal]** where they appea
 - **Pip index:** the demo found the image configured with an Oracle-internal index that did not resolve outside Oracle, and worked around it with `--index-url https://pypi.org/simple`. [Demo] The Dockerfile must pass the index explicitly. **[Proposal]**
 - **Backend dependencies:** FastAPI, uvicorn and httpx, installed on top of the image. Whether any are already present is **[Unverified]**.
 - **Build:** multi-stage. Stage 1 builds the React app with Node. Stage 2 starts `FROM` the OML4Py image, installs the backend and copies in the built frontend. Buildable straight from the repo URL after the registry login.
-- **Runtime user and writable paths:** the image's default user is **[Unverified]**. `/data` must be writable by it.
-- **Port:** 7860 inside the container. Published to the host on `127.0.0.1` only (section 9).
+- **Runtime user:** a non-privileged user. [Decision D14] The Dockerfile sets an explicit non-root `USER` as its last step, and the app exits at startup if it finds it is running as root. The image's own default user, and whether it can run our code with `/u01/oml_home` and the OML4Py install, are **[Unverified]**. If the base user is root, the Dockerfile creates a dedicated unprivileged user (fixed UID and GID). `/data` must be writable by that user.
+- **Port:** one listening port, 7860. [Decision D14] No second listener of any kind: no dev server, no debug or metrics port, no separate SSE or admin port. Published to the host on `127.0.0.1` only (section 9).
 - **Volume:** `/data` holds settings, jobs, outputs and cache.
 
 ## 5. Eligibility check (the qualification process)
@@ -144,7 +145,7 @@ Quantized output differed from the reference embeddings in the demo's one tested
 
 Zip file `<TARGET>_<timestamp>.zip` containing:
 
-- **The model artifact, exactly as OML4Py produced it.** [Decision D12] Either `<TARGET>.onnx` (single file) or `<TARGET>.zip` (external data). It is not unpacked or re-zipped, so the v1.1 importer can consume the same bytes the demo's importer reads, and the SHA-256 in the manifest matches the artifact.
+- **The model artifact, exactly as OML4Py produced it.** [Decision D12] Either `<TARGET>.onnx` (single file) or `<TARGET>.zip` (external data). It is not unpacked or re-zipped, so the database importer can consume the same bytes the demo's importer reads, and the SHA-256 in the manifest matches the artifact.
 - `load_model.sql`
 - `README.md`
 - `manifest.json` (source model id and revision, parameters including the external-data choice, artifact file name, dimensions, size, SHA-256, tool version)
@@ -154,7 +155,7 @@ The outer bundle is therefore a zip that contains an inner zip whenever external
 **SQL depends on the artifact.**
 
 - **Single `.onnx`:** `load_model.sql` uses the on-prem path (directory object, `DBMS_VECTOR.LOAD_ONNX_MODEL`, smoke test `VECTOR_EMBEDDING`). [Oracle docs] An ADB variant uses object storage. Oracle's docs say `LOAD_ONNX_MODEL` is needed only after `export2file`. [Oracle docs]
-- **External-data `.zip`:** the demo loads this with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, passing the graph, the external-data JSON and the data files as BLOBs through PL/SQL. [Demo] That cannot be expressed as a plain SQL script. Whether `LOAD_ONNX_MODEL` accepts the zip from a directory object is **[Unverified]**. **[Proposal]** For v1 the bundle README explains the zip case and the generated SQL covers only what has been verified. Full import for the zip case is the v1.1 importer.
+- **External-data `.zip`:** the demo loads this with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, passing the graph, the external-data JSON and the data files as BLOBs through PL/SQL. [Demo] That cannot be expressed as a plain SQL script. Whether `LOAD_ONNX_MODEL` accepts the zip from a directory object is **[Unverified]**. **[Proposal]** The bundle README explains the zip case and points to the app's database import (section 10) as the supported route, and the generated SQL covers only what has been verified.
 
 The SQL is **[Unverified]** against a live database and is labeled as such in the bundle README until the owner tests it.
 
@@ -167,9 +168,9 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Model | Master-detail (mockup "Models") | Id entry, featured shortcuts, verdict and checks list, Configure action (disabled when Not eligible). |
 | Configure | Form | Section 6.2 fields, live bundle preview. |
 | Progress | Operational view | Steps, log tail, Cancel. |
-| Success | Brief | Download, verification band, SQL preview, next steps. |
+| Success | Brief | Download, verification band, SQL preview, next steps, and a database import action (disabled by default). |
 | History | Dashboard | Past jobs, status, download, log. Retention fixed at 5 bundles. |
-| Settings | Form | HF token, proxy, theme, telemetry toggle. |
+| Settings | Form | HF token, proxy, theme, telemetry toggle, database import (off by default, plus connection details when on). |
 | Privacy | Form | Telemetry payload preview, state, install id. |
 
 - Light theme default, dark toggle, as in the mockup. Tokens are the mockup's CSS variables, ported directly.
@@ -179,9 +180,15 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 
 ## 9. Security model
 
-"Secure" for v1 means the following. **[Proposal]**
+### 9.1 Owner requirements [Decision D14]
 
-- App binds `0.0.0.0` inside the container, and the documented run command publishes `127.0.0.1:7860:7860` only.
+1. **One port.** The container listens on 7860 and nothing else. The Dockerfile `EXPOSE`s only 7860. An acceptance test lists listening sockets inside the running container and fails if there is more than one.
+2. **No security problems in the code.** This cannot be proven, so it is enforced and evidenced: dependency audit (`pip-audit`, `npm audit`) with no known high or critical findings, Python static analysis (`bandit`, plus Ruff security rules), a frontend lint with security rules, secrets scan, and a review pass against the OWASP Top 10 before each release. Findings are fixed, not suppressed. Pinned dependency versions.
+3. **Never root.** The container runs as a non-privileged user with a fixed UID. The documented run commands also drop all Linux capabilities (`--cap-drop ALL`) and set `no-new-privileges`, and the root filesystem can be read-only with `/data` and a temp dir as the only writable paths. [Proposal for the hardening flags] Works the same under rootless Podman.
+
+### 9.2 Proposed controls **[Proposal]**
+
+- App binds `0.0.0.0` inside the container (required for Docker port publishing), and the documented run command publishes `127.0.0.1:7860:7860` only.
 - A random access token is generated at startup (or set via env var) and printed in the container logs. Every API call and the SSE stream require it. Token compared in constant time.
 - Origin and Host checks on state-changing requests. Strict security headers and a Content Security Policy. No inline scripts.
 - Strict validation of the HF id and target name. Download endpoint serves only files recorded in the job store. No path built from user input.
@@ -189,12 +196,14 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - Outbound HTTP only to Hugging Face and the configured proxy. No URL fields that accept arbitrary hosts.
 - The converter never executes custom model code (check 4).
 
-## 10. v1.1 seam: database import (planned)
+## 10. Database import (v1, disabled by default) [Decision D10]
 
-- A separate `importer` module behind an interface, not wired into v1 routes.
-- Flow proven in the demo: upload BLOBs, import under a staging name with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, validate the embedding dimension, rename into place and keep a backup of any previous model. [Demo] That path was exercised on ADB but its replacement behavior is marked as needing validation in the target database. [Demo]
-- Connection: `oracledb`, wallet and TNS alias, password entered at runtime and never persisted. [Demo]
-- UI: a disabled "Import to database" action on Success, with a v1.1 label.
+- **Default:** off. While off, the "Import to database" action on Success and History is visible but disabled with an explanation, and the import API returns a clear "disabled" error. How it gets enabled is **[Proposal]** and listed as an open question for the owner.
+- **Flow, as proven in the demo:** read the saved artifact (`.onnx` or the external-data `.zip`), upload its graph and data files as BLOBs, import under a temporary staging name with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, check the embedding dimension with `VECTOR_EMBEDDING`, then rename the model into place and keep any previous model under a printed backup name. [Demo] The importer accepts the artifact exactly as created. [Decision D12]
+- **Caveats the demo itself records:** the direct BLOB import and replacement path "must be tested in the target database". SHA-256 values identify the uploaded bytes, not a database readback. Do not use it for models managed by `DBMS_VECTOR_DATABASE`. Replacing a model does not regenerate stored embeddings. A failed validation can leave a temporary model behind. The database user needs `CREATE MINING MODEL`. [Demo]
+- **Connection:** `oracledb`, wallet directory and TNS alias, with the wallet mounted into the container read-only. The database password is typed per import, sent over the existing channel, held in memory only for that call, and never stored or logged. [Demo for wallet and prompt-at-runtime; the rest is a Proposal]
+- **Security:** the importer takes only a recorded job id (never a file path), validates the target model name with the same strict Oracle-identifier pattern as the Configure screen, uses bind variables for all values, and exposes no free-form SQL. (The demo's `create_demo_user.py --sql` option is deliberately not carried over.) Outbound connections go only to the configured database host.
+- **Out of scope:** creating database users, which stays in the demo repo's `create_demo_user.py`.
 
 ## 11. Telemetry (opt-in, off by default) [Decision D9]
 
@@ -244,4 +253,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - A second concurrent conversion returns 409.
 - History shows completed, failed and cancelled jobs, and keeps at most 5 bundles.
 - Telemetry sends nothing unless enabled and configured.
+- Inside the running container, exactly one port is listening (7860), and the process user id is not 0. Starting the app as root makes it exit with a clear error.
+- Database import is disabled on a fresh install: the UI action is disabled and the API refuses with a "disabled" error. When enabled and given valid details, it imports the artifact under a staging name, validates the embedding dimension, and renames it into place. (Owner-verified, since it needs a database.)
+- Security checks in section 9.1 pass in CI with no high or critical findings.
 - The bundle loads into Oracle AI Database via the generated SQL and returns an embedding of the expected dimension. (Owner-verified, since it needs a database.)
