@@ -114,7 +114,7 @@ export function modelFileName(target: string, externalData: boolean): string {
 
 export function sanitizeTarget(modelId: string, int8: boolean): string {
   const suffix = int8 ? "_INT8" : "";
-  let base = modelId.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();
+  let base = (modelId.split("/").pop() ?? modelId).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();
   if (!base || !/^[A-Z]/.test(base)) base = `M_${base}`.replace(/_+$/, "");
   base = base.slice(0, 128 - suffix.length).replace(/_+$/, "");
   return base + suffix;

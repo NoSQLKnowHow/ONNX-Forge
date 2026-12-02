@@ -17,9 +17,11 @@ describe("model id and target validation mirror the server", () => {
     for (const bad of ["", "bge", "1ABC", "A B", "A;DROP", "A-B", "A".repeat(129)]) expect(TARGET_RE.test(bad)).toBe(false);
   });
   it("sanitizes like the server", () => {
-    expect(sanitizeTarget("BAAI/bge-base-en-v1.5", false)).toBe("BAAI_BGE_BASE_EN_V1_5");
-    expect(sanitizeTarget("BAAI/bge-base-en-v1.5", true)).toBe("BAAI_BGE_BASE_EN_V1_5_INT8");
-    expect(sanitizeTarget("9lives/x", false).startsWith("M_")).toBe(true);
+    expect(sanitizeTarget("BAAI/bge-base-en-v1.5", false)).toBe("BGE_BASE_EN_V1_5");
+    expect(sanitizeTarget("sentence-transformers/all-MiniLM-L12-v2", false)).toBe("ALL_MINILM_L12_V2");
+    expect(sanitizeTarget("BAAI/bge-base-en-v1.5", true)).toBe("BGE_BASE_EN_V1_5_INT8");
+    expect(sanitizeTarget("no-org-model", false)).toBe("NO_ORG_MODEL");
+    expect(sanitizeTarget("org/9lives", false).startsWith("M_")).toBe(true);
     expect(TARGET_RE.test(sanitizeTarget("a".repeat(300) + "/" + "b".repeat(300), true))).toBe(true);
   });
   it("checks language codes", () => {

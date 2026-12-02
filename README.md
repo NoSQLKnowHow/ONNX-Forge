@@ -322,7 +322,7 @@ deliberately conservative and is meant to grow with your evidence.
 ### Step 7. Convert a model for real
 
 1. Check `BAAI/bge-base-en-v1.5` and click **Configure conversion**.
-2. Leave the defaults: target name `BAAI_BGE_BASE_EN_V1_5`, max length 512, L2 normalization on, **Quantization: None**,
+2. Leave the defaults: target name `BGE_BASE_EN_V1_5`, max length 512, L2 normalization on, **Quantization: None**,
    **External data: With external data**. Press **Start conversion**.
 3. Watch the five steps. The first run downloads the model from Hugging Face, so allow several minutes on CPU.
    The live log shows the converter's own output.
@@ -336,15 +336,15 @@ log lines. That is the most useful output of the whole exercise.
 Click **Download bundle** and unzip it:
 
 ```bash
-unzip BAAI_BGE_BASE_EN_V1_5_*.zip -d bundle && ls -l bundle
+unzip BGE_BASE_EN_V1_5_*.zip -d bundle && ls -l bundle
 cat bundle/manifest.json
 ```
 
-Expected: four files: `BAAI_BGE_BASE_EN_V1_5.zip` (the model, kept exactly as OML4Py produced it), `load_model.sql`, `README.md`
+Expected: four files: `BGE_BASE_EN_V1_5.zip` (the model, kept exactly as OML4Py produced it), `load_model.sql`, `README.md`
 and `manifest.json`. In the manifest, `mock` is `false`, and `artifact.sha256` matches:
 
 ```bash
-sha256sum bundle/BAAI_BGE_BASE_EN_V1_5.zip
+sha256sum bundle/BGE_BASE_EN_V1_5.zip
 ```
 
 On the success screen, look at the verification band. **Smoke test: PASS** with a measured dimension (768) means ONNX Forge

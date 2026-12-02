@@ -48,9 +48,12 @@ def test_invalid_target_names(value):
 
 
 def test_sanitize_target_name():
-    assert sanitize_target_name("BAAI/bge-base-en-v1.5") == "BAAI_BGE_BASE_EN_V1_5"
-    assert sanitize_target_name("BAAI/bge-base-en-v1.5", int8=True) == "BAAI_BGE_BASE_EN_V1_5_INT8"
-    assert sanitize_target_name("9lives/x").startswith("M_")
+    # Only the part after the slash is used; the organization is left out.
+    assert sanitize_target_name("BAAI/bge-base-en-v1.5") == "BGE_BASE_EN_V1_5"
+    assert sanitize_target_name("sentence-transformers/all-MiniLM-L12-v2") == "ALL_MINILM_L12_V2"
+    assert sanitize_target_name("BAAI/bge-base-en-v1.5", int8=True) == "BGE_BASE_EN_V1_5_INT8"
+    assert sanitize_target_name("no-org-model") == "NO_ORG_MODEL"
+    assert sanitize_target_name("org/9lives").startswith("M_")
     assert valid_target_name(sanitize_target_name("a" * 200 + "/" + "b" * 200, int8=True))
 
 

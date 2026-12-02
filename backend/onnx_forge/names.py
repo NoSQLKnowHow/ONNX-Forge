@@ -22,9 +22,9 @@ def valid_target_name(value: str) -> bool:
 
 
 def sanitize_target_name(model_id: str, *, int8: bool = False) -> str:
-    """Derive a valid Oracle model name from a Hugging Face id (demo convention: _INT8 suffix)."""
+    """Derive a valid Oracle model name from the part of a Hugging Face id after the slash (demo convention: _INT8 suffix)."""
     suffix = "_INT8" if int8 else ""
-    base = re.sub(r"[^A-Za-z0-9]+", "_", model_id).strip("_").upper()
+    base = re.sub(r"[^A-Za-z0-9]+", "_", model_id.rsplit("/", 1)[-1]).strip("_").upper()
     if not base or not base[0].isalpha():
         base = f"M_{base}".rstrip("_")
     base = base[: 128 - len(suffix)].rstrip("_")
