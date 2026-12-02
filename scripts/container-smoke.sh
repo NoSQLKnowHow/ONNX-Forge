@@ -21,13 +21,19 @@ if [ "${DOCKER_NETWORK:-}" = "host" ]; then
   env_port=(-e "ONNX_FORGE_PORT=${PORT}")
 fi
 
-CID="$($RUNTIME run -d --rm "${net_args[@]}" "${env_port[@]}" \
+CID="$($RUNTIME run -d "${net_args[@]}" "${env_port[@]}" \
   --read-only --tmpfs /tmp:size=256m,mode=1777 --cap-drop ALL --security-opt no-new-privileges:true \
   -e ONNX_FORGE_CONVERTER=mock -e "ONNX_FORGE_TOKEN=${TOKEN}" "$IMAGE")"
-trap '$RUNTIME stop "$CID" >/dev/null 2>&1 || true' EXIT
+trap '$RUNTIME rm -f "$CID" >/dev/null 2>&1 || true' EXIT
 
 for _ in $(seq 1 40); do
   curl -fs "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1 && break
+  # Stop waiting as soon as the container has died, and show why.
+  if [ "$($RUNTIME inspect -f '{{.State.Running}}' "$CID" 2>/dev/null)" != "true" ]; then
+    echo "--- container exited early; its log:" >&2
+    $RUNTIME logs "$CID" >&2 || true
+    fail "the container stopped before it became healthy"
+  fi
   sleep 1
 done
 curl -fs "http://127.0.0.1:${PORT}/api/health" >/dev/null || { $RUNTIME logs "$CID" >&2; fail "server did not come up"; }

@@ -10,7 +10,7 @@ frontend/dist/
 backend/onnx_forge/static/
 *.egg-info/
 # Never commit data, models, wallets or tokens
-data/
+/data/
 *.onnx
 *.zip
 wallet/

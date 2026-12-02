@@ -1,0 +1,41 @@
+{
+  "_comment": "Single source of truth for the tokenizer eligibility gate (spec section 5). Oracle's documentation decides which families are supported. The class mapping below is ours and conservative: a tokenizer class that is not listed is NOT eligible. Add a row only with evidence from the OML4Py container.",
+  "source": {
+    "title": "ONNX Pipeline Models: Text Embedding, Limitations table",
+    "url": "https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html",
+    "quote": "Tokenizers: Must be either BERT, GPT2, SENTENCEPIECE, CLIP, or ROBERTA.",
+    "last_verified": "2026-12-01"
+  },
+  "families": ["BERT", "GPT2", "SENTENCEPIECE", "CLIP", "ROBERTA"],
+  "class_to_family": {
+    "BertTokenizer": "BERT",
+    "BertTokenizerFast": "BERT",
+    "GPT2Tokenizer": "GPT2",
+    "GPT2TokenizerFast": "GPT2",
+    "RobertaTokenizer": "ROBERTA",
+    "RobertaTokenizerFast": "ROBERTA",
+    "CLIPTokenizer": "CLIP",
+    "CLIPTokenizerFast": "CLIP",
+    "XLMRobertaTokenizer": "SENTENCEPIECE",
+    "XLMRobertaTokenizerFast": "SENTENCEPIECE",
+    "T5Tokenizer": "SENTENCEPIECE",
+    "T5TokenizerFast": "SENTENCEPIECE"
+  },
+  "model_type_to_class": {
+    "bert": "BertTokenizer",
+    "roberta": "RobertaTokenizer",
+    "xlm-roberta": "XLMRobertaTokenizer",
+    "gpt2": "GPT2Tokenizer",
+    "clip": "CLIPTokenizer",
+    "t5": "T5Tokenizer"
+  },
+  "unmapped_notes": {
+    "PreTrainedTokenizerFast": "A generic fast tokenizer. The repo does not say which family it is, so it cannot be positively identified.",
+    "MPNetTokenizer": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
+    "MPNetTokenizerFast": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
+    "DistilBertTokenizer": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
+    "DistilBertTokenizerFast": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
+    "ElectraTokenizer": "WordPiece-style, but not yet confirmed as OML4Py's BERT family.",
+    "AlbertTokenizer": "SentencePiece-based, but not yet confirmed as OML4Py's SENTENCEPIECE family."
+  }
+}
