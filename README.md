@@ -9,9 +9,11 @@ Convert Hugging Face embedding models into ONNX bundles that Oracle AI Database 
 1. You enter a Hugging Face embedding model id.
 2. ONNX Forge checks whether the model is eligible. A model is eligible only if its tokenizer is one Oracle documents as supported (BERT, GPT2, SentencePiece, CLIP, RoBERTa).
 3. You configure and run the conversion with OML4Py inside a container.
-4. You download a bundle: the `.onnx` file, a SQL load script, a README and a manifest.
+4. You download a bundle: the model artifact, a SQL load script, a README and a manifest. The artifact is a single `.onnx` file, or a `.zip` holding the graph plus external data files, depending on an External data setting on the Configure screen (the same `external_data` option as the demo repo).
 
-Importing the converted model directly into Oracle Autonomous AI Database is planned for v1.1.
+The app can also import the converted model directly into Oracle Autonomous AI Database. That feature is **disabled by default**.
+
+The container runs as a non-root user and listens on a single port.
 
 ## Documents
 
