@@ -347,7 +347,9 @@ and `manifest.json`. In the manifest, `mock` is `false`, and `artifact.sha256` m
 sha256sum bundle/BGE_BASE_EN_V1_5.zip
 ```
 
-On the success screen, look at the verification band. **Smoke test: PASS** with a measured dimension (768) means ONNX Forge
+On the success screen, look at the verification band. The **Output norm** tile says "L2 verified" only when L2 normalization was on and the measured length is about 1.0. If it says "expected 1.0: not normalized?", the job log also carries a WARN: OML4Py's pipeline summary printed `mean_pooling,mean_pooling`, so please report that value.
+
+**Smoke test: PASS** with a measured dimension (768) means ONNX Forge
 could run the converted model locally. **SKIPPED** is acceptable and expected if onnxruntime cannot run the Oracle graph on
 its own; the reason is shown. Please note which one you get.
 
