@@ -65,21 +65,45 @@ jobs:
       - run: ./scripts/scan-secrets.sh
 
   container:
-    name: Container (stand-in base image)
+    name: Container (placeholder-only image)
     runs-on: ubuntu-latest
-    # Oracle's OML4Py image needs a login, so this builds on a plain Python image and uses the mock
-    # converter. It still proves the Dockerfile, the non-root user, the single port and the headers.
+    # Builds the image without any Oracle file (ONNX_FORGE_CONVERTER=mock) and proves the Dockerfile, the
+    # non-root user, the single port and the security headers.
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: docker build --build-arg OML4PY_IMAGE=docker.io/library/python:3.13-slim -t onnx-forge:ci .
+        run: docker build --build-arg ONNX_FORGE_CONVERTER=mock -t onnx-forge:ci .
       - name: Security smoke test
         run: ./scripts/container-smoke.sh onnx-forge:ci
 
+  oml4py-install:
+    name: OML4Py install steps (STUB client, no Oracle file)
+    runs-on: ubuntu-latest
+    # Oracle's client zip is licensed and cannot be fetched in CI. This job generates a clearly labelled STUB zip
+    # (scripts/make-stub-oml4py-zip.py) and proves the Dockerfile's own steps: it reports a missing zip clearly,
+    # unzips, installs the wheel, runs the ONNXPipeline import check, and leaves no zip in the image.
+    # It does NOT prove that Oracle's real client works; that needs a real build with the real zip.
+    steps:
+      - uses: actions/checkout@v4
+      - name: A missing zip must fail the build with a clear message
+        run: |
+          if docker build -t onnx-forge:ci-nozip . > nozip.log 2>&1; then echo "the build should have failed without the zip"; exit 1; fi
+          grep -q "Oracle's OML4Py client zip was not found" nozip.log || { cat nozip.log; echo "missing the expected error message"; exit 1; }
+      - name: Make a STUB client zip (not Oracle software)
+        run: python3 scripts/make-stub-oml4py-zip.py vendor
+      - name: Build with the stub
+        run: docker build --build-arg OML4PY_REQUIREMENTS=requirements-oml4py-ci.txt -t onnx-forge:ci-oml .
+      - name: The client imports, and nothing of the zip is left in the image
+        run: |
+          docker run --rm --entrypoint python onnx-forge:ci-oml -c "from oml.utils import ONNXPipeline, ONNXPipelineConfig; import oml; assert oml.__stub__; print('import ok')"
+          test -z "$(docker run --rm --entrypoint sh onnx-forge:ci-oml -c 'find / -xdev -name "oml4py-client*" 2>/dev/null; ls -d /tmp/oml 2>/dev/null')"
+      - name: Security smoke test
+        run: ./scripts/container-smoke.sh onnx-forge:ci-oml
+
   oracle-image:
-    name: Build on Oracle's OML4Py image (manual)
-    # Run this by hand (Actions > CI > Run workflow). It needs two repository secrets, created after
-    # accepting the OML4Py license once at container-registry.oracle.com.
+    name: Fallback build on Oracle's OML4Py container image (manual)
+    # Run this by hand (Actions > CI > Run workflow). It uses Dockerfile.oracle-image and needs two repository secrets,
+    # created after accepting the OML4Py license once at container-registry.oracle.com.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -90,6 +114,6 @@ jobs:
           ORACLE_REGISTRY_TOKEN: ${{ secrets.ORACLE_REGISTRY_TOKEN }}
         run: echo "$ORACLE_REGISTRY_TOKEN" | docker login container-registry.oracle.com -u "$ORACLE_REGISTRY_USER" --password-stdin
       - name: Build
-        run: docker build -t onnx-forge:oracle .
+        run: docker build -f Dockerfile.oracle-image -t onnx-forge:oracle .
       - name: Security smoke test
         run: ./scripts/container-smoke.sh onnx-forge:oracle

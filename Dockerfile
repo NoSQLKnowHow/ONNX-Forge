@@ -1,16 +1,18 @@
 # syntax=docker/dockerfile:1
 #
-# ONNX Forge: one image, built on Oracle's OML4Py client image (the only place `oml` runs).
+# ONNX Forge: a self-contained image. It REPLACES Oracle's OML4Py client container: it installs the OML4Py client
+# itself, on a plain Python 3.13 base, from the zip you download from Oracle (you accept Oracle's license on their site).
 #
-#   docker login container-registry.oracle.com      # one-time; accept the OML4Py license first
-#   docker build -t onnx-forge .
+#   1. Download oml4py-client-linux-x86_64-2.1.1.zip from Oracle and put it in ./vendor/   (see vendor/README.md)
+#   2. docker build -t onnx-forge .
+#
+# Placeholder-only image (no Oracle files, no torch, NOT a real converter; for trying the interface):
+#   docker build --build-arg ONNX_FORGE_CONVERTER=mock -t onnx-forge:mock .
 #
 # The image runs as an unprivileged user (UID 10001) and listens on one port (7860).
 
 # An ARG used in a FROM line must be declared before the first FROM.
-# Oracle documents Python 3.13.5 in this image. Override OML4PY_IMAGE only for testing the
-# web layer with a stand-in base (use ONNX_FORGE_CONVERTER=mock at run time in that case).
-ARG OML4PY_IMAGE=container-registry.oracle.com/database/oml4py-client:2.1.1.0.0
+ARG PYTHON_IMAGE=docker.io/library/python:3.13-slim
 
 # ---------- Stage 1: build the React UI ----------
 FROM docker.io/library/node:22-slim AS frontend
@@ -21,17 +23,52 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- Stage 2: runtime ----------
-FROM ${OML4PY_IMAGE}
+# Oracle's OML4Py 2.1.1 client wheel is built for Python 3.13 on Linux x86_64 (cp313, linux_x86_64).
+FROM ${PYTHON_IMAGE}
+
+# "oml" installs the real OML4Py client. "mock" builds the placeholder-only image and skips every Oracle file.
+ARG ONNX_FORGE_CONVERTER=oml
+ARG PIP_INDEX_URL=https://pypi.org/simple
+# The OML4Py client dependencies, pinned as Oracle documents them. CI points this at an empty file to test the mechanics.
+ARG OML4PY_REQUIREMENTS=requirements-oml4py.txt
 
 USER root
 WORKDIR /app
 
-# Our dependencies only. The image already pins torch, transformers, onnx, onnxruntime and
-# sentencepiece, so they are deliberately not in requirements.txt. The index is explicit because
-# the demo found the base image pointing at an Oracle-internal index that does not resolve outside Oracle.
-ARG PIP_INDEX_URL=https://pypi.org/simple
+# Our own dependencies.
 COPY backend/requirements.txt ./
-RUN python3 -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
+RUN python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
+
+# The OML4Py client. Oracle's zip is mounted for this one step only, so it is never stored in an image layer.
+COPY backend/requirements-oml4py.txt backend/requirements-oml4py-ci.txt ./
+RUN --mount=type=bind,source=vendor,target=/vendor \
+    set -eu; \
+    if [ "${ONNX_FORGE_CONVERTER}" = "oml" ]; then \
+      zip="$(ls /vendor/oml4py-client-linux-x86_64-*.zip 2>/dev/null | head -n 1 || true)"; \
+      if [ -z "${zip}" ]; then \
+        echo "ERROR: Oracle's OML4Py client zip was not found in ./vendor/." >&2; \
+        echo "  Download oml4py-client-linux-x86_64-2.1.1.zip from Oracle and put it in the vendor folder (see vendor/README.md)." >&2; \
+        echo "  Or build the placeholder-only image: --build-arg ONNX_FORGE_CONVERTER=mock" >&2; \
+        exit 1; \
+      fi; \
+      echo "Installing the OML4Py client from ${zip}"; \
+      mkdir /tmp/oml; \
+      python -m zipfile -e "${zip}" /tmp/oml; \
+      wheel="$(ls /tmp/oml/client/oml-*-cp313-cp313-linux_x86_64.whl 2>/dev/null | head -n 1 || true)"; \
+      if [ -z "${wheel}" ]; then \
+        echo "ERROR: the zip does not contain client/oml-*-cp313-cp313-linux_x86_64.whl. Contents:" >&2; \
+        python -m zipfile -l "${zip}" >&2; \
+        exit 1; \
+      fi; \
+      python -m pip install --no-cache-dir --only-binary=:all: --index-url "${PIP_INDEX_URL}" \
+        --extra-index-url https://download.pytorch.org/whl/cpu -r "${OML4PY_REQUIREMENTS}"; \
+      python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" "${wheel}"; \
+      python -c "from oml.utils import ONNXPipeline, ONNXPipelineConfig; print('OML4Py client installed: ONNXPipeline is available')" \
+        || { echo "ERROR: the OML4Py client installed, but 'from oml.utils import ONNXPipeline, ONNXPipelineConfig' failed (see above)." >&2; exit 1; }; \
+      rm -rf /tmp/oml; \
+    else \
+      echo "ONNX_FORGE_CONVERTER=${ONNX_FORGE_CONVERTER}: skipping the OML4Py client (placeholder-only image)"; \
+    fi
 
 COPY backend/onnx_forge ./onnx_forge
 COPY --from=frontend /app/dist ./static
@@ -47,8 +84,9 @@ ENV ONNX_FORGE_DATA_DIR=/data \
     ONNX_FORGE_STATIC_DIR=/app/static \
     ONNX_FORGE_HOST=0.0.0.0 \
     ONNX_FORGE_PORT=7860 \
-    ONNX_FORGE_CONVERTER=oml \
+    ONNX_FORGE_CONVERTER=${ONNX_FORGE_CONVERTER} \
     HF_HOME=/data/cache/hf \
+    XDG_CACHE_HOME=/data/cache \
     PYTHONPATH=/app \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -61,8 +99,7 @@ EXPOSE 7860
 USER 10001:10001
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/api/health', timeout=3)"]
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/api/health', timeout=3)"]
 
-# The base image may define its own entrypoint or command; replace both.
-ENTRYPOINT ["python3", "-m", "onnx_forge"]
+ENTRYPOINT ["python", "-m", "onnx_forge"]
 CMD []

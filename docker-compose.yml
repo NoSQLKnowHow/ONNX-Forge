@@ -1,8 +1,8 @@
 # Docker:  docker compose up -d --build
 # Podman:  podman compose up -d --build
 #
-# Needs a one-time login to Oracle's registry first (see the README):
-#   docker login container-registry.oracle.com      (or: podman login container-registry.oracle.com)
+# Before the first build, download Oracle's OML4Py client zip and put it in ./vendor/ (see vendor/README.md).
+# No registry login is needed. For a placeholder-only try-out that needs no Oracle file, use the "mock" profile below.
 services:
   onnx-forge:
     build: .
@@ -26,12 +26,12 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    # Stricter still, once verified with your OML4Py image (it may need other writable paths):
+    # Stricter still, once verified with your build (OML4Py and torch may need other writable paths):
     # read_only: true
     # tmpfs: ["/tmp:size=1g,mode=1777"]
     restart: unless-stopped
 
-  # Optional: try the interface with a placeholder converter. No Oracle login is needed, and the
+  # Optional: try the interface with a placeholder converter. No Oracle file is needed, and the
   # bundles it makes are NOT real models. Start it with:  docker compose --profile mock up --build onnx-forge-mock
   # (stop the real service first; both use port 7860)
   onnx-forge-mock:
@@ -39,7 +39,7 @@ services:
     build:
       context: .
       args:
-        OML4PY_IMAGE: docker.io/library/python:3.13-slim
+        ONNX_FORGE_CONVERTER: mock
     image: onnx-forge:mock
     container_name: onnx-forge-mock
     ports:

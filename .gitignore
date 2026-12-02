@@ -15,3 +15,7 @@ backend/onnx_forge/static/
 *.zip
 wallet/
 .env
+
+# Oracle OML4Py client downloads (licensed; never commit)
+vendor/*.zip
+vendor/*.whl

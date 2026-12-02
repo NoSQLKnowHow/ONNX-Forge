@@ -31,7 +31,7 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D3 | HF search is cut. A model is chosen by entering its id, with a short featured list as shortcuts. | [Decision] |
 | D4 | A model is eligible only if its tokenizer is one of the families Oracle documents as supported. Oracle's documentation has the final say. | [Decision] |
 | D5 | The converter also runs a dry-run check before conversion. It can block a model. It can never admit one that fails D4. | [Decision] |
-| D6 | One image built on Oracle's OML4Py client image, running Python 3.13.5. The Python 3.15 request is dropped because `oml` only runs in that image. | [Decision] |
+| D6 | One image built on Oracle's OML4Py client image, running Python 3.13.5. The Python 3.15 request is dropped because `oml` only runs in that image. **Superseded by D23.** (The claim that `oml` only runs in Oracle's image was repeated from the v1.5 spec without being checked. It was wrong as a statement of fact: Oracle documents a manual client install.) | [Superseded] |
 | D7 | One long-lived branch (`claude/funny-tesla-xdy9dk`) with one PR against `main`, updated on every push. | [Decision] |
 | D8 | Oracle logo on the page and as the favicon. Palette is the mockup's Redwood palette. Footer keeps the "© 2026 Oracle." text. | [Decision] |
 | D9 | Telemetry is disabled by default. **Superseded by D21.** | [Superseded] |
@@ -47,20 +47,25 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D20 | Pooling is shown as Mean (fixed). FP16 is not offered. CLS, Max and FP16 can be added once the container proves they work. | [Decision] |
 | D21 | Telemetry is removed from v1. At most an empty stub with nothing behind it. This also removes the Privacy screen. | [Decision] |
 | D22 | License is decided later. No LICENSE file is added now, and the repo stays private until one is chosen. | [Decision] |
+| D23 | **ONNX Forge replaces Oracle's OML4Py client container.** Its own image is built on a plain Python 3.13 base and installs the OML4Py client from the zip the user downloads from Oracle (the user accepts Oracle's license on Oracle's site), so no container-registry login is needed. The registry-image build stays as a fallback (`Dockerfile.oracle-image`) until the self-contained install is proven. Python stays 3.13 because Oracle's client wheel is built for cp313. | [Decision] |
 | D14 | "Secure" means three things: the app answers on **one port only**, the code has **no known security problems** (checked, section 9), and it **never runs as root**. Anything beyond those three in section 9 is a proposal until confirmed. | [Decision] |
 
 Proposals awaiting owner confirmation are marked **[Proposal]** where they appear.
 
 ## 4. Platform and container
 
-- **Base image:** `container-registry.oracle.com/database/oml4py-client:2.1.1.0.0`. [Oracle docs] Requires `docker login container-registry.oracle.com` and license acceptance. [Oracle docs] (The v1.5 spec guessed `2.1`, which was wrong.)
-- **Python:** 3.13.5 inside that image. [Oracle docs] (Oracle's text-embedding page says 3.12 in one place and its container page says 3.13.5. The demo's setup doc also says 3.13. This spec follows the container.)
-- **Platform:** Linux x86_64 only. [Oracle docs]
-- **Pinned packages shipped by the image** include `transformers==4.56.1`, `torch==2.10.0`, `onnx==1.21.0`, `onnxruntime==1.20.0`, `sentencepiece==0.2.1`, `onnxruntime-extensions==0.12.0`. [Oracle docs] Our own dependencies must not upgrade or conflict with them.
-- **Pip index:** the demo found the image configured with an Oracle-internal index that did not resolve outside Oracle, and worked around it with `--index-url https://pypi.org/simple`. [Demo] The Dockerfile must pass the index explicitly. **[Proposal]**
-- **Backend dependencies:** FastAPI, uvicorn and httpx, installed on top of the image. Whether any are already present is **[Unverified]**.
-- **Build:** multi-stage. Stage 1 builds the React app with Node. Stage 2 starts `FROM` the OML4Py image, installs the backend and copies in the built frontend. Buildable straight from the repo URL after the registry login.
-- **Runtime user:** a non-privileged user. [Decision D14] The Dockerfile sets an explicit non-root `USER` as its last step, and the app exits at startup if it finds it is running as root. The image's own default user, and whether it can run our code with `/u01/oml_home` and the OML4Py install, are **[Unverified]**. If the base user is root, the Dockerfile creates a dedicated unprivileged user (fixed UID and GID). `/data` must be writable by that user.
+- **Base image:** `python:3.13-slim` (fully qualified as `docker.io/library/python:3.13-slim`, overridable with `PYTHON_IMAGE`). [Decision D23] This replaces the earlier requirement to build on `container-registry.oracle.com/database/oml4py-client:2.1.1.0.0`, which is kept only as a fallback.
+- **Python:** 3.13. Oracle documents "Python 3.13.5" for the 2.1.1 client and ships a `cp313` wheel. [Oracle docs] (Oracle's text-embedding page says 3.12 in one place; its client install and container pages say 3.13.5, and so does the demo's setup doc.)
+- **Platform:** Linux x86_64 only. [Oracle docs] The wheel is tagged `linux_x86_64`.
+- **The OML4Py client.** Oracle documents a non-container install of the 2.1.1 client for on-premises databases: download `oml4py-client-linux-x86_64-2.1.1.zip` from Oracle's downloads page after accepting the license, which contains `client/oml-2.1.1-cp313-cp313-linux_x86_64.whl`, then `pip3 install` the wheel. [Oracle docs] It is **not on PyPI**: the packages named `oml` and `oml4py` there are unrelated projects. The user puts the zip in `vendor/`; the Dockerfile reads it through a BuildKit bind mount for one build step, so Oracle's licensed file is never stored in an image layer, and `vendor/*.zip` and `vendor/*.whl` are git-ignored.
+- **Pinned dependencies** are Oracle's documented pins for Python 3.13.5 ("Option 2", packages from PyPI): `numpy==2.1.0`, `pandas==2.2.3`, `scipy==1.14.1`, `matplotlib==3.10.0`, `oracledb==3.3.0`, `scikit_learn==1.6.1`, `packaging==24.2`, `onnxruntime==1.20.0`, `onnxruntime-extensions==0.14.0`, `onnx==1.18.0`, `torch==2.9.0` (CPU build), `transformers==4.56.1`, `sentencepiece==0.2.1`. [Oracle docs] They live in `backend/requirements-oml4py.txt` and are **not** covered by the repository's dependency audit, because they are Oracle's pins.
+- **Oracle documents the ONNX pipeline only for the container.** The pages for the manual install never mention `ONNXPipeline`, `ONNXPipelineConfig` or `export2file`; only the container page shows them. [Oracle docs] So the Dockerfile ends its OML4Py step with `from oml.utils import ONNXPipeline, ONNXPipelineConfig` and **fails the build with a clear message** if that import does not work. Whether the manual install includes the ONNX pipeline is **[Unverified]**.
+- **Instant Client.** Oracle's install page says Oracle Instant Client "must be installed on the client machine". [Oracle docs] Whether `import oml` or the ONNX conversion needs it (as opposed to database connections) is **[Unverified]**; the import check will reveal it.
+- **Placeholder-only build.** `--build-arg ONNX_FORGE_CONVERTER=mock` skips every Oracle file, PyTorch and the OML4Py step, and bakes the mock converter in as the default. CI builds this, and separately builds with a clearly labelled **stub** client zip to prove the Dockerfile's own steps (missing-zip message, unzip, wheel install, import check, no zip left in the image). The stub proves nothing about Oracle's real client.
+- **Pip index:** the Dockerfile passes `--index-url https://pypi.org/simple` explicitly (the demo found Oracle's image pointed at an internal index that did not resolve outside Oracle).
+- **Backend dependencies:** FastAPI, uvicorn and httpx.
+- **Build:** multi-stage. Stage 1 builds the React app with Node. Stage 2 starts from the Python base, installs the backend and (unless placeholder-only) the OML4Py client, and copies in the built frontend. Buildable from a clone of the repository once the zip is in `vendor/`.
+- **Runtime user:** a non-privileged user. [Decision D14] The Dockerfile sets an explicit non-root `USER` as its last step, and the app exits at startup if it finds it is running as root. The Dockerfile creates a dedicated unprivileged user (UID and GID 10001). Whether the OML4Py client runs correctly as that user, with only `/data` writable, is **[Unverified]**. `/data` must be writable by that user.
 - **Port:** one listening port, 7860. [Decision D14] No second listener of any kind: no dev server, no debug or metrics port, no separate SSE or admin port. Published to the host on `127.0.0.1` only (section 9).
 - **Volume:** `/data` holds settings, jobs, outputs and cache.
 
@@ -233,14 +238,15 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 ## 12. References
 
 - Oracle, ONNX pipeline models, text embedding: https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html
-- Oracle, OML4Py client container: https://docs.oracle.com/en/database/oracle/machine-learning/oml4py/2-23ai/mlpug/install-oml4py-client-container.html
+- Oracle, OML4Py client install for Linux on-premises databases: https://docs.oracle.com/en/database/oracle/machine-learning/oml4py/2-23ai/mlpug/install-oml4py-client-linux-premises-databases.html
+- Oracle, OML4Py client container (fallback): https://docs.oracle.com/en/database/oracle/machine-learning/oml4py/2-23ai/mlpug/install-oml4py-client-container.html
 - Demo repo: https://github.com/NoSQLKnowHow/hf-to-onnx-oracle-demo
 
 ## 13. Corrections to the v1.5 spec
 
 | v1.5 said | Now |
 |---|---|
-| Base image `oml4py-client:2.1`, Python 3.12 | `oml4py-client:2.1.1.0.0`, Python 3.13.5 |
+| Base image `oml4py-client:2.1`, Python 3.12 | Plain Python 3.13 base, with the OML4Py 2.1.1 client installed from Oracle's downloaded zip (D23). The registry image `oml4py-client:2.1.1.0.0` (Python 3.13.5) is only a fallback. |
 | Editable ONNX opset, default 14 | Fixed at 17, not a user setting |
 | Size thresholds 800 and 950 MB | Oracle recommends quantization above 400 MB. Other thresholds are unsourced. |
 | `ONNXPipelineModels` / `EmbeddingModel` | `ONNXPipeline` / `ONNXPipelineConfig` |
@@ -252,14 +258,17 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Telemetry on by default to a placeholder URL | Removed from v1 (stub only) |
 | Eligibility from architecture and pooling heuristics | Tokenizer family from Oracle's docs is the gate |
 
-## 14. Open items to verify in the OML4Py container
+## 14. Open items to verify with a real OML4Py client
 
+A. **Does Oracle's manual client install include the ONNX pipeline?** Does `from oml.utils import ONNXPipeline, ONNXPipelineConfig` work after installing `oml-2.1.1-cp313-cp313-linux_x86_64.whl` on Python 3.13 (D23)? The build checks this and fails clearly if not; the answer decides whether the registry-image fallback can be removed.
+B. Does `import oml` and a conversion need Oracle Instant Client, or only database connections do?
+C. Does the wheel install cleanly next to Oracle's pinned libraries (`backend/requirements-oml4py.txt`), and does it run as an unprivileged user with only `/data` writable?
 0. How OML4Py's custom-code approval prompt can be answered non-interactively, and whether packages such as `einops` can be provided (section 5.5).
 1. Output of `ONNXPipelineConfig.show_templates()`, `show_preconfigured()` and `help(from_template)`.
 2. Which HF tokenizer classes OML4Py accepts, to build the class-to-family table.
 3. Whether `export2file` with `use_external_data=true` really yields the zip layout the demo's importer expects (one graph, one `*_external_data.json`, named data groups), and what `LOAD_ONNX_MODEL` accepts for each layout.
 4. Whether pooling other than mean and FP16 are usable.
-5. Whether FastAPI, uvicorn and httpx are present, and the image's default user and pip index.
+5. (Resolved by D23: the image is our own, so the user, pip index and our dependencies are ours.)
 6. Whether local `onnxruntime` smoke inference works on the augmented graph.
 7. The project license, to be chosen before the repo or image is shared (no LICENSE file exists today). [Decision D22]
 
@@ -318,8 +327,8 @@ Findings from running the code against the real Hugging Face API, a real browser
 
 | **Needs your environment** | Why it cannot be checked here |
 |---|---|
-| A real conversion through OML4Py, including `from_template` arguments, `export2file` output names and the external-data zip layout | `oml` only runs in Oracle's gated image |
-| Building on `oml4py-client:2.1.1.0.0`: the default user, where `python3` and pip point, whether `groupadd`/`useradd` exist, writable paths under `--read-only` | The registry needs your login |
+| A real conversion through OML4Py, including `from_template` arguments, `export2file` output names and the external-data zip layout | Needs Oracle's real client, which cannot be downloaded here (licensed) |
+| Installing Oracle's real client zip in the Dockerfile (wheel install with Oracle's pinned libraries, import check, running as UID 10001 with only `/data` writable), and whether Instant Client is needed | Oracle's zip is licensed and cannot be downloaded in CI or in the build sandbox. Only a **stub** zip was exercised. |
 | `show_preconfigured()` contents and which tokenizer classes OML4Py accepts (to grow the mapping table) | Same |
 | The custom-code approval mechanism | Same |
 | Database import and the generated SQL against a real Autonomous Database | No database here |

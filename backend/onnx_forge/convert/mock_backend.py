@@ -1,5 +1,5 @@
 """MOCK converter. It produces a tiny placeholder model so the UI and API can be exercised
-without Oracle's OML4Py image. Its output is NOT a usable embedding model, and the app labels
+without the OML4Py client. Its output is NOT a usable embedding model, and the app labels
 every job it runs as mock. Selected only with ONNX_FORGE_CONVERTER=mock."""
 
 from __future__ import annotations

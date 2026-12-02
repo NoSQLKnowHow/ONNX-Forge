@@ -17,8 +17,8 @@ def _import_oml():
         from oml.utils import ONNXPipeline, ONNXPipelineConfig  # noqa: PLC0415
     except ImportError as exc:
         raise ConverterUnavailable(
-            "OML4Py (the 'oml' package) is not installed. Run ONNX Forge inside Oracle's OML4Py client "
-            "image, or set ONNX_FORGE_CONVERTER=mock to try the UI with a placeholder converter."
+            "OML4Py (the 'oml' package) is not installed in this image. Rebuild it with Oracle's OML4Py client zip "
+            "in ./vendor/ (see vendor/README.md), or set ONNX_FORGE_CONVERTER=mock to try the UI with a placeholder converter."
         ) from exc
     return ONNXPipeline, ONNXPipelineConfig
 

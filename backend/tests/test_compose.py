@@ -64,3 +64,9 @@ def test_wallet_mount_is_read_only_wherever_it_appears():
     for line in COMPOSE.read_text("utf-8").splitlines():
         if "/wallet" in line and "- ./wallet" in line:
             assert ":ro" in line, "a wallet must never be mounted writable"
+
+
+def test_placeholder_service_builds_without_any_oracle_file(spec):
+    build = spec["services"]["onnx-forge-mock"]["build"]
+    assert build["args"]["ONNX_FORGE_CONVERTER"] == "mock"
+    assert "OML4PY_IMAGE" not in str(build), "the old registry base image is no longer used"
