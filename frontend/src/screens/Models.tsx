@@ -192,7 +192,15 @@ function Detail({ report, onConfigure }: { report: Report; onConfigure: () => vo
                 {c.status === "block" && <span className="c-tag">Blocks conversion</span>}
                 {c.status === "warn" && <span className="c-tag">Warning</span>}
               </div>
-              <div className="c-d">{c.detail}</div>
+              <div className="c-d">
+                {c.detail}
+                {c.link_text && c.link_url && (
+                  <>
+                    {" "}
+                    <a href={c.link_url} target="_blank" rel="noopener noreferrer">{c.link_text}</a>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         ))}

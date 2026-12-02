@@ -6,6 +6,8 @@ export interface Check {
   title: string;
   status: CheckStatus;
   detail: string;
+  link_text?: string;
+  link_url?: string;
 }
 
 export interface Report {

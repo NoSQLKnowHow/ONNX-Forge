@@ -95,7 +95,7 @@ Input: a Hugging Face model id. Output: a verdict plus the list of checks behind
 
 ### 5.3 Advisory checks (warnings only)
 
-- **Size.** Oracle recommends quantization for models over 400 MB. [Oracle docs] Over that, the UI recommends Int8. (The v1.5 spec's 800 MB and 950 MB thresholds are not in Oracle's docs and are dropped.)
+- **Size.** Oracle recommends quantization for models over 400 MB. [Oracle docs] Over that, the UI recommends Int8. The warning's sentence "Oracle recommends quantization above 400 MB." is a link to the Oracle page that states it ("For models larger than 400MB, Oracle recommends quantization", checked 2026-12-02); a check row can carry an optional `link_text` and `link_url` for this. (The v1.5 spec's 800 MB and 950 MB thresholds are not in Oracle's docs and are dropped.)
 - **Preconfigured.** Read at runtime from `ONNXPipelineConfig.show_preconfigured()`. [Demo/Oracle docs: the method exists, the list is not published] Shown as a badge. Never gating.
 - **License.** Shown. Unrecognized licenses warn.
 - **Dimensions and max tokens.** Read from model files when available, shown in the detail band.

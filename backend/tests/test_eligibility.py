@@ -151,6 +151,13 @@ def test_hostile_hub_values_do_not_crash():
     assert r["estimates"]["dimensions"] is None
 
 
+def test_large_model_size_warning_carries_the_link():
+    big = check(run("x/y", {"x/y": make_repo(size=418 * MB)}), "size")
+    assert big["status"] == "warn" and big["link_url"].startswith("https://docs.oracle.com/")
+    small = check(run("x/y", {"x/y": make_repo(size=100 * MB)}), "size")
+    assert small["status"] == "pass" and "link_url" not in small
+
+
 def test_size_unknown_is_not_a_failure():
     repo = make_repo()
     repo["info"]["siblings"] = [s for s in repo["info"]["siblings"] if s["rfilename"] != "model.safetensors"]
@@ -180,6 +187,14 @@ def test_every_extra_row_is_backed_by_written_evidence():
     raw = json.loads(resources.files("onnx_forge").joinpath("data/supported_tokenizers.json").read_text("utf-8"))
     assert set(raw["evidence"]) <= set(raw["class_to_family"]), "evidence names a class that is not mapped"
     assert not set(raw["evidence"]) & set(raw["unmapped_notes"]), "a class cannot be both accepted and unmapped"
+
+
+def test_size_warning_links_to_the_oracle_page_that_says_it():
+    from onnx_forge.eligibility import SIZE_ADVICE_URL, _check
+
+    row = _check("size", "t", "warn", "1 MB.", link_text="Oracle recommends quantization above 400 MB.", link_url=SIZE_ADVICE_URL)
+    assert row["link_url"].startswith("https://docs.oracle.com/") and "400 MB" in row["link_text"]
+    assert "link_url" not in _check("size", "t", "pass", "1 MB."), "no link unless one is given"
 
 
 def test_size_wording_switches_to_gb_for_big_models():

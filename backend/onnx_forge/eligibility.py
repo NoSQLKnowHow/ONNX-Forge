@@ -75,8 +75,18 @@ class TokenizerRules:
         )
 
 
-def _check(key: str, title: str, status: str, detail: str) -> dict[str, str]:
-    return {"key": key, "title": title, "status": status, "detail": detail}
+# Oracle's page that says "For models larger than 400MB, Oracle recommends quantization." (checked 2026-12-02)
+SIZE_ADVICE_URL = "https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html"
+
+
+def _check(
+    key: str, title: str, status: str, detail: str, *, link_text: str | None = None, link_url: str | None = None
+) -> dict[str, str]:
+    """A check row. An optional link is shown after the detail as a clickable piece of text."""
+    row = {"key": key, "title": title, "status": status, "detail": detail}
+    if link_text and link_url:
+        row.update(link_text=link_text, link_url=link_url)
+    return row
 
 
 def detect_tokenizer(
@@ -222,7 +232,9 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
                 "size",
                 "Large model: quantization recommended",
                 "warn",
-                f"{_human_size(size)}. Oracle recommends quantization above 400 MB.",
+                f"{_human_size(size)}.",
+                link_text="Oracle recommends quantization above 400 MB.",
+                link_url=SIZE_ADVICE_URL,
             )
         )
     else:
