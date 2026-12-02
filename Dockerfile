@@ -4,6 +4,7 @@
 # itself, on a plain Python 3.13 base, from the zip you download from Oracle (you accept Oracle's license on their site).
 #
 #   1. Download oml4py-client-linux-x86_64-2.1.1.zip from Oracle and put it in ./vendor/   (see vendor/README.md)
+#      (the zip as downloaded, or the client/ folder from inside it; both work)
 #   2. docker build -t onnx-forge .
 #
 # Placeholder-only image (no Oracle files, no torch, NOT a real converter; for trying the interface):
@@ -44,20 +45,24 @@ COPY backend/requirements-oml4py.txt backend/requirements-oml4py-ci.txt ./
 RUN --mount=type=bind,source=vendor,target=/vendor \
     set -eu; \
     if [ "${ONNX_FORGE_CONVERTER}" = "oml" ]; then \
+      wheel=""; \
       zip="$(ls /vendor/oml4py-client-linux-x86_64-*.zip 2>/dev/null | head -n 1 || true)"; \
-      if [ -z "${zip}" ]; then \
-        echo "ERROR: Oracle's OML4Py client zip was not found in ./vendor/." >&2; \
-        echo "  Download oml4py-client-linux-x86_64-2.1.1.zip from Oracle and put it in the vendor folder (see vendor/README.md)." >&2; \
-        echo "  Or build the placeholder-only image: --build-arg ONNX_FORGE_CONVERTER=mock" >&2; \
-        exit 1; \
+      if [ -n "${zip}" ]; then \
+        echo "Installing the OML4Py client from ${zip}"; \
+        mkdir /tmp/oml; \
+        python -m zipfile -e "${zip}" /tmp/oml; \
+        wheel="$(ls /tmp/oml/client/oml-*-cp313-cp313-linux_x86_64.whl 2>/dev/null | head -n 1 || true)"; \
+      else \
+        wheel="$(ls /vendor/client/oml-*-cp313-cp313-linux_x86_64.whl 2>/dev/null | head -n 1 || true)"; \
+        if [ -n "${wheel}" ]; then echo "Installing the OML4Py client from the unzipped folder: ${wheel}"; fi; \
       fi; \
-      echo "Installing the OML4Py client from ${zip}"; \
-      mkdir /tmp/oml; \
-      python -m zipfile -e "${zip}" /tmp/oml; \
-      wheel="$(ls /tmp/oml/client/oml-*-cp313-cp313-linux_x86_64.whl 2>/dev/null | head -n 1 || true)"; \
       if [ -z "${wheel}" ]; then \
-        echo "ERROR: the zip does not contain client/oml-*-cp313-cp313-linux_x86_64.whl. Contents:" >&2; \
-        python -m zipfile -l "${zip}" >&2; \
+        echo "ERROR: Oracle's OML4Py client was not found (looked for client/oml-*-cp313-cp313-linux_x86_64.whl)." >&2; \
+        echo "  Put oml4py-client-linux-x86_64-2.1.1.zip (not unzipped) in ./vendor/, or the client/ folder from inside it (see vendor/README.md)." >&2; \
+        echo "  Or build the placeholder-only image: --build-arg ONNX_FORGE_CONVERTER=mock" >&2; \
+        echo "  What ./vendor/ contains:" >&2; \
+        ls -R /vendor 2>&1 | head -n 40 >&2; \
+        if [ -n "${zip}" ]; then echo "  What ${zip} contains:" >&2; python -m zipfile -l "${zip}" >&2; fi; \
         exit 1; \
       fi; \
       python -m pip install --no-cache-dir --only-binary=:all: --index-url "${PIP_INDEX_URL}" \

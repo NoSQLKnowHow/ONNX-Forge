@@ -130,7 +130,8 @@ The OML4Py client is Oracle's licensed software, so it is not in this repository
    in a browser and accept the license agreement.
 2. Choose **Oracle Machine Learning for Python Downloads (v2.1.1)**, then download **Oracle Machine Learning for Python Client
    Install for Oracle AI Database on Linux 64 bit**. The file is `oml4py-client-linux-x86_64-2.1.1.zip`.
-3. Put the zip in the repository's `vendor/` folder. **Do not unzip it.** If the machine you build on has no browser (for example
+3. Put the zip in the repository's `vendor/` folder. **Do not unzip it.** (If you already did, that is fine: the build also accepts
+   the unzipped `client/` folder, as `vendor/client/`.) If the machine you build on has no browser (for example
    an OCI instance), download it on your own computer and copy it over:
 
 ```bash
@@ -147,7 +148,7 @@ unzip -l vendor/oml4py-client-linux-x86_64-2.1.1.zip | grep whl
 > `pip install client/oml-2.1.1-...whl` only works after the zip has been unzipped in your current folder. You do not need to do
 > that by hand: the build unzips the file, installs the wheel and checks that `ONNXPipeline` imports.
 
-The zip files in `vendor/` are ignored by git, so you cannot commit Oracle's software by accident, and the build uses the zip for one
+The zips, wheels and the `client/` folder in `vendor/` are ignored by git, so you cannot commit Oracle's software by accident, and the build uses the zip for one
 step only (it is not kept in the image).
 
 ### Step 3. Build the image
@@ -404,7 +405,7 @@ use `podman` in place of `docker` for Podman.
 
 | Symptom | Likely cause and what to do |
 |---|---|
-| The build says "Oracle's OML4Py client zip was not found in ./vendor/" | Do step 2. The zip must be in the `vendor/` folder of the repository you are building from, named like `oml4py-client-linux-x86_64-2.1.1.zip`. Or build the placeholder with `--build-arg ONNX_FORGE_CONVERTER=mock`. |
+| The build says "Oracle's OML4Py client was not found" | Do step 2. Either the zip (named like `oml4py-client-linux-x86_64-2.1.1.zip`) or the unzipped `client/` folder (containing `oml-2.1.1-cp313-cp313-linux_x86_64.whl`) must be in the `vendor/` folder of the repository you are building from. The message lists what the build can see there. Or build the placeholder with `--build-arg ONNX_FORGE_CONVERTER=mock`. |
 | `pip install client/oml-2.1.1-...whl` says the file does not exist | Expected if you ran it by hand: the wheel only exists after you unzip Oracle's zip, and `client/` is relative to the folder you unzipped it in. The build does this for you; see the note in step 2. |
 | The build says the zip does not contain `client/oml-*-cp313-cp313-linux_x86_64.whl` | You downloaded a different file (for example for another Python version or platform). The build lists what the zip does contain. Download the Linux 64 bit client for v2.1.1 (Python 3.13). |
 | The build installs the wheel, then fails on `from oml.utils import ONNXPipeline, ONNXPipelineConfig` | Send the error. If it names `libclntsh` or "Oracle Client", the client needs Oracle Instant Client. If it says `ONNXPipeline` cannot be imported, that Oracle build does not include the ONNX pipeline; use the fallback in step 3. |

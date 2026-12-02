@@ -88,11 +88,19 @@ jobs:
       - name: A missing zip must fail the build with a clear message
         run: |
           if docker build -t onnx-forge:ci-nozip . > nozip.log 2>&1; then echo "the build should have failed without the zip"; exit 1; fi
-          grep -q "Oracle's OML4Py client zip was not found" nozip.log || { cat nozip.log; echo "missing the expected error message"; exit 1; }
+          grep -q "Oracle's OML4Py client was not found" nozip.log || { cat nozip.log; echo "missing the expected error message"; exit 1; }
       - name: Make a STUB client zip (not Oracle software)
         run: python3 scripts/make-stub-oml4py-zip.py vendor
       - name: Build with the stub
         run: docker build --build-arg OML4PY_REQUIREMENTS=requirements-oml4py-ci.txt -t onnx-forge:ci-oml .
+      - name: The unzipped client/ folder works too
+        run: |
+          mv vendor/oml4py-client-linux-x86_64-2.1.1.zip /tmp/stub.zip
+          python3 -m zipfile -e /tmp/stub.zip vendor
+          ls vendor/client
+          docker build --build-arg OML4PY_REQUIREMENTS=requirements-oml4py-ci.txt -t onnx-forge:ci-oml-folder .
+          docker run --rm --entrypoint python onnx-forge:ci-oml-folder -c "from oml.utils import ONNXPipeline, ONNXPipelineConfig; import oml; assert oml.__stub__; print('folder import ok')"
+          rm -rf vendor/client && cp /tmp/stub.zip vendor/oml4py-client-linux-x86_64-2.1.1.zip
       - name: The client imports, and nothing of the zip is left in the image
         run: |
           docker run --rm --entrypoint python onnx-forge:ci-oml -c "from oml.utils import ONNXPipeline, ONNXPipelineConfig; import oml; assert oml.__stub__; print('import ok')"

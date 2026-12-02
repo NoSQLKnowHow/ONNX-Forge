@@ -19,3 +19,4 @@ wallet/
 # Oracle OML4Py client downloads (licensed; never commit)
 vendor/*.zip
 vendor/*.whl
+vendor/client/

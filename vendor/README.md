@@ -9,11 +9,13 @@ software; you download it yourself and accept Oracle's license on their site.
 3. Download **Oracle Machine Learning for Python Client Install for Oracle AI Database on Linux 64 bit**. The file is named
    `oml4py-client-linux-x86_64-2.1.1.zip`.
 4. Put the zip in this folder. **Do not unzip it.** The Docker build unzips it for you.
+   (If you already unzipped it, that works too: the build also accepts the `client/` folder from inside the zip, placed here as
+   `vendor/client/`.)
 
 ```
 vendor/
   README.md
-  oml4py-client-linux-x86_64-2.1.1.zip     <- you add this
+  oml4py-client-linux-x86_64-2.1.1.zip     <- you add this (or the unzipped client/ folder instead)
 ```
 
 Check that it is the right file (it should list a `client/oml-2.1.1-cp313-cp313-linux_x86_64.whl`):
@@ -22,5 +24,5 @@ Check that it is the right file (it should list a `client/oml-2.1.1-cp313-cp313-
 unzip -l vendor/oml4py-client-linux-x86_64-2.1.1.zip | grep whl
 ```
 
-Zip and wheel files in this folder are ignored by git, so you cannot commit Oracle's software by accident. The build uses the zip
+Zip and wheel files, and a `client/` folder, in this folder are ignored by git, so you cannot commit Oracle's software by accident. The build uses the zip
 for one step only and does not keep it in the image.

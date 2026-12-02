@@ -77,6 +77,7 @@ def test_the_ci_stub_matches_the_names_the_dockerfile_looks_for(tmp_path):
         assert len(wheels) == 1
     assert "oml4py-client-linux-x86_64-*.zip" in DOCKERFILE
     assert "client/oml-*-cp313-cp313-linux_x86_64.whl" in DOCKERFILE
+    assert "/vendor/client/oml-*-cp313-cp313-linux_x86_64.whl" in DOCKERFILE, "the unzipped folder form must be accepted too"
 
 
 def test_the_stub_is_labelled_so_it_cannot_pass_for_the_real_thing(tmp_path):
@@ -91,7 +92,15 @@ def test_the_stub_is_labelled_so_it_cannot_pass_for_the_real_thing(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not available")
-@pytest.mark.parametrize("name", ["oml4py-client-linux-x86_64-2.1.1.zip", "oml-2.1.1-cp313-cp313-linux_x86_64.whl"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "oml4py-client-linux-x86_64-2.1.1.zip",
+        "oml-2.1.1-cp313-cp313-linux_x86_64.whl",
+        "client/oml-2.1.1-cp313-cp313-linux_x86_64.whl",
+        "client/client.pl",
+    ],
+)
 def test_oracles_downloads_can_never_be_committed(name):
     git = shutil.which("git")
     inside = subprocess.run([git, "-C", str(ROOT), "rev-parse", "--is-inside-work-tree"], capture_output=True, check=False)  # noqa: S603
@@ -107,5 +116,6 @@ def test_ci_has_the_stub_job_and_it_never_needs_an_oracle_secret():
     job = wf["jobs"]["oml4py-install"]
     text = yaml.safe_dump(job)
     assert "make-stub-oml4py-zip.py" in text
+    assert "vendor/client" in text, "the unzipped-folder form must be tested too"
     assert "secrets." not in text
     assert "if" not in job, "the stub job must run on every push"
