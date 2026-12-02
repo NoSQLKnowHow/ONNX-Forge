@@ -104,7 +104,8 @@ jobs:
       - name: The client imports, and nothing of the zip is left in the image
         run: |
           docker run --rm --entrypoint python onnx-forge:ci-oml -c "from oml.utils import ONNXPipeline, ONNXPipelineConfig; import oml; assert oml.__stub__; print('import ok')"
-          test -z "$(docker run --rm --entrypoint sh onnx-forge:ci-oml -c 'find / -xdev -name "oml4py-client*" 2>/dev/null; ls -d /tmp/oml 2>/dev/null')"
+          test -z "$(docker run --rm --entrypoint sh onnx-forge:ci-oml -c 'find / -xdev -name "oml4py-client*" 2>/dev/null; ls -d /tmp/oml /vendor /build 2>/dev/null')"
+          docker run --rm --entrypoint sh onnx-forge:ci-oml -c 'test -x /opt/venv/bin/python && /opt/venv/bin/python -c "import oml, sys; print(sys.prefix)"'
       - name: Security smoke test
         run: ./scripts/container-smoke.sh onnx-forge:ci-oml
 

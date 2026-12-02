@@ -37,9 +37,31 @@ def test_base_image_arg_is_declared_before_the_first_from():
     assert all(ln.split()[1].startswith(("docker.io/", "${")) for ln in lines if ln.startswith("FROM ")), "fully qualified names"
 
 
-def test_oracles_zip_is_mounted_not_copied_so_it_never_lands_in_a_layer():
-    assert "--mount=type=bind,source=vendor" in DOCKERFILE
-    assert not re.search(r"^\s*(COPY|ADD)\s+.*vendor", DOCKERFILE, flags=re.M), "COPY would store Oracle's zip in an image layer"
+def stages(text: str) -> list[str]:
+    """Split a Dockerfile into its build stages (each starts at a FROM line)."""
+    parts = re.split(r"^(?=FROM )", text, flags=re.M)
+    return [p for p in parts if p.startswith("FROM ")]
+
+
+def test_oracles_files_are_copied_only_into_a_throwaway_stage_never_the_final_image():
+    built = stages(DOCKERFILE)
+    assert len(built) == 3, "frontend, pyenv (Oracle's client), runtime"
+    assert "COPY vendor/" in built[1], "Oracle's files go into the throwaway Python-environment stage"
+    final = built[-1]
+    assert "vendor" not in final, "the final image must never see Oracle's zip or wheel"
+    assert "COPY --from=pyenv /opt/venv /opt/venv" in final, "only the finished environment is carried across"
+
+
+def test_no_bind_mount_because_selinux_blocks_it_on_oracle_linux():
+    """A RUN --mount bind of the build context failed with 'Permission denied' under rootless Podman with SELinux
+    enforcing (the default on Oracle Linux), and the error was hidden. COPY is done by the builder, so it works."""
+    assert "--mount" not in "\n".join(instructions(DOCKERFILE))
+
+
+def test_dockerignore_never_drops_oracles_download():
+    ignore = (ROOT / ".dockerignore").read_text("utf-8").splitlines()
+    assert "!vendor/*.zip" in ignore
+    assert "!vendor/client/**" in ignore
 
 
 def test_the_placeholder_build_skips_every_oracle_step():

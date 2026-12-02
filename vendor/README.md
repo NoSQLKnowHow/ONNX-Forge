@@ -25,4 +25,4 @@ unzip -l vendor/oml4py-client-linux-x86_64-2.1.1.zip | grep whl
 ```
 
 Zip and wheel files, and a `client/` folder, in this folder are ignored by git, so you cannot commit Oracle's software by accident. The build uses the zip
-for one step only and does not keep it in the image.
+only in a throwaway build stage and never puts it in the final image.

@@ -5,7 +5,7 @@
 #
 #   1. Download oml4py-client-linux-x86_64-2.1.1.zip from Oracle and put it in ./vendor/   (see vendor/README.md)
 #      (the zip as downloaded, or the client/ folder from inside it; both work)
-#   2. docker build -t onnx-forge .
+#   2. docker build -t onnx-forge .          (or: podman build -t onnx-forge .)
 #
 # Placeholder-only image (no Oracle files, no torch, NOT a real converter; for trying the interface):
 #   docker build --build-arg ONNX_FORGE_CONVERTER=mock -t onnx-forge:mock .
@@ -23,9 +23,12 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-# ---------- Stage 2: runtime ----------
+# ---------- Stage 2: the Python environment, with Oracle's OML4Py client ----------
+# This stage is thrown away after the build. Oracle's zip is COPYed in here (COPY is done by the builder itself, so it also works
+# where SELinux blocks bind mounts, such as rootless Podman on Oracle Linux) and only the finished virtual environment is carried
+# into the final image. Oracle's zip and wheel therefore never appear in the final image's layers.
 # Oracle's OML4Py 2.1.1 client wheel is built for Python 3.13 on Linux x86_64 (cp313, linux_x86_64).
-FROM ${PYTHON_IMAGE}
+FROM ${PYTHON_IMAGE} AS pyenv
 
 # "oml" installs the real OML4Py client. "mock" builds the placeholder-only image and skips every Oracle file.
 ARG ONNX_FORGE_CONVERTER=oml
@@ -33,17 +36,17 @@ ARG PIP_INDEX_URL=https://pypi.org/simple
 # The OML4Py client dependencies, pinned as Oracle documents them. CI points this at an empty file to test the mechanics.
 ARG OML4PY_REQUIREMENTS=requirements-oml4py.txt
 
-USER root
-WORKDIR /app
+WORKDIR /build
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:${PATH}
 
 # Our own dependencies.
-COPY backend/requirements.txt ./
+COPY backend/requirements.txt backend/requirements-oml4py.txt backend/requirements-oml4py-ci.txt ./
 RUN python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
 
-# The OML4Py client. Oracle's zip is mounted for this one step only, so it is never stored in an image layer.
-COPY backend/requirements-oml4py.txt backend/requirements-oml4py-ci.txt ./
-RUN --mount=type=bind,source=vendor,target=/vendor \
-    set -eu; \
+# The OML4Py client (skipped for the placeholder-only image).
+COPY vendor/ /vendor/
+RUN set -eu; \
     if [ "${ONNX_FORGE_CONVERTER}" = "oml" ]; then \
       wheel=""; \
       zip="$(ls /vendor/oml4py-client-linux-x86_64-*.zip 2>/dev/null | head -n 1 || true)"; \
@@ -70,10 +73,21 @@ RUN --mount=type=bind,source=vendor,target=/vendor \
       python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" "${wheel}"; \
       python -c "from oml.utils import ONNXPipeline, ONNXPipelineConfig; print('OML4Py client installed: ONNXPipeline is available')" \
         || { echo "ERROR: the OML4Py client installed, but 'from oml.utils import ONNXPipeline, ONNXPipelineConfig' failed (see above)." >&2; exit 1; }; \
-      rm -rf /tmp/oml; \
     else \
       echo "ONNX_FORGE_CONVERTER=${ONNX_FORGE_CONVERTER}: skipping the OML4Py client (placeholder-only image)"; \
-    fi
+    fi; \
+    rm -rf /tmp/oml /vendor
+
+# ---------- Stage 3: the runtime image ----------
+FROM ${PYTHON_IMAGE}
+ARG ONNX_FORGE_CONVERTER=oml
+
+USER root
+WORKDIR /app
+
+# Only the finished environment comes across, never Oracle's zip or wheel.
+COPY --from=pyenv /opt/venv /opt/venv
+ENV PATH=/opt/venv/bin:${PATH}
 
 COPY backend/onnx_forge ./onnx_forge
 COPY --from=frontend /app/dist ./static

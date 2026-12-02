@@ -148,8 +148,8 @@ unzip -l vendor/oml4py-client-linux-x86_64-2.1.1.zip | grep whl
 > `pip install client/oml-2.1.1-...whl` only works after the zip has been unzipped in your current folder. You do not need to do
 > that by hand: the build unzips the file, installs the wheel and checks that `ONNXPipeline` imports.
 
-The zips, wheels and the `client/` folder in `vendor/` are ignored by git, so you cannot commit Oracle's software by accident, and the build uses the zip for one
-step only (it is not kept in the image).
+The zips, wheels and the `client/` folder in `vendor/` are ignored by git, so you cannot commit Oracle's software by accident, and the build uses the zip only in a throwaway
+build stage (it is never part of the final image).
 
 ### Step 3. Build the image
 
@@ -410,7 +410,6 @@ use `podman` in place of `docker` for Podman.
 | The build says the zip does not contain `client/oml-*-cp313-cp313-linux_x86_64.whl` | You downloaded a different file (for example for another Python version or platform). The build lists what the zip does contain. Download the Linux 64 bit client for v2.1.1 (Python 3.13). |
 | The build installs the wheel, then fails on `from oml.utils import ONNXPipeline, ONNXPipelineConfig` | Send the error. If it names `libclntsh` or "Oracle Client", the client needs Oracle Instant Client. If it says `ONNXPipeline` cannot be imported, that Oracle build does not include the ONNX pipeline; use the fallback in step 3. |
 | `pip` reports conflicting versions while installing the wheel | Send the output. Oracle's wheel and its pinned libraries (`backend/requirements-oml4py.txt`) disagree; the pins come from Oracle's documentation and may need adjusting. |
-| The build fails at `RUN --mount` (unknown flag) | Your builder is too old. Use current Docker (BuildKit is the default), or Podman 4 or newer. |
 | Build fails at `pip install` | The base image may point pip at an Oracle-internal index. The Dockerfile already passes `https://pypi.org/simple`; behind a proxy, add `--build-arg PIP_INDEX_URL=<your mirror>` and set `HTTPS_PROXY`. Send the error otherwise. |
 | Build fails at `groupadd` or `useradd` | The base image lacks them. Send the error; the user-creation step needs adapting to that image. |
 | Container exits at once | Read its log (`docker compose logs onnx-forge`). A line saying "refuses to run as root" means something forced `--user 0`; remove it. |
