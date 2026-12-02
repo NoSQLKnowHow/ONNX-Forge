@@ -1,0 +1,22 @@
+-- ============================================================
+-- ONNX Forge generated SQL
+-- Model:     $target_name
+-- Source:    $model_id @ $revision
+-- Generated: $generated_at
+-- ============================================================
+-- This bundle holds an ONNX model WITH EXTERNAL DATA ($file_name).
+--
+-- A plain SQL script cannot load it: the graph, the external-data JSON and the
+-- data files have to be uploaded as BLOBs and imported together with
+-- DBMS_DATA_MINING.IMPORT_ONNX_MODEL. Two supported routes:
+--
+--   1. The database import in ONNX Forge itself (off by default; turn it on in Settings).
+--   2. The `import-db` step of the hf-to-onnx-oracle-demo repository, which reads this same archive:
+--      https://github.com/NoSQLKnowHow/hf-to-onnx-oracle-demo
+--
+-- Whether DBMS_VECTOR.LOAD_ONNX_MODEL accepts this archive from a directory object
+-- has not been verified, so no such call is generated here.
+--
+-- After the model is loaded, this smoke test should return a vector of $dimensions_text dimensions:
+SELECT VECTOR_EMBEDDING($target_name USING 'Hello, Oracle AI Database' AS DATA) AS embedding
+FROM dual;

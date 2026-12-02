@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-01",
+  "note": "Shortcuts only. Each model still goes through the full eligibility check. Whether a model is preconfigured is read from OML4Py at runtime, not claimed here.",
+  "models": [
+    {"id": "BAAI/bge-base-en-v1.5", "summary": "English general-purpose retrieval"},
+    {"id": "sentence-transformers/all-MiniLM-L12-v2", "summary": "Compact general-purpose"},
+    {"id": "intfloat/multilingual-e5-base", "summary": "100+ languages"},
+    {"id": "BAAI/bge-small-en-v1.5", "summary": "Small and fast, English"},
+    {"id": "thenlper/gte-base", "summary": "English retrieval"}
+  ]
+}

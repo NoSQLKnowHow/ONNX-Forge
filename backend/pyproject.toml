@@ -1,0 +1,31 @@
+[project]
+name = "onnx-forge"
+version = "0.1.0"
+description = "Convert Hugging Face embedding models into Oracle-loadable ONNX bundles."
+requires-python = ">=3.13"
+readme = "../README.md"
+
+[tool.setuptools.packages.find]
+include = ["onnx_forge*"]
+
+[tool.setuptools.package-data]
+onnx_forge = ["data/*.json", "templates/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error::DeprecationWarning:onnx_forge.*"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/F/I basics, B bugbear, S flake8-bandit security rules, UP modernisation
+select = ["E", "F", "I", "B", "S", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S108"]
+
+[tool.bandit]
+exclude_dirs = ["tests"]

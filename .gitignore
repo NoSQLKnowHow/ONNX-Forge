@@ -1,1 +1,22 @@
 .DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+node_modules/
+frontend/dist/
+backend/onnx_forge/static/
+*.egg-info/
+# Never commit data, models, wallets or tokens
+/data/
+*.onnx
+*.zip
+wallet/
+.env
+
+# Oracle OML4Py client downloads (licensed; never commit)
+vendor/*.zip
+vendor/*.whl
+vendor/client/

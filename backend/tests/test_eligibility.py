@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from onnx_forge.eligibility import TokenizerRules, detect_tokenizer, evaluate
+from onnx_forge.hf import HFError
+
+from .conftest import MB, REPOS, FakeHF, make_repo
+
+RULES = TokenizerRules.load()
+
+
+def run(model_id: str, repos=None):
+    return asyncio.run(evaluate(model_id, FakeHF(repos or REPOS), RULES))
+
+
+def check(report, key):
+    return next(c for c in report["checks"] if c["key"] == key)
+
+
+def test_rules_file_is_consistent():
+    assert RULES.families == ("BERT", "GPT2", "SENTENCEPIECE", "CLIP", "ROBERTA")
+    assert set(RULES.class_to_family.values()) <= set(RULES.families)
+    assert "oracle.com" in RULES.source_url
+
+
+def test_bge_is_eligible():
+    r = run("BAAI/bge-base-en-v1.5")
+    assert r["verdict"] == "eligible"
+    assert r["tokenizer"]["family"] == "BERT"
+    assert r["estimates"]["dimensions"] == 768
+    assert r["estimates"]["max_tokens"] == 512
+    assert r["requires_opt_in"] is False
+    assert r["recommended_quantization"] == "none"
+
+
+def test_xlm_roberta_maps_to_sentencepiece_and_position_offset():
+    r = run("intfloat/multilingual-e5-base")
+    assert r["verdict"] == "eligible"
+    assert r["tokenizer"]["family"] == "SENTENCEPIECE"
+    assert r["estimates"]["max_tokens"] == 512  # 514 positions minus the 2 reserved ones
+
+
+def test_unmapped_tokenizer_is_not_eligible_with_reason():
+    r = run("Qwen/Qwen3-Embedding-0.6B")
+    assert r["verdict"] == "not_eligible"
+    c = check(r, "tokenizer")
+    assert c["status"] == "block"
+    assert "Qwen2Tokenizer" in c["detail"]
+    assert "BERT, GPT2, SENTENCEPIECE, CLIP, ROBERTA" in c["detail"]
+
+
+@pytest.mark.parametrize("cls", ["PreTrainedTokenizerFast", "SomethingNew", "AutoTokenizer"])
+def test_unknown_or_generic_classes_never_pass(cls):
+    repos = {"x/y": make_repo(tokenizer_class=cls)}
+    assert run("x/y", repos)["verdict"] == "not_eligible"
+
+
+def test_missing_tokenizer_class_with_unknown_model_type_is_not_eligible():
+    repos = {"x/y": make_repo(tokenizer_class=None, model_type="gpt_neo")}
+    r = run("x/y", repos)
+    assert r["verdict"] == "not_eligible"
+    assert "cannot be identified" in check(r, "tokenizer")["detail"]
+
+
+def test_missing_tokenizer_class_falls_back_to_model_type_and_says_so():
+    repos = {"x/y": make_repo(tokenizer_class=None, model_type="clip")}
+    r = run("x/y", repos)
+    assert r["tokenizer"]["family"] == "CLIP"
+    assert r["tokenizer"]["inferred"] is True
+    assert "inferred" in check(r, "tokenizer")["title"] + check(r, "tokenizer")["detail"]
+
+
+@pytest.mark.parametrize(
+    ("cls", "family"),
+    [
+        ("BertTokenizerFast", "BERT"),
+        ("GPT2Tokenizer", "GPT2"),
+        ("RobertaTokenizer", "ROBERTA"),
+        ("CLIPTokenizerFast", "CLIP"),
+        ("T5Tokenizer", "SENTENCEPIECE"),
+    ],
+)
+def test_each_oracle_family_is_reachable(cls, family):
+    assert detect_tokenizer({"tokenizer_class": cls}, {}, RULES)["family"] == family
+
+
+def test_custom_code_needs_opt_in_but_is_not_blocked():
+    r = run("nomic-ai/nomic-embed-text-v1.5")
+    assert r["verdict"] == "eligible_with_warnings"
+    assert r["requires_opt_in"] is True
+
+
+def test_custom_code_does_not_override_a_bad_tokenizer():
+    repos = {"x/y": make_repo(tokenizer_class="Qwen2Tokenizer", auto_map=True)}
+    assert run("x/y", repos)["verdict"] == "not_eligible"
+
+
+def test_large_model_recommends_int8():
+    r = run("big/model-large")
+    assert r["verdict"] == "eligible_with_warnings"
+    assert r["recommended_quantization"] == "int8"
+
+
+def test_missing_tokenizer_files_blocks():
+    repos = {"x/y": make_repo(files=["config.json", "tokenizer_config.json", "modules.json"])}
+    r = run("x/y", repos)
+    assert r["verdict"] == "not_eligible"
+    assert check(r, "tokenizer_files")["status"] == "block"
+
+
+def test_non_embedding_model_blocks():
+    repos = {"x/y": make_repo(embedding=False, files=["config.json", "tokenizer_config.json", "vocab.txt"])}
+    r = run("x/y", repos)
+    assert check(r, "text_embedding")["status"] == "block"
+
+
+def test_license_warning_and_pass():
+    assert check(run("x/y", {"x/y": make_repo(license_="apache-2.0")}), "license")["status"] == "pass"
+    assert check(run("x/y", {"x/y": make_repo(license_="cc-by-nc-4.0")}), "license")["status"] == "warn"
+    assert check(run("x/y", {"x/y": make_repo(license_=None)}), "license")["status"] == "warn"
+
+
+def test_dry_run_check_is_pending_not_a_pass():
+    assert check(run("BAAI/bge-base-en-v1.5"), "dry_run")["status"] == "pending"
+
+
+def test_not_found_propagates():
+    with pytest.raises(HFError) as exc:
+        run("nope/nothing")
+    assert exc.value.status == 404
+
+
+def test_bad_revision_from_hub_is_rejected():
+    repos = {"x/y": make_repo(sha="not-a-sha!")}
+    with pytest.raises(HFError):
+        run("x/y", repos)
+
+
+def test_hostile_hub_values_do_not_crash():
+    repo = make_repo()
+    repo["info"]["siblings"] = [{"rfilename": 5}, "str", None, {"rfilename": "config.json", "size": "big"}]
+    repo["info"]["tags"] = [1, None, {"a": 1}]
+    repo["info"]["downloads"] = "lots"
+    repo["files"]["config.json"] = {"hidden_size": "wide", "max_position_embeddings": -4, "model_type": ["bert"]}
+    r = run("x/y", {"x/y": repo})
+    assert r["verdict"] == "not_eligible"
+    assert r["downloads"] == 0
+    assert r["estimates"]["dimensions"] is None
+
+
+def test_large_model_size_warning_carries_the_link():
+    big = check(run("x/y", {"x/y": make_repo(size=418 * MB)}), "size")
+    assert big["status"] == "warn" and big["link_url"].startswith("https://docs.oracle.com/")
+    small = check(run("x/y", {"x/y": make_repo(size=100 * MB)}), "size")
+    assert small["status"] == "pass" and "link_url" not in small
+
+
+def test_size_unknown_is_not_a_failure():
+    repo = make_repo()
+    repo["info"]["siblings"] = [s for s in repo["info"]["siblings"] if s["rfilename"] != "model.safetensors"]
+    assert check(run("x/y", {"x/y": repo}), "size")["status"] == "pass"
+    assert 200 * MB  # keep MB import used
+
+
+def test_mpnet_is_eligible_because_oracle_preconfigures_it():
+    r = run("sentence-transformers/all-mpnet-base-v2")
+    assert r["verdict"] == "eligible"
+    assert r["tokenizer"]["class"] == "MPNetTokenizer"
+    assert r["tokenizer"]["family"] == "BERT"
+
+
+def test_distilbert_without_a_declared_class_is_found_through_model_type():
+    repos = {"x/y": make_repo(tokenizer_class=None, model_type="distilbert")}
+    r = run("x/y", repos)
+    assert r["tokenizer"]["class"] == "DistilBertTokenizer"
+    assert r["tokenizer"]["inferred"] is True
+    assert r["verdict"] in {"eligible", "eligible_with_warnings"}
+
+
+def test_every_extra_row_is_backed_by_written_evidence():
+    import json
+    from importlib import resources
+
+    raw = json.loads(resources.files("onnx_forge").joinpath("data/supported_tokenizers.json").read_text("utf-8"))
+    assert set(raw["evidence"]) <= set(raw["class_to_family"]), "evidence names a class that is not mapped"
+    assert not set(raw["evidence"]) & set(raw["unmapped_notes"]), "a class cannot be both accepted and unmapped"
+
+
+def test_size_warning_links_to_the_oracle_page_that_says_it():
+    from onnx_forge.eligibility import SIZE_ADVICE_URL, _check
+
+    row = _check("size", "t", "warn", "1 MB.", link_text="Oracle recommends quantization above 400 MB.", link_url=SIZE_ADVICE_URL)
+    assert row["link_url"].startswith("https://docs.oracle.com/") and "400 MB" in row["link_text"]
+    assert "link_url" not in _check("size", "t", "pass", "1 MB."), "no link unless one is given"
+
+
+def test_size_wording_switches_to_gb_for_big_models():
+    from onnx_forge.eligibility import _human_size
+
+    assert _human_size(418 * MB) == "418 MB"
+    assert _human_size(15_000_000_000) == "14.0 GB"
+    assert _human_size(1024 * MB) == "1.0 GB"

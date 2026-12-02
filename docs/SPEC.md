@@ -1,6 +1,6 @@
 # ONNX Forge: POC Specification (v2 draft)
 
-**Status:** Draft for owner review. No application code exists yet.
+**Status:** Implemented as a proof of concept. A real OML4Py conversion has been run on the owner's machine; a full successful run through the app's validation and bundle step is still being confirmed (section 16.3 says what is verified and what is not).
 **Replaces:** `docs/archive/ONNX_Forge_Functional_Spec_v1.5.md` (kept for reference, not authoritative).
 **Visual target:** `docs/archive/ONNX_Forge_UI_Mockup.html` (7 static screens).
 
@@ -31,7 +31,7 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D3 | HF search is cut. A model is chosen by entering its id, with a short featured list as shortcuts. | [Decision] |
 | D4 | A model is eligible only if its tokenizer is one of the families Oracle documents as supported. Oracle's documentation has the final say. | [Decision] |
 | D5 | The converter also runs a dry-run check before conversion. It can block a model. It can never admit one that fails D4. | [Decision] |
-| D6 | One image built on Oracle's OML4Py client image, running Python 3.13.5. The Python 3.15 request is dropped because `oml` only runs in that image. | [Decision] |
+| D6 | One image built on Oracle's OML4Py client image, running Python 3.13.5. The Python 3.15 request is dropped because `oml` only runs in that image. **Superseded by D23.** (The claim that `oml` only runs in Oracle's image was repeated from the v1.5 spec without being checked. It was wrong as a statement of fact: Oracle documents a manual client install.) | [Superseded] |
 | D7 | One long-lived branch (`claude/funny-tesla-xdy9dk`) with one PR against `main`, updated on every push. | [Decision] |
 | D8 | Oracle logo on the page and as the favicon. Palette is the mockup's Redwood palette. Footer keeps the "© 2026 Oracle." text. | [Decision] |
 | D9 | Telemetry is disabled by default. **Superseded by D21.** | [Superseded] |
@@ -47,20 +47,28 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D20 | Pooling is shown as Mean (fixed). FP16 is not offered. CLS, Max and FP16 can be added once the container proves they work. | [Decision] |
 | D21 | Telemetry is removed from v1. At most an empty stub with nothing behind it. This also removes the Privacy screen. | [Decision] |
 | D22 | License is decided later. No LICENSE file is added now, and the repo stays private until one is chosen. | [Decision] |
+| D23 | **ONNX Forge replaces Oracle's OML4Py client container.** Its own image is built on a plain Python 3.13 base and installs the OML4Py client from the zip the user downloads from Oracle (the user accepts Oracle's license on Oracle's site), so no container-registry login is needed. The registry-image build stays as a fallback (`Dockerfile.oracle-image`) until the self-contained install is proven. Python stays 3.13 because Oracle's client wheel is built for cp313. | [Decision] |
+| D24 | The default target model name is derived from the part of the Hugging Face id **after the slash** only. `sentence-transformers/all-MiniLM-L12-v2` defaults to `ALL_MINILM_L12_V2`, `BAAI/bge-base-en-v1.5` to `BGE_BASE_EN_V1_5`, with `_INT8` added when Int8 is chosen. The org prefix is never part of the name. The name is still an uppercase Oracle identifier (section 6.2), so hyphens become underscores and letters are upper-cased. The owner's example was written as `all-MiniLM-L12-v2`; asked whether mixed case and hyphens should be allowed, the owner answered that the name must be **all caps**. So the name stays an uppercase identifier, with no quoted identifiers in the generated SQL. | [Decision] |
+| D25 | The Configure screen's read-only **Output model file** field shows the model file OML4Py will write, and follows the External data choice: `<NAME>.zip` with external data, `<NAME>.onnx` for a single file. The downloaded bundle is always a `.zip` (section 7), so its name is shown on a hint line beneath. (The owner chose this over downloading a bare `.onnx`.) | [Decision] |
+| D26 | The app must not claim more than it measured. The success screen says "L2 verified" only when normalization was requested and the smoke test measured an output norm of about 1; the job log carries a WARN when normalization was requested but the measured norm is not about 1. Reason: OML4Py's pipeline summary printed `mean_pooling,mean_pooling`, so it is not known whether the Normalize step is applied. | [Decision] |
 | D14 | "Secure" means three things: the app answers on **one port only**, the code has **no known security problems** (checked, section 9), and it **never runs as root**. Anything beyond those three in section 9 is a proposal until confirmed. | [Decision] |
 
 Proposals awaiting owner confirmation are marked **[Proposal]** where they appear.
 
 ## 4. Platform and container
 
-- **Base image:** `container-registry.oracle.com/database/oml4py-client:2.1.1.0.0`. [Oracle docs] Requires `docker login container-registry.oracle.com` and license acceptance. [Oracle docs] (The v1.5 spec guessed `2.1`, which was wrong.)
-- **Python:** 3.13.5 inside that image. [Oracle docs] (Oracle's text-embedding page says 3.12 in one place and its container page says 3.13.5. The demo's setup doc also says 3.13. This spec follows the container.)
-- **Platform:** Linux x86_64 only. [Oracle docs]
-- **Pinned packages shipped by the image** include `transformers==4.56.1`, `torch==2.10.0`, `onnx==1.21.0`, `onnxruntime==1.20.0`, `sentencepiece==0.2.1`, `onnxruntime-extensions==0.12.0`. [Oracle docs] Our own dependencies must not upgrade or conflict with them.
-- **Pip index:** the demo found the image configured with an Oracle-internal index that did not resolve outside Oracle, and worked around it with `--index-url https://pypi.org/simple`. [Demo] The Dockerfile must pass the index explicitly. **[Proposal]**
-- **Backend dependencies:** FastAPI, uvicorn and httpx, installed on top of the image. Whether any are already present is **[Unverified]**.
-- **Build:** multi-stage. Stage 1 builds the React app with Node. Stage 2 starts `FROM` the OML4Py image, installs the backend and copies in the built frontend. Buildable straight from the repo URL after the registry login.
-- **Runtime user:** a non-privileged user. [Decision D14] The Dockerfile sets an explicit non-root `USER` as its last step, and the app exits at startup if it finds it is running as root. The image's own default user, and whether it can run our code with `/u01/oml_home` and the OML4Py install, are **[Unverified]**. If the base user is root, the Dockerfile creates a dedicated unprivileged user (fixed UID and GID). `/data` must be writable by that user.
+- **Base image:** `python:3.13-slim` (fully qualified as `docker.io/library/python:3.13-slim`, overridable with `PYTHON_IMAGE`). [Decision D23] This replaces the earlier requirement to build on `container-registry.oracle.com/database/oml4py-client:2.1.1.0.0`, which is kept only as a fallback.
+- **Python:** 3.13. Oracle documents "Python 3.13.5" for the 2.1.1 client and ships a `cp313` wheel. [Oracle docs] (Oracle's text-embedding page says 3.12 in one place; its client install and container pages say 3.13.5, and so does the demo's setup doc.)
+- **Platform:** Linux x86_64 only. [Oracle docs] The wheel is tagged `linux_x86_64`.
+- **The OML4Py client.** Oracle documents a non-container install of the 2.1.1 client for on-premises databases: download `oml4py-client-linux-x86_64-2.1.1.zip` from Oracle's downloads page after accepting the license, which contains `client/oml-2.1.1-cp313-cp313-linux_x86_64.whl`, then `pip3 install` the wheel. [Oracle docs] It is **not on PyPI**: the packages named `oml` and `oml4py` there are unrelated projects. The user puts the zip (or the unzipped `client/` folder from inside it) in `vendor/`; the Dockerfile COPYs it into a throwaway build stage that creates the Python virtual environment, and only that finished environment is copied into the final image, so Oracle's zip and wheel are never in the final image's layers (a first design used a `RUN --mount` bind mount, which rootless Podman on Oracle Linux could not read under SELinux), and `vendor/*.zip` and `vendor/*.whl` are git-ignored.
+- **Pinned dependencies** are Oracle's documented pins for Python 3.13.5 ("Option 2", packages from PyPI): `numpy==2.1.0`, `pandas==2.2.3`, `scipy==1.14.1`, `matplotlib==3.10.0`, `oracledb==3.3.0`, `scikit_learn==1.6.1`, `packaging==24.2`, `onnxruntime==1.20.0`, `onnxruntime-extensions==0.14.0`, `onnx==1.18.0`, `torch==2.9.0` (CPU build), `transformers==4.56.1`, `sentencepiece==0.2.1`. [Oracle docs] They live in `backend/requirements-oml4py.txt` and are **not** covered by the repository's dependency audit, because they are Oracle's pins.
+- **Oracle documents the ONNX pipeline only for the container.** The pages for the manual install never mention `ONNXPipeline`, `ONNXPipelineConfig` or `export2file`; only the container page shows them. [Oracle docs] So the Dockerfile ends its OML4Py step with `from oml.utils import ONNXPipeline, ONNXPipelineConfig` and **fails the build with a clear message** if that import does not work. Whether the manual install includes the ONNX pipeline is **[Unverified]**.
+- **Instant Client.** Oracle's install page says Oracle Instant Client "must be installed on the client machine". [Oracle docs] Whether `import oml` or the ONNX conversion needs it (as opposed to database connections) is **[Unverified]**; the import check will reveal it.
+- **Placeholder-only build.** `--build-arg ONNX_FORGE_CONVERTER=mock` skips every Oracle file, PyTorch and the OML4Py step, and bakes the mock converter in as the default. CI builds this, and separately builds with a clearly labelled **stub** client zip to prove the Dockerfile's own steps (missing-zip message, unzip, wheel install, import check, no zip left in the image). The stub proves nothing about Oracle's real client.
+- **Pip index:** the Dockerfile passes `--index-url https://pypi.org/simple` explicitly (the demo found Oracle's image pointed at an internal index that did not resolve outside Oracle).
+- **Backend dependencies:** FastAPI, uvicorn and httpx.
+- **Build:** multi-stage. Stage 1 builds the React app with Node. Stage 2 starts from the Python base, installs the backend and (unless placeholder-only) the OML4Py client, and copies in the built frontend. Buildable from a clone of the repository once the zip is in `vendor/`.
+- **Runtime user:** a non-privileged user. [Decision D14] The Dockerfile sets an explicit non-root `USER` as its last step, and the app exits at startup if it finds it is running as root. The Dockerfile creates a dedicated unprivileged user (UID and GID 10001). Whether the OML4Py client runs correctly as that user, with only `/data` writable, is **[Unverified]**. `/data` must be writable by that user.
 - **Port:** one listening port, 7860. [Decision D14] No second listener of any kind: no dev server, no debug or metrics port, no separate SSE or admin port. Published to the host on `127.0.0.1` only (section 9).
 - **Volume:** `/data` holds settings, jobs, outputs and cache.
 
@@ -83,11 +91,11 @@ Input: a Hugging Face model id. Output: a verdict plus the list of checks behind
 3. **Tokenizer files present.** The files needed to load the tokenizer exist.
 4. **Custom code needs an explicit opt-in.** [Decision D17] A model that needs `trust_remote_code` (an `auto_map` in its config) passes this check only when the user ticks the opt-in on the Configure screen. Without it the Configure action stays blocked and the verdict says why. With it the verdict is **Eligible with warnings**. This opt-in applies to custom code only. The tokenizer rule (check 2) has no override. (The demo shows Transformers prompting for approval of custom code, and that the prompt can time out. Oracle's docs do not mention `trust_remote_code`.)
 5. **Is a text embedding model.** Evidence of a sentence-embedding setup, for example sentence-transformers module files or a feature-extraction tag. [Proposal] Oracle's docs say only "transformer models that support text embedding".
-6. **Converter dry run passes.** [Decision D5] The converter attempts to build the pipeline without exporting. A failure blocks. A pass never overrides check 2.
+6. **Converter dry run passes.** [Decision D5] The converter builds the OML4Py pipeline and checks that the tokenizer downloads and loads, at the revision the eligibility check reviewed, before the big download starts. A failure blocks. A pass never overrides check 2. **Observed with the real client:** building an `ONNXPipeline` only validates the settings and takes under a second; OML4Py downloads and loads the model inside `export2file`. The first version of this step logged "Model and tokenizer loaded" at that point, which was false; it now says what is true, and the tokenizer check is the part that really loads something early.
 
 ### 5.3 Advisory checks (warnings only)
 
-- **Size.** Oracle recommends quantization for models over 400 MB. [Oracle docs] Over that, the UI recommends Int8. (The v1.5 spec's 800 MB and 950 MB thresholds are not in Oracle's docs and are dropped.)
+- **Size.** Oracle recommends quantization for models over 400 MB. [Oracle docs] Over that, the UI recommends Int8. The warning's sentence "Oracle recommends quantization above 400 MB." is a link to the Oracle page that states it ("For models larger than 400MB, Oracle recommends quantization", checked 2026-12-02); a check row can carry an optional `link_text` and `link_url` for this. (The v1.5 spec's 800 MB and 950 MB thresholds are not in Oracle's docs and are dropped.)
 - **Preconfigured.** Read at runtime from `ONNXPipelineConfig.show_preconfigured()`. [Demo/Oracle docs: the method exists, the list is not published] Shown as a badge. Never gating.
 - **License.** Shown. Unrecognized licenses warn.
 - **Dimensions and max tokens.** Read from model files when available, shown in the detail band.
@@ -108,7 +116,7 @@ Custom model code is arbitrary Python from the model's Hugging Face repo, run on
 - Download happens in the parent process. The converter subprocess does not receive the HF token, any DB credentials, or the wallet path in its environment.
 - The converter runs as the same non-root user, with no capabilities, `no-new-privileges`, and only `/data` writable. This limits damage but is not a sandbox: the code can still read anything that user can read, and make outbound network calls. If database import is enabled, a mounted wallet is readable by that user, so the UI warns about this.
 - OML4Py asks for approval interactively. How to answer that non-interactively is **[Unverified]** and must be shown in the container before this feature is built. If it cannot be done safely, the opt-in is shipped as disabled and the models stay blocked.
-- Packages the custom code imports (the demo needed `einops` for Nomic) are not installable at runtime by a non-root user with a read-only filesystem. Such models fail with a clear message until the package is added to the image. **[Unverified]**
+- Packages the custom code imports are not installable at runtime by a non-root user with a read-only filesystem. **Observed:** converting `nomic-ai/nomic-embed-text-v1.5` failed with "requires the following packages that were not found in your environment: einops", which OML4Py reported only as "ValueError: Could not download model". `einops` is now in `backend/requirements.txt` (audited in CI), and the job reports a missing package by name and says to add it to `requirements.txt` and rebuild. Other models may need other packages.
 
 ## 6. Conversion
 
@@ -131,20 +139,22 @@ The text template uses mean pooling and normalization by default. [Oracle docs] 
 | `false` | `<name>.onnx` (one file) | The unquantized Nomic conversion produced a single 547,912,283-byte file. [Demo] |
 | `true` | `<name>.zip` containing one `.onnx` graph, one or more external data files, and one `*_external_data.json` manifest listing the data groups | Oracle documents that `export2file` produces this ZIP. [Demo/Oracle docs] The demo's `config.toml` defaults to `true` and says it "enables memory sharing once the model is in an Oracle database". The demo's own setup doc says this archive path has not yet been verified in the container. [Demo] |
 
+**Observed on the real client (2.1.1, Python 3.13), 2026-12-02.** A conversion of `sentence-transformers/all-MiniLM-L12-v2` with external data on ran through OML4Py to completion and produced a `.zip` holding `<NAME>.onnx`, `<NAME>_0.data` and a `*_external_data.json` manifest. [Observed] Constructing `ONNXPipeline` only validates the settings (under a second); the download and load happen inside `export2file`. [Observed] The pipeline summary printed `mean_pooling,mean_pooling`, so whether L2 normalization is applied is **[Unverified]** until the smoke test reports an output norm (D26). OML4Py also prints harmless `oml.automl` and `oml.mlx import failed` warnings. [Observed]
+
 The demo names the artifact `<model.name>_ONNX` plus `_INT8` when quantized, and the database model `<model.name>` plus `_INT8`. [Demo] ONNX Forge should keep one naming rule for both.
 
 ### 6.2 Form fields
 
 | Field | v1 behavior |
 |---|---|
-| Target model name | Oracle identifier. Pattern `[A-Z][A-Z0-9_$#]{0,127}`. [Demo] Default derived from the HF id. |
+| Target model name | Oracle identifier. Pattern `[A-Z][A-Z0-9_$#]{0,127}`, enforced in the UI and on the server. [Demo] Default derived from the part of the HF id after the slash, upper-cased, with runs of other characters turned into `_` (an `M_` prefix if it would start with a digit), plus `_INT8` for Int8. [Decision D24] The backend (`names.sanitize_target_name`) and UI (`sanitizeTarget`) use the same rule. |
 | Max sequence length | Required. Oracle's docs say there is no default for non-preconfigured models. [Oracle docs] Prefilled from model files when known. |
 | Normalize (L2) | On by default. |
 | Quantization | None or Int8. Int8 maps to `quantize_model`. [Demo] |
 | Pooling | Shown as Mean, fixed. CLS and Max are not offered. [Decision D20] (Unverified whether `post_processors` accepts them.) |
 | FP16 | Not offered in v1. [Decision D20] `use_float16` exists in the demo config. [Demo] Its behavior is **[Unverified]**. |
 | ONNX opset | **Removed.** Fixed at 17 by OML4Py. [Oracle docs] (The mockup and v1.5 spec showed an editable opset of 14. That was wrong.) |
-| **External data** | A UI setting, mapped to `use_external_data`. [Demo] Two choices: **Single file** (`.onnx`) or **With external data** (`.zip`). Default is "With external data". [Decision D11] The Configure screen and bundle preview show which file type will result. |
+| **External data** | A UI setting, mapped to `use_external_data`. [Demo] Two choices: **Single file** (`.onnx`) or **With external data** (`.zip`). Default is "With external data". [Decision D11] The Configure screen shows which file type will result in the read-only **Output model file** field, which switches between `<NAME>.zip` and `<NAME>.onnx` as the choice changes, and in the conversion summary. [Decision D25] |
 | Distance metric | `distance_metrics`, default `COSINE`. [Demo] **[Proposal]** under an Advanced disclosure. |
 | Lowercase input | `do_lower_case`, default true. [Demo] **[Proposal]** under Advanced. Should be prefilled from the model's tokenizer config when known. |
 | Languages | `languages`, default empty. [Demo] **[Proposal]** under Advanced. |
@@ -158,7 +168,7 @@ Quantized output differed from the reference embeddings in the demo's one tested
 - One conversion at a time. A second request returns 409.
 - Each job runs in its own **subprocess**. [Proposal] Cancel means killing the process, which actually stops a stuck export. (The v1.5 spec used a thread plus a flag, which cannot interrupt a long OML4Py call.) Partial files are removed on cancel or failure.
 - Steps shown in the progress screen: check, download, load, convert, validate, package. Logs stream to the UI over Server-Sent Events.
-- Validation runs the produced `.onnx` through `onnx.checker` and a smoke inference with `onnxruntime`, checking output shape `[1, dimensions]`. [Proposal] Custom ops in the Oracle-augmented graph may need `onnxruntime-extensions`, which the image ships. [Oracle docs] Whether smoke inference works locally is **[Unverified]**.
+- Validation runs the produced `.onnx` (or the `.onnx` inside the archive, extracted to a temporary folder) through `onnx.checker` and a smoke inference with `onnxruntime`, checking output shape `[1, dimensions]`. The checker is given the **file path**, not the loaded model, so external weight files (`<NAME>_0.data`) are found next to the graph; the first build checked the in-memory model, looked for the weights in the working directory, and wrongly rejected the real output above. The smoke test also reports the output vector's length; with normalization requested and a length that is not about 1, the log shows a WARN (D26). Custom ops in the Oracle-augmented graph may need `onnxruntime-extensions`, which the image ships. [Oracle docs] Whether smoke inference works locally is **[Unverified]**.
 
 ## 7. Output bundle
 
@@ -169,7 +179,7 @@ Zip file `<TARGET>_<timestamp>.zip` containing:
 - `README.md`
 - `manifest.json` (source model id and revision, parameters including the external-data choice, artifact file name, dimensions, size, SHA-256, tool version)
 
-The outer bundle is therefore a zip that contains an inner zip whenever external data is on, which is the default.
+The outer bundle is therefore a zip that contains an inner zip whenever external data is on, which is the default. The **download is always the outer `.zip`**, whichever model file is inside; the Configure screen's Output model file field names the inner model file and a hint line names the bundle (D25).
 
 **SQL depends on the artifact.**
 
@@ -185,12 +195,13 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Screen | Archetype | Notes |
 |---|---|---|
 | Model | Master-detail (mockup "Models") | Id entry, featured shortcuts, verdict and checks list, Configure action (disabled when Not eligible). |
-| Configure | Form | Section 6.2 fields, live bundle preview. |
+| Configure | Form | Section 6.2 fields, live conversion summary. Read-only Output model file field follows the External data choice, with the bundle name beneath it. |
 | Progress | Operational view | Steps, log tail, Cancel. |
-| Success | Brief | Download, verification band, SQL preview, next steps, and a database import action (disabled by default). |
+| Success | Brief | Download, verification band (smoke test result, dimensions, output norm with an honest note, D26), SQL preview, next steps, and a database import action (disabled by default). |
 | History | Dashboard | Past jobs, status, download, log. Retention fixed at 5 bundles. |
 | Settings | Form | HF token, proxy, theme, database import (off by default, plus connection details when on). |
 
+- On the Model screen's report, checks that block or warn are drawn as boxed rows (red with a "Blocks conversion" tag, yellow with a "Warning" tag), listed before the checks that passed, so the reason a model is not eligible cannot be missed. The tag text means colour is not the only cue. (Owner request after `Qwen/Qwen3-Embedding-8B` came back Not eligible with an easily missed reason: its tokenizer class `Qwen2Tokenizer` is not in any family Oracle documents.)
 - Light theme default, dark toggle, as in the mockup. Tokens are the mockup's CSS variables, ported directly.
 - Oracle oval-O logo from the mockup's embedded SVG, also as favicon.
 - Footer text kept from the mockup. [Decision D8]
@@ -233,14 +244,15 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 ## 12. References
 
 - Oracle, ONNX pipeline models, text embedding: https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/onnx-pipeline-models-text-embedding.html
-- Oracle, OML4Py client container: https://docs.oracle.com/en/database/oracle/machine-learning/oml4py/2-23ai/mlpug/install-oml4py-client-container.html
+- Oracle, OML4Py client install for Linux on-premises databases: https://docs.oracle.com/en/database/oracle/machine-learning/oml4py/2-23ai/mlpug/install-oml4py-client-linux-premises-databases.html
+- Oracle, OML4Py client container (fallback): https://docs.oracle.com/en/database/oracle/machine-learning/oml4py/2-23ai/mlpug/install-oml4py-client-container.html
 - Demo repo: https://github.com/NoSQLKnowHow/hf-to-onnx-oracle-demo
 
 ## 13. Corrections to the v1.5 spec
 
 | v1.5 said | Now |
 |---|---|
-| Base image `oml4py-client:2.1`, Python 3.12 | `oml4py-client:2.1.1.0.0`, Python 3.13.5 |
+| Base image `oml4py-client:2.1`, Python 3.12 | Plain Python 3.13 base, with the OML4Py 2.1.1 client installed from Oracle's downloaded zip (D23). The registry image `oml4py-client:2.1.1.0.0` (Python 3.13.5) is only a fallback. |
 | Editable ONNX opset, default 14 | Fixed at 17, not a user setting |
 | Size thresholds 800 and 950 MB | Oracle recommends quantization above 400 MB. Other thresholds are unsourced. |
 | `ONNXPipelineModels` / `EmbeddingModel` | `ONNXPipeline` / `ONNXPipelineConfig` |
@@ -252,22 +264,27 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Telemetry on by default to a placeholder URL | Removed from v1 (stub only) |
 | Eligibility from architecture and pooling heuristics | Tokenizer family from Oracle's docs is the gate |
 
-## 14. Open items to verify in the OML4Py container
+## 14. Open items to verify with a real OML4Py client
 
-0. How OML4Py's custom-code approval prompt can be answered non-interactively, and whether packages such as `einops` can be provided (section 5.5).
-1. Output of `ONNXPipelineConfig.show_templates()`, `show_preconfigured()` and `help(from_template)`.
-2. Which HF tokenizer classes OML4Py accepts, to build the class-to-family table.
-3. Whether `export2file` with `use_external_data=true` really yields the zip layout the demo's importer expects (one graph, one `*_external_data.json`, named data groups), and what `LOAD_ONNX_MODEL` accepts for each layout.
+A. **RESOLVED (2026-12-02): yes.** The self-contained build completed on the owner's Oracle Linux machine, and the build's last step is the `ONNXPipeline` import. *Original question:* **Does Oracle's manual client install include the ONNX pipeline?** Does `from oml.utils import ONNXPipeline, ONNXPipelineConfig` work after installing `oml-2.1.1-cp313-cp313-linux_x86_64.whl` on Python 3.13 (D23)? The build checks this and fails clearly if not; the answer decides whether the registry-image fallback can be removed.
+B. **Partly resolved:** `import oml` and `ONNXPipelineConfig.show_preconfigured()` work **without** Instant Client. Whether a conversion needs it is still unknown. *Original question:* does `import oml` and a conversion need Oracle Instant Client, or only database connections?
+C. **Partly resolved:** it installs cleanly next to Oracle's pinned libraries and imports as UID 10001. Writing to `/data` during a conversion is untested. *Original question:* does the wheel install cleanly next to Oracle's pinned libraries (`backend/requirements-oml4py.txt`), and does it run as an unprivileged user with only `/data` writable?
+0. **Partly resolved (2026-12-02):** the custom-code approval prompt *is* answered by feeding `y` to the worker's stdin; a real run printed the prompt, went on to execute the model's code and failed only on a missing package (`einops`, now added). Still unknown: whether a full Nomic conversion then succeeds, and what other packages custom-code models need.
+1. **RESOLVED (2026-12-02).** Output of `show_templates()`, `show_preconfigured()` (38 models) and `help(from_template)` was captured on the real client and is stored as a test snapshot.
+2. **Partly resolved.** The class-to-family table now covers every text and CLIP model on OML4Py's preconfigured list. Classes outside that list stay unmapped until evidence arrives.
+3. **Partly resolved.** `export2file` with `use_external_data=true` yields a zip with `<NAME>.onnx`, `<NAME>_0.data` and `*_external_data.json` (observed with `all-MiniLM-L12-v2`). Still unknown: what `LOAD_ONNX_MODEL` accepts for each layout, and the single-file layout on the real client.
 4. Whether pooling other than mean and FP16 are usable.
-5. Whether FastAPI, uvicorn and httpx are present, and the image's default user and pip index.
-6. Whether local `onnxruntime` smoke inference works on the augmented graph.
+5. (Resolved by D23: the image is our own, so the user, pip index and our dependencies are ours.)
+6. Whether local `onnxruntime` smoke inference works on the augmented graph (needs a run on the fixed build: result PASS or SKIPPED with a reason).
+6a. Whether the Normalize post-processor is applied (`mean_pooling,mean_pooling` in the summary); the smoke test's output norm will show it (D26).
 7. The project license, to be chosen before the repo or image is shared (no LICENSE file exists today). [Decision D22]
 
 ## 15. Acceptance criteria (v1)
 
-- `docker build` from the repo URL succeeds after Oracle registry login, and the container starts with the UI reachable on `127.0.0.1:7860` using the printed token.
+- `docker compose up --build` (or `podman-compose`, or `docker build` / `podman build`) from a clone succeeds once Oracle's client zip is in `vendor/` (no Oracle registry login), and the container starts with the UI reachable on `127.0.0.1:7860` using the printed token.
 - A model with an unsupported tokenizer shows Not eligible with the reason, and Configure cannot be reached.
-- A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains the model artifact (`.onnx` or `.zip`, matching the External data setting) plus `load_model.sql`, `README.md` and `manifest.json`. Both settings are tested.
+- A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains the model artifact (`.onnx` or `.zip`, matching the External data setting) plus `load_model.sql`, `README.md` and `manifest.json`. Both settings are tested. The Configure screen's Output model file field shows `.zip` or `.onnx` to match the External data choice, and the default target name uses only the part of the model id after the slash (D24, D25).
+- The success screen says "L2 verified" only when the measured output norm is about 1 and normalization was on; otherwise it shows what was measured, and the log carries a WARN (D26).
 - Cancel stops a running conversion within a few seconds and leaves no partial output.
 - A second concurrent conversion returns 409.
 - A model that needs custom code cannot be converted unless the opt-in is ticked, and the opt-in is recorded in the job and manifest.
@@ -277,3 +294,59 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - Database import is disabled on a fresh install: the UI action is disabled and the API refuses with a "disabled" error. When enabled and given valid details, it imports the artifact under a staging name, validates the embedding dimension, and renames it into place. (Owner-verified, since it needs a database.)
 - Security checks in section 9.1 pass in CI with no high or critical findings.
 - The bundle loads into Oracle AI Database via the generated SQL and returns an embedding of the expected dimension. (Owner-verified, since it needs a database.)
+
+
+## 16. Implementation notes
+
+### 16.1 What the build changed or found
+
+Findings from running the code against the real Hugging Face API, a real browser and a real container build.
+
+| Topic | What happened | What was done |
+|---|---|---|
+| Flagship model size | `BAAI/bge-base-en-v1.5` is **418 MB** on Hugging Face. The old mockup and spec said 208 MB. | Oracle's 400 MB guidance applies, so it shows "Eligible, review". Quantization still **defaults to None** (matches the demo); Int8 is only badged as recommended. |
+| Missing repos | Hugging Face answers **401** for a repo that does not exist, the same as for a gated one. | The message names both causes and the browser receives a 404. |
+| Licenses | The first license pattern let `cc-by-nc-*` (non-commercial) count as permissive. A test caught it. | Only `cc-by-<version>` and `cc-by-sa-<version>` are pre-approved. |
+| Tokenizer evidence | Real repos declare classes such as `BertTokenizer`, `XLMRobertaTokenizer`, `RobertaTokenizer`, `GPT2Tokenizer`, `T5Tokenizer`, `MPNetTokenizer` and the ambiguous `PreTrainedTokenizerFast`. CLIP repos may declare no class at all. | The table first mapped only unambiguous classes. **The real client then showed it was too strict:** of the 27 text/CLIP models on OML4Py's own preconfigured list, 25 passed, but `all-mpnet-base-v2` (`MPNetTokenizer`) and `distiluse-base-multilingual-cased-v2` (no class, `model_type: distilbert`) would have been rejected although Oracle validates them. Those classes are now accepted, labelled BERT (our inference), with the evidence written into the data file and a regression test over the whole snapshot (`tests/test_oml4py_evidence.py`). Electra, ALBERT, generic fast tokenizers and everything else stay **not eligible until evidence arrives**. |
+| Smoke test on the default path | With External data on (the default), the first build never ran inference, so dimensions were only an estimate. | The archive is now extracted and run through onnxruntime on a best-effort basis. Layout acceptance is still unverified for real OML4Py output. |
+| Dockerfile | `ARG` used in a later `FROM` must be declared before the first `FROM`. The first build failed on it. | Fixed. The image now builds, runs as UID 10001, passes all checks in `scripts/container-smoke.sh`, and also runs with `--read-only`. |
+| ONNX checker on external data | The first build ran `onnx.checker` on the loaded model, so it looked for `<NAME>_0.data` in the working directory and rejected valid OML4Py output ("onnx checker rejected the graph"). The owner's real `all-MiniLM-L12-v2` run exposed it; the mock converter had written no external weights, so no test saw it. | The checker now gets the graph's file path. The mock converter writes real external weights, and a test fails with the owner's exact error if the old call returns (checked by mutation). |
+| Normalization unknown | The real pipeline summary says `mean_pooling,mean_pooling`, and the success screen always printed "L2 verified" under the output norm. | Honest label and WARN (D26), with tests on both sides. |
+| Custom-code run | Converting `nomic-ai/nomic-embed-text-v1.5` failed for a missing package (`einops`), and the log first claimed the model had loaded. | `einops` added, log messages corrected, tokenizer check pinned to the reviewed revision. |
+| Bind address | A default of `0.0.0.0` in code is a finding for scanners and a footgun outside Docker. | Code defaults to `127.0.0.1`. The image sets `0.0.0.0`; the documented run command publishes on loopback only. |
+
+### 16.2 Deviations from the sections above
+
+- **Steps.** Five steps, not the eight in the mockup: eligibility check, build pipeline and check the tokenizer (dry run), download, convert and export, validate, package. OML4Py does the download, load and augmentation together inside `export2file`, so finer steps would be invented.
+- **Hugging Face token and custom code.** The token is passed to the converter **unless** custom model code is allowed for that job; then it is withheld. Spec 5.5 wanted download in the parent process; that needs OML4Py to accept a local path, which is unverified. As a result, gated models that also need custom code cannot be converted.
+- **Revision pinning is partial.** The tokenizer check is pinned to the revision the eligibility check reviewed (bandit's B615 rule flagged the unpinned version). OML4Py downloads the model itself inside `export2file` and cannot be forced to use a revision, so for custom code the model files may differ from what was reviewed. The reviewed revision is recorded in the manifest.
+- **Environment for the converter** is the app's environment minus anything matching TOKEN, PASSWORD, SECRET, CREDENTIAL, API_KEY, WALLET or TNS_ADMIN (a deny-list, because OML4Py may need variables an allow-list would drop).
+- **Custom-code prompt.** When the opt-in is ticked, the worker's stdin is fed `y` lines so transformers' approval prompts are answered. **Observed working** on the real client (see open item 0).
+- **Preconfigured badge.** Read at startup by a subprocess that calls `ONNXPipelineConfig.show_preconfigured()`. Until that works (it needs OML4Py), no model is labelled preconfigured.
+- **Settings storage.** The Hugging Face token is stored in `settings.json` (mode 0600) on the data volume, masked in every API response.
+- **Telemetry.** Removed. No stub module was added: an unused file with nothing behind it would only be dead code.
+- **Default target name.** From the part after the slash only (D24). Spec 6.2 and the v1.5 spec derived it from the whole id.
+- **Output field.** The read-only field on Configure names the model file inside the bundle, not the bundle (D25). Earlier builds showed the bundle name with a fixed `.zip`.
+
+### 16.3 Verification status
+
+| Verified here | How |
+|---|---|
+| Eligibility rules, security layer, job lifecycle, cancel-by-kill, retention, bundles, importer SQL flow (fake cursor) | 238 backend tests |
+| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 31 frontend tests |
+| Full flow in a real browser: login, eligibility against the real Hugging Face API, Configure, progress, success, download, history, settings, dark theme, no CSP violations | Playwright run against the server running as an unprivileged user |
+| Image builds, non-root, one port, no capabilities, read-only root filesystem, health check, `--user 0` refused | Docker build on a stand-in base plus `scripts/container-smoke.sh` |
+| **On the owner's Oracle Linux machine (Podman, SELinux enforcing), 2026-12-02:** the build installs Oracle's real OML4Py 2.1.1 client from the downloaded zip, `ONNXPipeline` and `ONNXPipelineConfig` import, the client runs as UID 10001, `show_templates()` returns `image_convnext, image_vit, multimodal_clip, text` and `show_preconfigured()` returns 38 models | The owner ran the build and the probe command. Found on the way: a bind mount unreadable under SELinux (fixed) and a harmless Matplotlib warning because the app user has no home folder (fixed with `MPLCONFIGDIR`). `oml.automl` and `oml.mlx` also print an "import failed" warning; they are not used by the ONNX pipeline. |
+| **A real conversion through OML4Py on the owner's machine, 2026-12-02:** `sentence-transformers/all-MiniLM-L12-v2` ran to completion and wrote the external-data zip (graph, `_0.data`, `*_external_data.json`); the app's validation then rejected it because of the checker bug above, since fixed | The owner's job log. The fixed build still has to be run on the real client. |
+| Lint and security tooling | `ruff`, `bandit` (0 findings, 2 justified suppressions), `pip-audit` and `npm audit` (0 vulnerabilities), secret scan |
+
+| **Needs your environment** | Why it cannot be checked here |
+|---|---|
+| A full real conversion through the fixed app: validation, smoke test PASS or SKIPPED, the measured output norm, the bundle contents, and the single-file layout | Needs Oracle's real client, which cannot be downloaded here (licensed); the owner is retrying on the fixed build |
+| Whether a conversion needs Oracle Instant Client, and whether it works with only `/data` writable | Needs a real conversion on the owner's machine |
+| `show_preconfigured()` contents and which tokenizer classes OML4Py accepts (to grow the mapping table) | Same |
+| The custom-code approval mechanism | Same |
+| Database import and the generated SQL against a real Autonomous Database | No database here |
+| Whether onnxruntime can run an Oracle-augmented graph locally (custom tokenizer ops) | Needs a real OML4Py output |
+
+Nothing in the second table has been guessed into working: where the code depends on it, the code reports a clear error or skips with a stated reason.

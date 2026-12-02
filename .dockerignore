@@ -1,0 +1,21 @@
+.git
+.github
+docs
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+backend/tests
+frontend/src/**/*.test.ts
+frontend/src/**/*.test.tsx
+*.onnx
+*.zip
+data
+wallet
+.env
+
+# Oracle's OML4Py client download is a build input (see vendor/README.md); never let a broad pattern above drop it.
+!vendor/*.zip
+!vendor/client
+!vendor/client/**

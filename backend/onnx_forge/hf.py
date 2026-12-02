@@ -1,0 +1,104 @@
+"""Minimal Hugging Face Hub client. Talks only to huggingface.co (or the user's proxy).
+
+Responses are untrusted input: bodies are size-capped and parsed defensively.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from .names import REVISION_RE, valid_model_id
+
+HF_BASE = "https://huggingface.co"
+MAX_FILE_BYTES = 2 * 1024 * 1024  # small JSON config files only
+USER_AGENT = "onnx-forge"
+# Hugging Face answers 401 for a repo that does not exist exactly as it does for a gated one, so say both.
+NO_ACCESS = (
+    "Hugging Face did not give access to this model. It may not exist (check the spelling), "
+    "or it may be gated or private; for those, add an access token in Settings."
+)
+
+
+class HFError(Exception):
+    def __init__(self, code: str, message: str, status: int = 502) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status
+
+
+class HFClient:
+    def __init__(
+        self,
+        token: str | None = None,
+        proxy: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        timeout: float = 15.0,
+    ) -> None:
+        headers = {"User-Agent": USER_AGENT}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        self._client = httpx.AsyncClient(
+            base_url=HF_BASE,
+            headers=headers,
+            timeout=timeout,
+            follow_redirects=True,
+            proxy=proxy or None,
+            transport=transport,
+        )
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def model_info(self, model_id: str) -> dict[str, Any]:
+        if not valid_model_id(model_id):
+            raise HFError("invalid_model_id", "That is not a valid Hugging Face model id.", 422)
+        try:
+            resp = await self._client.get(f"/api/models/{quote(model_id, safe='/')}", params={"blobs": "true"})
+        except httpx.HTTPError as exc:
+            raise HFError("hf_unreachable", f"Could not reach Hugging Face ({type(exc).__name__}).") from exc
+        if resp.status_code in (401, 403):
+            raise HFError("hf_no_access", NO_ACCESS, 404)
+        if resp.status_code == 404:
+            raise HFError("hf_not_found", "Model not found on Hugging Face.", 404)
+        if resp.status_code != 200:
+            raise HFError("hf_error", f"Hugging Face answered with status {resp.status_code}.")
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise HFError("hf_bad_response", "Hugging Face sent an unreadable response.") from exc
+        if not isinstance(data, dict):
+            raise HFError("hf_bad_response", "Hugging Face sent an unexpected response.")
+        return data
+
+    async def file_json(self, model_id: str, filename: str, revision: str) -> dict[str, Any] | None:
+        """Fetch a small JSON file at a pinned revision. Returns None if it does not exist."""
+        if not valid_model_id(model_id) or not REVISION_RE.fullmatch(revision):
+            raise HFError("invalid_request", "Invalid model id or revision.", 422)
+        if "/" in filename or ".." in filename:
+            raise HFError("invalid_request", "Invalid file name.", 422)
+        url = f"/{quote(model_id, safe='/')}/resolve/{revision}/{quote(filename)}"
+        try:
+            async with self._client.stream("GET", url) as resp:
+                if resp.status_code == 404:
+                    return None
+                if resp.status_code in (401, 403):
+                    raise HFError("hf_no_access", NO_ACCESS, 404)
+                if resp.status_code != 200:
+                    raise HFError("hf_error", f"Hugging Face answered with status {resp.status_code}.")
+                buf = bytearray()
+                async for chunk in resp.aiter_bytes():
+                    buf.extend(chunk)
+                    if len(buf) > MAX_FILE_BYTES:
+                        raise HFError("hf_bad_response", f"{filename} is larger than expected.")
+        except httpx.HTTPError as exc:
+            raise HFError("hf_unreachable", f"Could not reach Hugging Face ({type(exc).__name__}).") from exc
+        try:
+            data = json.loads(bytes(buf))
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None

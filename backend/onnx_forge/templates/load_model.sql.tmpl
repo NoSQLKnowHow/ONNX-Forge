@@ -1,0 +1,52 @@
+-- ============================================================
+-- ONNX Forge generated SQL
+-- Model:     $target_name
+-- Source:    $model_id @ $revision
+-- Generated: $generated_at
+-- ============================================================
+-- NOT YET VERIFIED against a live database. Read it, adjust it, then run it.
+-- Two variants follow. Uncomment the one that applies to you.
+
+-- 1. Optional: remove an existing model with the same name.
+-- BEGIN
+--   DBMS_VECTOR.DROP_ONNX_MODEL(model_name => '$target_name', force => TRUE);
+-- END;
+-- /
+
+-- 2a. On-prem 23ai/26ai: load from a directory object.
+--     Prerequisite, run once as a privileged user:
+--       CREATE OR REPLACE DIRECTORY ONNX_DIR AS '/path/on/db/server/to/models';
+--       GRANT READ ON DIRECTORY ONNX_DIR TO <your_schema>;
+--     Copy $file_name into that directory first.
+--
+-- BEGIN
+--   DBMS_VECTOR.LOAD_ONNX_MODEL(
+--     directory  => 'ONNX_DIR',
+--     file_name  => '$file_name',
+--     model_name => '$target_name',
+--     metadata   => JSON('{"function":"embedding","embeddingOutput":"embedding","input":{"input":["DATA"]}}'));
+-- END;
+-- /
+
+-- 2b. Autonomous Database: load from Object Storage.
+--     Prerequisite: upload $file_name to OCI Object Storage and create a credential.
+--
+-- BEGIN
+--   DBMS_CLOUD.GET_OBJECT(
+--     credential_name => '<your_credential>',
+--     object_uri      => '<object_storage_uri>/$file_name',
+--     directory_name  => 'DATA_PUMP_DIR');
+--   DBMS_VECTOR.LOAD_ONNX_MODEL(
+--     directory  => 'DATA_PUMP_DIR',
+--     file_name  => '$file_name',
+--     model_name => '$target_name',
+--     metadata   => JSON('{"function":"embedding","embeddingOutput":"embedding","input":{"input":["DATA"]}}'));
+-- END;
+-- /
+
+-- 3. Grant use of the model to an application schema (edit first).
+-- GRANT SELECT ON MINING MODEL $target_name TO <your_schema>;
+
+-- 4. Smoke test: this should return a vector of $dimensions_text dimensions.
+SELECT VECTOR_EMBEDDING($target_name USING 'Hello, Oracle AI Database' AS DATA) AS embedding
+FROM dual;

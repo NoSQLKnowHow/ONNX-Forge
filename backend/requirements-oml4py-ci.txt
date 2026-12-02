@@ -1,0 +1,2 @@
+# Intentionally empty. CI points OML4PY_REQUIREMENTS at this file, together with a clearly labelled STUB client zip,
+# to test the Dockerfile's unzip, install, import-check and cleanup steps without downloading torch or any Oracle file.
