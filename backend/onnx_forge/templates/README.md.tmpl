@@ -1,0 +1,44 @@
+# $target_name
+
+Converted by ONNX Forge from `$model_id` (revision `$revision`).
+$mock_notice
+## What is in this bundle
+
+| File | What it is |
+|---|---|
+| `$file_name` | The model artifact, exactly as OML4Py produced it. $artifact_note |
+| `load_model.sql` | SQL to load the model into Oracle AI Database. |
+| `manifest.json` | Machine-readable record of the source, settings and checksums. |
+| `README.md` | This file. |
+
+SHA-256 of `$file_name`: `$artifact_sha256`
+
+## Conversion settings
+
+| Setting | Value |
+|---|---|
+| Max sequence length | $max_sequence_length tokens |
+| Pooling | mean |
+| L2 normalization | $normalize |
+| Quantization | $quantization |
+| External data | $external_data |
+| Distance metric | $distance_metric |
+| Lowercase input | $do_lower_case |
+| Dimensions | $dimensions_text |
+| Tokenizer | $tokenizer_text |
+| ONNX opset | 17 (fixed by OML4Py) |
+$custom_code_note
+## Loading it
+
+$load_instructions
+
+## Source model license
+
+Declared license: `$license`. ONNX Forge passes the license identifier through; read the model card on
+Hugging Face before you rely on the model: https://huggingface.co/$model_id
+
+## Notes
+
+- Quantization changes embeddings slightly. Compare against the original model on your own data.
+- Replacing a model in the database does not re-embed vectors you already stored. Re-embed them with the new model.
+- Generated $generated_at by ONNX Forge $tool_version. This is an independent project, not endorsed by Oracle.

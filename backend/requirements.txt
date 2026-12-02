@@ -1,0 +1,6 @@
+# Runtime dependencies installed on top of Oracle's OML4Py client image.
+# The image already pins torch, transformers, onnx, onnxruntime and sentencepiece;
+# do not add them here. Versions below are minimums with an upper bound on the major.
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+httpx>=0.27,<1

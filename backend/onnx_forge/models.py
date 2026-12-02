@@ -1,0 +1,75 @@
+"""Request schemas. Everything user-supplied is validated here before it can reach a path, URL or SQL."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from .names import LANG_RE, valid_model_id, valid_target_name
+
+DISTANCE_METRICS = ("COSINE", "DOT", "EUCLIDEAN", "EUCLIDEAN_SQUARED", "MANHATTAN")
+MAX_SEQUENCE_LIMIT = 8192
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class EligibilityRequest(Strict):
+    model_id: str = Field(min_length=1, max_length=200)
+
+    @field_validator("model_id")
+    @classmethod
+    def _id(cls, v: str) -> str:
+        if not valid_model_id(v):
+            raise ValueError("invalid model id")
+        return v
+
+
+class ConversionRequest(Strict):
+    model_id: str = Field(min_length=1, max_length=200)
+    target_name: str = Field(min_length=1, max_length=128)
+    max_sequence_length: int = Field(ge=1, le=MAX_SEQUENCE_LIMIT)
+    normalize: bool = True
+    quantization: Literal["none", "int8"] = "none"
+    external_data: bool = True  # owner decision D11
+    distance_metric: Literal["COSINE", "DOT", "EUCLIDEAN", "EUCLIDEAN_SQUARED", "MANHATTAN"] = "COSINE"
+    do_lower_case: bool = True
+    languages: list[str] = Field(default_factory=list, max_length=20)
+    smoke_text: Annotated[str, StringConstraints(min_length=1, max_length=500)] = "Hello, Oracle AI Database"
+    trust_remote_code: bool = False
+
+    @field_validator("model_id")
+    @classmethod
+    def _id(cls, v: str) -> str:
+        if not valid_model_id(v):
+            raise ValueError("invalid model id")
+        return v
+
+    @field_validator("target_name")
+    @classmethod
+    def _target(cls, v: str) -> str:
+        if not valid_target_name(v):
+            raise ValueError("invalid Oracle model name")
+        return v
+
+    @field_validator("languages")
+    @classmethod
+    def _langs(cls, v: list[str]) -> list[str]:
+        for item in v:
+            if not LANG_RE.fullmatch(item):
+                raise ValueError("invalid language code")
+        return v
+
+
+class SettingsPatch(Strict):
+    theme: Literal["light", "dark"] | None = None
+    proxy_url: str | None = Field(default=None, max_length=300)
+    hf_token: str | None = Field(default=None, max_length=200)
+    db_import: dict | None = None
+
+
+class ImportRequest(Strict):
+    password: str = Field(min_length=1, max_length=256)
+    wallet_password: str | None = Field(default=None, max_length=256)

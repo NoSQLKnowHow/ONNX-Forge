@@ -1,0 +1,244 @@
+from __future__ import annotations
+
+import json
+import time
+import zipfile
+from io import BytesIO
+
+from .conftest import REPOS, FakeHF, convert_body, wait_for
+
+
+def test_session_reports_mock(client):
+    s = client.get("/api/session").json()
+    assert s["mock"] is True
+    assert s["db_import_enabled"] is False  # owner decision D10: off by default
+
+
+def test_settings_never_return_secrets(client):
+    r = client.patch("/api/settings", json={"hf_token": "hf_abcdefghijklmnopqrstuvwxyz", "proxy_url": "http://proxy.local:3128"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["hf_token_set"] is True
+    assert "hf_abcdefghijklmnopqrstuvwxyz" not in json.dumps(body)
+    assert "hf_abcdefghijklmnopqrstuvwxyz" not in json.dumps(client.get("/api/settings").json())
+    cleared = client.patch("/api/settings", json={"hf_token": ""}).json()
+    assert cleared["hf_token_set"] is False
+
+
+def test_settings_validation(client):
+    assert client.patch("/api/settings", json={"theme": "neon"}).status_code == 422
+    assert client.patch("/api/settings", json={"proxy_url": "ftp://x"}).status_code == 422
+    assert client.patch("/api/settings", json={"proxy_url": "javascript:alert(1)"}).status_code == 422
+    assert client.patch("/api/settings", json={"hf_token": "has space"}).status_code == 422
+    assert client.patch("/api/settings", json={"db_import": {"enabled": "yes"}}).status_code == 422
+    assert client.patch("/api/settings", json={"bogus": 1}).status_code == 422
+
+
+def test_settings_file_is_private(client, config):
+    client.patch("/api/settings", json={"hf_token": "hf_secret_value_123"})
+    assert oct(config.settings_path.stat().st_mode & 0o777) == "0o600"
+
+
+def test_featured_list(client):
+    models = client.get("/api/featured").json()["models"]
+    assert len(models) == 5
+    assert all("/" in m["id"] for m in models)
+
+
+def test_eligibility_endpoint(client):
+    ok = client.post("/api/eligibility", json={"model_id": "BAAI/bge-base-en-v1.5"}).json()
+    assert ok["verdict"] == "eligible"
+    assert ok["preconfigured"] is None  # unknown without OML4Py; never guessed
+    bad = client.post("/api/eligibility", json={"model_id": "sentence-transformers/all-mpnet-base-v2"}).json()
+    assert bad["verdict"] == "not_eligible"
+    assert client.post("/api/eligibility", json={"model_id": "nope/nothing"}).status_code == 404
+
+
+def test_full_conversion_lifecycle(client, config):
+    r = client.post("/api/conversions", json=convert_body())
+    assert r.status_code == 202, r.text
+    job = r.json()
+    assert job["mock"] is True
+    done = wait_for(client, job["id"], {"completed", "failed"})
+    assert done["status"] == "completed", done.get("error")
+    assert [s["status"] for s in done["steps"]] == ["done"] * 5
+    res = done["result"]
+    assert res["bundle_name"].startswith("BGE_BASE_") and res["bundle_name"].endswith(".zip")
+    assert res["artifact_name"] == "BGE_BASE.zip"  # external data is the default (D11) and kept as created (D12)
+    assert res["smoke"]["status"] == "skipped"  # mock output is never smoke-tested
+
+    # Download via single-use ticket
+    t = client.post(f"/api/conversions/{job['id']}/download-ticket").json()["ticket"]
+    anon = client.__class__(client.app, base_url="http://localhost")
+    d = anon.get(f"/api/download/{t}")
+    assert d.status_code == 200
+    assert "attachment" in d.headers["content-disposition"]
+    with zipfile.ZipFile(BytesIO(d.content)) as z:
+        assert sorted(z.namelist()) == ["BGE_BASE.zip", "README.md", "load_model.sql", "manifest.json"]
+        manifest = json.loads(z.read("manifest.json"))
+        inner = zipfile.ZipFile(BytesIO(z.read("BGE_BASE.zip")))  # the artifact is untouched, still a zip
+        assert any(n.endswith("_external_data.json") for n in inner.namelist())
+    assert manifest["mock"] is True
+    assert manifest["parameters"]["external_data"] is True
+    assert "MOCK OUTPUT" in zipfile.ZipFile(BytesIO(d.content)).read("README.md").decode()
+    assert anon.get(f"/api/download/{t}").status_code == 404  # tickets are single use
+
+
+def test_single_onnx_when_external_data_off(client):
+    job = client.post("/api/conversions", json=convert_body(external_data=False, target_name="PLAIN")).json()
+    done = wait_for(client, job["id"], {"completed", "failed"})
+    assert done["status"] == "completed", done.get("error")
+    assert done["result"]["artifact_name"] == "PLAIN.onnx"
+    assert done["result"]["smoke"]["status"] == "skipped"
+
+
+def test_events_stream_and_replay(client):
+    job = client.post("/api/conversions", json=convert_body()).json()
+    with client.stream("GET", f"/api/conversions/{job['id']}/events") as s:
+        assert s.headers["content-type"].startswith("text/event-stream")
+        events = [json.loads(line[6:]) for line in s.iter_lines() if line.startswith("data: ")]
+    assert events[-1]["type"] == "done" and events[-1]["status"] == "completed"
+    assert [e["seq"] for e in events] == sorted(e["seq"] for e in events)
+    assert any(e["type"] == "log" and e["level"] == "WARN" for e in events)  # the mock warning
+    with client.stream("GET", f"/api/conversions/{job['id']}/events?after={events[2]['seq']}") as s:
+        later = [json.loads(line[6:]) for line in s.iter_lines() if line.startswith("data: ")]
+    assert later and later[0]["seq"] == events[3]["seq"]
+
+
+def test_second_conversion_gets_409(client, config):
+    first = client.post("/api/conversions", json=convert_body()).json()
+    second = client.post("/api/conversions", json=convert_body(target_name="OTHER"))
+    assert second.status_code == 409
+    assert second.json()["error"]["code"] == "conversion_running"
+    wait_for(client, first["id"], {"completed", "failed"})
+    assert client.post("/api/conversions", json=convert_body(target_name="OTHER")).status_code == 202
+
+
+def test_cancel_stops_the_worker_and_cleans_up(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from onnx_forge.app import create_app
+
+    from .conftest import TOKEN, make_config
+
+    cfg = make_config(tmp_path, ONNX_FORGE_MOCK_DELAY="30")
+    with TestClient(
+        create_app(cfg, hf_factory=lambda _s: FakeHF(REPOS)),
+        base_url="http://localhost",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    ) as c:
+        job = c.post("/api/conversions", json=convert_body()).json()
+        time.sleep(1.0)
+        assert c.post(f"/api/conversions/{job['id']}/cancel").status_code == 200
+        done = wait_for(c, job["id"], {"cancelled", "failed", "completed"}, timeout=15)
+        assert done["status"] == "cancelled"
+        assert not (cfg.jobs_dir / job["id"] / "work").exists()
+        assert list(cfg.outputs_dir.iterdir()) == []
+        assert c.post(f"/api/conversions/{job['id']}/cancel").status_code == 409  # nothing running now
+        assert c.post("/api/conversions", json=convert_body()).status_code == 202  # a new one can start
+
+
+def test_not_eligible_is_refused_server_side(client):
+    r = client.post("/api/conversions", json=convert_body(model_id="sentence-transformers/all-mpnet-base-v2"))
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "not_eligible"
+    assert client.get("/api/conversions").json()["jobs"] == []
+
+
+def test_custom_code_requires_explicit_opt_in(client):
+    body = convert_body(model_id="nomic-ai/nomic-embed-text-v1.5", target_name="NOMIC")
+    r = client.post("/api/conversions", json=body)
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "custom_code_opt_in_required"
+    ok = client.post("/api/conversions", json={**body, "trust_remote_code": True})
+    assert ok.status_code == 202
+    assert ok.json()["request"]["trust_remote_code"] is True
+    wait_for(client, ok.json()["id"], {"completed", "failed"})
+
+
+def test_opt_in_is_not_granted_when_not_needed(client):
+    job = client.post("/api/conversions", json=convert_body(trust_remote_code=True)).json()
+    assert job["request"]["trust_remote_code"] is False
+    wait_for(client, job["id"], {"completed", "failed"})
+
+
+def test_request_validation(client):
+    for bad in (
+        {"target_name": "lower"}, {"target_name": "A;DROP TABLE"}, {"max_sequence_length": 0}, {"max_sequence_length": 99999},
+        {"quantization": "fp16"}, {"distance_metric": "HAMMING"}, {"languages": ["en; rm"]}, {"model_id": "../x"},
+        {"smoke_text": ""},
+    ):  # fmt: skip
+        assert client.post("/api/conversions", json=convert_body(**bad)).status_code == 422, bad
+
+
+def test_delete_and_history(client, config):
+    job = client.post("/api/conversions", json=convert_body()).json()
+    done = wait_for(client, job["id"], {"completed"})
+    bundle = config.outputs_dir / done["result"]["bundle_name"]
+    assert bundle.is_file()
+    assert len(client.get("/api/conversions").json()["jobs"]) == 1
+    assert client.delete(f"/api/conversions/{job['id']}").status_code == 204
+    assert not bundle.exists()
+    assert client.get("/api/conversions").json()["jobs"] == []
+    assert client.get(f"/api/conversions/{job['id']}").status_code == 404
+
+
+def test_retention_keeps_five_bundles_and_marks_evicted(client, config):
+    ids = []
+    for i in range(7):
+        job = client.post("/api/conversions", json=convert_body(target_name=f"M{i}")).json()
+        wait_for(client, job["id"], {"completed", "failed"})
+        ids.append(job["id"])
+        time.sleep(1.05)  # bundle names carry a one-second timestamp
+    jobs = {j["id"]: j for j in client.get("/api/conversions").json()["jobs"]}
+    assert len(list(config.outputs_dir.glob("*.zip"))) == 5
+    assert [jobs[i]["bundle_deleted"] for i in ids] == [True, True, False, False, False, False, False]
+    assert jobs[ids[0]]["status"] == "completed"  # the record stays; History shows it as evicted
+    t = client.post(f"/api/conversions/{ids[0]}/download-ticket")
+    assert t.status_code == 404
+
+
+def test_restart_marks_interrupted_jobs_failed(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from onnx_forge.app import create_app
+    from onnx_forge.jobs import JobManager
+
+    from .conftest import TOKEN, make_config
+
+    cfg = make_config(tmp_path)
+    cfg.ensure_dirs()
+    JobManager(cfg)._store.write(
+        {"jobs": [{"id": "0" * 32, "created_at": "2026-01-01T00:00:00Z", "status": "running", "steps": []}]}
+    )
+    with TestClient(create_app(cfg), base_url="http://localhost", headers={"Authorization": f"Bearer {TOKEN}"}) as c:
+        job = c.get(f"/api/conversions/{'0' * 32}").json()
+    assert job["status"] == "failed"
+    assert job["error"]["code"] == "interrupted"
+
+
+def test_db_import_is_disabled_by_default(client):
+    job = client.post("/api/conversions", json=convert_body()).json()
+    wait_for(client, job["id"], {"completed"})
+    r = client.post(f"/api/conversions/{job['id']}/import", json={"password": "x"})
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "db_import_disabled"
+
+
+def test_db_import_refuses_mock_bundles(client):
+    job = client.post("/api/conversions", json=convert_body()).json()
+    wait_for(client, job["id"], {"completed"})
+    client.patch("/api/settings", json={"db_import": {"enabled": True, "dsn": "x_low", "user": "DEMO"}})
+    r = client.post(f"/api/conversions/{job['id']}/import", json={"password": "x"})
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "mock_job"
+
+
+def test_secrets_never_reach_the_job_record_or_log(client, config):
+    client.patch("/api/settings", json={"hf_token": "hf_TOPSECRETTOKENVALUE"})
+    job = client.post("/api/conversions", json=convert_body()).json()
+    wait_for(client, job["id"], {"completed"})
+    blob = json.dumps(client.get(f"/api/conversions/{job['id']}").json())
+    blob += (config.jobs_dir / job["id"] / "log.jsonl").read_text()
+    blob += config.jobs_path.read_text()
+    assert "TOPSECRET" not in blob
