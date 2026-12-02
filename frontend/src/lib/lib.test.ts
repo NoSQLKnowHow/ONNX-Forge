@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { parseSse } from "./api";
-import { bundleStamp, compactNumber, formatBytes, formatDuration, isLangCode, isModelId, longDuration, relativeTime, sanitizeTarget, TARGET_RE } from "./format";
+import { bundleStamp, compactNumber, formatBytes, formatDuration, isLangCode, isModelId, longDuration, normNote, relativeTime, sanitizeTarget, TARGET_RE } from "./format";
 import { parseRoute } from "./router";
 import { highlightSql } from "./sql";
 import { clearToken, loadToken, readTokenFromHash, saveToken } from "./token";
@@ -122,5 +122,22 @@ describe("SQL highlighting returns text, never HTML", () => {
   it("round-trips the original text exactly, including angle brackets", () => {
     const sql = "-- <script>alert(1)</script>\nSELECT '<img src=x onerror=1>' FROM dual;";
     expect(highlightSql(sql).map((s) => s.text).join("")).toBe(sql + "\n");
+  });
+});
+
+describe("the output-norm note is honest about what was measured", () => {
+  it("says L2 verified only when the length is 1.0 and normalization was requested", () => {
+    expect(normNote(1.0, true)).toEqual({ text: "L2 verified", ok: true });
+    expect(normNote(0.9996, true).ok).toBe(true);
+  });
+  it("does not claim verification when the length is wrong", () => {
+    const n = normNote(5.3, true);
+    expect(n.ok).toBe(false);
+    expect(n.text).not.toContain("verified");
+  });
+  it("handles normalization being off and an unmeasured output", () => {
+    expect(normNote(7.2, false)).toEqual({ text: "L2 off", ok: false });
+    expect(normNote(1.0, false).text).toBe("L2 off, unit length");
+    expect(normNote(undefined, true)).toEqual({ text: "not measured", ok: false });
   });
 });

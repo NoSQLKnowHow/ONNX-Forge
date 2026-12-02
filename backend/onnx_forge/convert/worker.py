@@ -76,6 +76,9 @@ def main(argv: list[str]) -> int:
         smoke = report["smoke"]
         if smoke["status"] == "failed":
             raise validate.ValidationError(f"Smoke test failed: {smoke.get('reason')}")
+        warning = validate.normalization_warning(req["normalize"], smoke)
+        if warning:
+            emit.log("WARN", warning)
         emit.step("validate", "done")
         emit.result(
             {

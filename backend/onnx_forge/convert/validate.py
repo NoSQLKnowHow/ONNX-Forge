@@ -49,10 +49,12 @@ def _try_onnx_check(graph_path: Path, log) -> None:
         log("WARN", "The onnx package is not available, so the graph checker was skipped.")
         return
     try:
-        model = onnx.load(str(graph_path), load_external_data=False)
-        onnx.checker.check_model(model)
+        # Give the checker the PATH, not a loaded model: it then looks for external weight files next to the graph.
+        # (An in-memory model makes it look in the current directory instead, which rejected a good real conversion.)
+        onnx.checker.check_model(str(graph_path))
     except Exception as exc:  # noqa: BLE001 - checker errors are many types; all mean "not valid"
-        raise ValidationError(f"onnx checker rejected the graph: {exc}") from exc
+        beside = ", ".join(sorted(p.name for p in graph_path.parent.iterdir())[:12])
+        raise ValidationError(f"onnx checker rejected the graph: {exc} (files next to the graph: {beside})") from exc
     log("OK", "ONNX graph passed the structural check.")
 
 
@@ -92,6 +94,19 @@ def _smoke_inference(graph_path: Path, text: str, log) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 - any runtime failure here is advisory
         log("WARN", f"Smoke inference could not run: {type(exc).__name__}: {str(exc)[:200]}")
         return {"status": "skipped", "reason": f"{type(exc).__name__}"}
+
+
+def normalization_warning(normalize_requested: bool, smoke: dict[str, Any]) -> str | None:
+    """Say so when L2 normalization was requested but the measured output vector is not unit length."""
+    if not normalize_requested or smoke.get("status") != "passed" or not isinstance(smoke.get("norm"), (int, float)):
+        return None
+    norm = float(smoke["norm"])
+    if abs(norm - 1.0) <= 0.01:
+        return None
+    return (
+        f"L2 normalization was requested, but the output vector's length is {norm}, not 1.0. "
+        "The converted model may not be normalizing; check the post-processing before relying on cosine distances."
+    )
 
 
 def validate_artifact(path: Path, *, external_data: bool, smoke_text: str, log, run_inference: bool = True) -> dict[str, Any]:

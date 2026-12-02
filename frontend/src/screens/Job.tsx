@@ -3,7 +3,7 @@ import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, Icon, MetricBand } from "../components/ui";
 import { api, ApiError, downloadBundle, streamEvents } from "../lib/api";
-import { clockTime, durationSeconds, formatBytes, formatDuration, longDuration } from "../lib/format";
+import { clockTime, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
 import type { Job, JobEvent } from "../lib/types";
@@ -207,6 +207,7 @@ function Success({ job }: { job: Job }) {
   const secs = durationSeconds(job.started_at, job.finished_at);
   const smoke = res.smoke;
   const measured = res.dimensions_source === "smoke_test";
+  const norm = normNote(smoke.status === "passed" ? smoke.norm : undefined, req.normalize);
   const download = async () => {
     setDlError(null);
     try {
@@ -259,7 +260,7 @@ function Success({ job }: { job: Job }) {
           <MetricBand
             items={[
               { label: "Dimensions", value: measured ? dimsText : `~${dimsText}`, sub: measured ? "measured" : res.dimensions_source === "mock" ? "placeholder value" : "estimated from config" },
-              { label: "Output norm", value: smoke.status === "passed" ? String(smoke.norm) : "-", sub: smoke.status === "passed" ? "L2 verified" : "not measured", ok: smoke.status === "passed" },
+              { label: "Output norm", value: smoke.status === "passed" ? String(smoke.norm) : "-", sub: norm.text, ok: norm.ok },
               { label: "Latency", value: smoke.status === "passed" ? <>{smoke.latency_ms}<span style={{ fontSize: 12 }}> ms</span></> : "-", sub: "CPU" },
               { label: "Smoke test", value: smoke.status === "passed" ? "PASS" : smoke.status === "failed" ? "FAIL" : "SKIPPED", sub: smoke.status === "skipped" ? smoke.reason : undefined, ok: smoke.status === "passed" },
             ]}

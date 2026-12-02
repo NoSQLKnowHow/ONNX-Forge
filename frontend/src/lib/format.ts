@@ -99,6 +99,14 @@ export function isLangCode(value: string): boolean {
   return /^[A-Za-z]{2,3}$/.test(lang) && (region === undefined || /^[A-Za-z0-9]{2,8}$/.test(region));
 }
 
+/** What to say under the measured output length. "L2 verified" only when it really is 1.0 and normalization was asked for. */
+export function normNote(norm: number | undefined, normalize: boolean): { text: string; ok: boolean } {
+  if (norm === undefined) return { text: "not measured", ok: false };
+  const unit = Math.abs(norm - 1) <= 0.01;
+  if (normalize) return unit ? { text: "L2 verified", ok: true } : { text: "expected 1.0: not normalized?", ok: false };
+  return { text: unit ? "L2 off, unit length" : "L2 off", ok: false };
+}
+
 export function sanitizeTarget(modelId: string, int8: boolean): string {
   const suffix = int8 ? "_INT8" : "";
   let base = modelId.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();
