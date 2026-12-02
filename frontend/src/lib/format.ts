@@ -107,6 +107,11 @@ export function normNote(norm: number | undefined, normalize: boolean): { text: 
   return { text: unit ? "L2 off, unit length" : "L2 off", ok: false };
 }
 
+/** The model file OML4Py writes, which sits inside the downloaded bundle: a .zip with external data, else a single .onnx. */
+export function modelFileName(target: string, externalData: boolean): string {
+  return `${target}.${externalData ? "zip" : "onnx"}`;
+}
+
 export function sanitizeTarget(modelId: string, int8: boolean): string {
   const suffix = int8 ? "_INT8" : "";
   let base = modelId.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();

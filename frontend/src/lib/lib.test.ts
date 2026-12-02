@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { parseSse } from "./api";
-import { bundleStamp, compactNumber, formatBytes, formatDuration, isLangCode, isModelId, longDuration, normNote, relativeTime, sanitizeTarget, TARGET_RE } from "./format";
+import { bundleStamp, compactNumber, formatBytes, formatDuration, isLangCode, isModelId, longDuration, modelFileName, normNote, relativeTime, sanitizeTarget, TARGET_RE } from "./format";
 import { parseRoute } from "./router";
 import { highlightSql } from "./sql";
 import { clearToken, loadToken, readTokenFromHash, saveToken } from "./token";
@@ -139,5 +139,12 @@ describe("the output-norm note is honest about what was measured", () => {
     expect(normNote(7.2, false)).toEqual({ text: "L2 off", ok: false });
     expect(normNote(1.0, false).text).toBe("L2 off, unit length");
     expect(normNote(undefined, true)).toEqual({ text: "not measured", ok: false });
+  });
+});
+
+describe("the output model file follows the external-data choice", () => {
+  it("is a .zip with external data and a .onnx as a single file", () => {
+    expect(modelFileName("minilm", true)).toBe("minilm.zip");
+    expect(modelFileName("minilm", false)).toBe("minilm.onnx");
   });
 });

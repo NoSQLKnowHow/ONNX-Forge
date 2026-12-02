@@ -4,7 +4,7 @@ import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, DocLink, Help, Icon, PreconfiguredChip, Segmented, Toggle, VerdictChip } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
-import { bundleStamp, formatBytes, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
+import { bundleStamp, formatBytes, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
 import { useRouter } from "../lib/router";
 import type { ConversionRequest } from "../lib/types";
 
@@ -79,7 +79,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
     }
   }
 
-  const artifact = external ? `${name}.zip` : `${name}.onnx`;
+  const artifact = modelFileName(name, external);
   const short = report.model_id.split("/").pop() ?? report.model_id;
   const startBtn = (full = false) => (
     <Button variant="primary" onClick={start} disabled={!valid || busy} style={full ? { width: "100%", justifyContent: "center" } : undefined}>
@@ -241,12 +241,13 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
               </div>
               <div className="field" style={{ marginTop: 16, maxWidth: 520 }}>
                 <div className="field-label">
-                  <Help label="Output bundle" up>
-                    <p>The zip ONNX Forge produces: your model file, a README, a <code>load_model.sql</code> script and a <code>manifest.json</code>. It is named with the target name and the time, so repeat conversions never overwrite each other. The five newest bundles are kept.</p>
+                  <Help label="Output model file" up>
+                    <p>The model file OML4Py writes. It follows the <b>External data</b> choice above: <code>.zip</code> (graph plus weight files) with external data, <code>.onnx</code> for a single file. It is delivered inside the download bundle, a zip that also holds a README, a <code>load_model.sql</code> script and a <code>manifest.json</code>. The bundle is named with the target name and the time, so repeat conversions never overwrite each other. The five newest bundles are kept.</p>
                   </Help>
                   <span className="opt">read-only</span>
                 </div>
-                <div className="field-input" style={{ opacity: 0.7 }}><input aria-label="Output bundle filename" value={`${name}_${stamp}.zip`} readOnly /></div>
+                <div className="field-input" style={{ opacity: 0.7 }}><input aria-label="Output model file" value={artifact} readOnly /></div>
+                <div className="field-help">Downloads as the bundle <code>{`${name}_${stamp}.zip`}</code></div>
               </div>
             </div>
 
