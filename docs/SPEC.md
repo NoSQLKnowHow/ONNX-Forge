@@ -19,7 +19,7 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 
 | Version | In scope |
 |---|---|
-| **v1 (this POC)** | Enter a model id. Eligibility check. Configure. Convert. Live progress. Download bundle. History. Minimal Settings. Opt-in telemetry (off by default). **Database import into Oracle Autonomous AI Database, disabled by default** (section 10). |
+| **v1 (this POC)** | Enter a model id. Eligibility check. Configure. Convert. Live progress. Download bundle. History. Minimal Settings. **Database import into Oracle Autonomous AI Database, disabled by default** (section 10). |
 | **Cut** [Decision D18] | Hugging Face catalog search and filters, first-run wizard, mirror mode, air-gapped mode, retention settings UI (fixed at 5), editable allow/deny lists, rerankers, sparse encoders, MTEB, GPU. |
 
 ## 3. Decisions log
@@ -34,7 +34,7 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D6 | One image built on Oracle's OML4Py client image, running Python 3.13.5. The Python 3.15 request is dropped because `oml` only runs in that image. | [Decision] |
 | D7 | One long-lived branch (`claude/funny-tesla-xdy9dk`) with one PR against `main`, updated on every push. | [Decision] |
 | D8 | Oracle logo on the page and as the favicon. Palette is the mockup's Redwood palette. Footer keeps the "© 2026 Oracle." text. | [Decision] |
-| D9 | Telemetry exists but is **disabled by default** (opt-in). | [Decision] |
+| D9 | Telemetry is disabled by default. **Superseded by D21.** | [Superseded] |
 | D10 | Database import is part of v1 and is **disabled by default**. (Supersedes the earlier "v1.1" decision.) | [Decision] |
 | D11 | The External data setting (`use_external_data`) defaults to **true**, matching the demo's `config.toml`. It is user-changeable on the Configure screen. | [Decision] |
 | D12 | The model artifact is kept exactly as OML4Py creates it (`.onnx` or `.zip`). It is never unpacked or re-zipped. | [Decision] |
@@ -43,6 +43,10 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D16 | App-level controls are kept: a random access token required for every API call and the progress stream, Origin/Host checks on state-changing requests, strict security headers and a Content Security Policy. | [Decision] |
 | D17 | Models that need custom code (`trust_remote_code`) are allowed only through an explicit per-job opt-in checkbox. (The owner chose this over the recommendation to block them. Residual risk is described in section 5.5.) | [Decision] |
 | D18 | Cut for v1: first-run wizard, mirror mode, air-gapped mode, retention setting in the UI (fixed at the last 5 bundles), editable allow/deny lists. Dark mode and a small Settings page (HF token, proxy, theme, and the toggles above) stay. | [Decision] |
+| D19 | Frontend is React, TypeScript and Vite. The mockup's CSS variables and styles are ported into plain CSS. No Tailwind, shadcn or Oracle JET. | [Decision] |
+| D20 | Pooling is shown as Mean (fixed). FP16 is not offered. CLS, Max and FP16 can be added once the container proves they work. | [Decision] |
+| D21 | Telemetry is removed from v1. At most an empty stub with nothing behind it. This also removes the Privacy screen. | [Decision] |
+| D22 | License is decided later. No LICENSE file is added now, and the repo stays private until one is chosen. | [Decision] |
 | D14 | "Secure" means three things: the app answers on **one port only**, the code has **no known security problems** (checked, section 9), and it **never runs as root**. Anything beyond those three in section 9 is a proposal until confirmed. | [Decision] |
 
 Proposals awaiting owner confirmation are marked **[Proposal]** where they appear.
@@ -137,8 +141,8 @@ The demo names the artifact `<model.name>_ONNX` plus `_INT8` when quantized, and
 | Max sequence length | Required. Oracle's docs say there is no default for non-preconfigured models. [Oracle docs] Prefilled from model files when known. |
 | Normalize (L2) | On by default. |
 | Quantization | None or Int8. Int8 maps to `quantize_model`. [Demo] |
-| Pooling | Shown as Mean, fixed. CLS and Max are not offered. [Unverified: depends on how `post_processors` accepts them.] |
-| FP16 | Not offered in v1. `use_float16` exists in the demo config. [Demo] Its behavior is **[Unverified]**. |
+| Pooling | Shown as Mean, fixed. CLS and Max are not offered. [Decision D20] (Unverified whether `post_processors` accepts them.) |
+| FP16 | Not offered in v1. [Decision D20] `use_float16` exists in the demo config. [Demo] Its behavior is **[Unverified]**. |
 | ONNX opset | **Removed.** Fixed at 17 by OML4Py. [Oracle docs] (The mockup and v1.5 spec showed an editable opset of 14. That was wrong.) |
 | **External data** | A UI setting, mapped to `use_external_data`. [Demo] Two choices: **Single file** (`.onnx`) or **With external data** (`.zip`). Default is "With external data". [Decision D11] The Configure screen and bundle preview show which file type will result. |
 | Distance metric | `distance_metrics`, default `COSINE`. [Demo] **[Proposal]** under an Advanced disclosure. |
@@ -185,13 +189,13 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Progress | Operational view | Steps, log tail, Cancel. |
 | Success | Brief | Download, verification band, SQL preview, next steps, and a database import action (disabled by default). |
 | History | Dashboard | Past jobs, status, download, log. Retention fixed at 5 bundles. |
-| Settings | Form | HF token, proxy, theme, telemetry toggle, database import (off by default, plus connection details when on). |
-| Privacy | Form | Telemetry payload preview, state, install id. |
+| Settings | Form | HF token, proxy, theme, database import (off by default, plus connection details when on). |
 
 - Light theme default, dark toggle, as in the mockup. Tokens are the mockup's CSS variables, ported directly.
 - Oracle oval-O logo from the mockup's embedded SVG, also as favicon.
 - Footer text kept from the mockup. [Decision D8]
-- Stack: React, TypeScript, Vite. No Tailwind, shadcn or Oracle JET. [Proposal]
+- Stack: React, TypeScript, Vite. No Tailwind, shadcn or Oracle JET. [Decision D19]
+- The mockup's Privacy screen and its footer Privacy link are dropped with telemetry. [Decision D21]
 
 ## 9. Security model
 
@@ -220,12 +224,11 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - **Security:** the importer takes only a recorded job id (never a file path), validates the target model name with the same strict Oracle-identifier pattern as the Configure screen, uses bind variables for all values, and exposes no free-form SQL. (The demo's `create_demo_user.py --sql` option is deliberately not carried over.) Outbound connections go only to the configured database host.
 - **Out of scope:** creating database users, which stays in the demo repo's `create_demo_user.py`.
 
-## 11. Telemetry (opt-in, off by default) [Decision D9]
+## 11. Telemetry (removed from v1, stub only) [Decision D21]
 
-- Default state: **off**. The Settings toggle turns it on.
-- Endpoint comes from an environment variable. If it is unset, the toggle is disabled with an explanation. **No default endpoint is built in.** [Proposal] (The v1.5 spec's `telemetry.oracle.com` was a placeholder and does not exist as a configured service.)
-- Payload when on: tool, tool version, event, anonymous install id, first-seen ISO week, OS family, container runtime. No model ids, parameters, tokens or paths.
-- The Privacy screen shows the exact payload. Failures are silent. At most one send per 24 hours.
+- There is **no telemetry in v1**. No heartbeat, no install id, no Privacy screen, no Settings toggle, no setting, no environment variable, and no code that makes a telemetry network call.
+- The only trace is an empty placeholder module that documents where telemetry would plug in. It has no behavior and is not imported by the app. Whether to build it later, and against what endpoint, is a future owner decision.
+- The v1.5 spec's heartbeat design is preserved in `docs/archive/` for reference. Its `telemetry.oracle.com` endpoint was a placeholder that does not exist as a configured service.
 
 ## 12. References
 
@@ -246,7 +249,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Cancel via thread flag | Subprocess per job, cancel kills it |
 | "Binds to localhost by default" with `0.0.0.0` in the Dockerfile | Bind inside the container, publish to host loopback only, plus token auth |
 | Oracle JET theme together with Tailwind/shadcn | Mockup CSS tokens ported to plain CSS |
-| Telemetry on by default to a placeholder URL | Off by default, endpoint from env |
+| Telemetry on by default to a placeholder URL | Removed from v1 (stub only) |
 | Eligibility from architecture and pooling heuristics | Tokenizer family from Oracle's docs is the gate |
 
 ## 14. Open items to verify in the OML4Py container
@@ -258,7 +261,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 4. Whether pooling other than mean and FP16 are usable.
 5. Whether FastAPI, uvicorn and httpx are present, and the image's default user and pip index.
 6. Whether local `onnxruntime` smoke inference works on the augmented graph.
-7. Telemetry endpoint, if any, and the project license (no LICENSE file exists today).
+7. The project license, to be chosen before the repo or image is shared (no LICENSE file exists today). [Decision D22]
 
 ## 15. Acceptance criteria (v1)
 
@@ -269,7 +272,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - A second concurrent conversion returns 409.
 - A model that needs custom code cannot be converted unless the opt-in is ticked, and the opt-in is recorded in the job and manifest.
 - History shows completed, failed and cancelled jobs, and keeps at most 5 bundles.
-- Telemetry sends nothing unless enabled and configured.
+- The app contains no telemetry: no setting for it, and no outbound call other than to Hugging Face, the configured proxy, and (when database import is enabled) the configured database.
 - Inside the running container, exactly one port is listening (7860), and the process user id is not 0. Starting the app as root makes it exit with a clear error.
 - Database import is disabled on a fresh install: the UI action is disabled and the API refuses with a "disabled" error. When enabled and given valid details, it imports the artifact under a staging name, validates the embedding dimension, and renames it into place. (Owner-verified, since it needs a database.)
 - Security checks in section 9.1 pass in CI with no high or critical findings.
