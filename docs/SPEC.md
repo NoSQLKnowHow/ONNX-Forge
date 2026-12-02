@@ -20,7 +20,7 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | Version | In scope |
 |---|---|
 | **v1 (this POC)** | Enter a model id. Eligibility check. Configure. Convert. Live progress. Download bundle. History. Minimal Settings. Opt-in telemetry (off by default). **Database import into Oracle Autonomous AI Database, disabled by default** (section 10). |
-| **Cut** | Hugging Face catalog search and filters, first-run wizard, mirror mode, air-gapped mode, retention settings UI (fixed at 5), allow/deny list hot reload, rerankers, sparse encoders, MTEB, GPU. |
+| **Cut** [Decision D18] | Hugging Face catalog search and filters, first-run wizard, mirror mode, air-gapped mode, retention settings UI (fixed at 5), editable allow/deny lists, rerankers, sparse encoders, MTEB, GPU. |
 
 ## 3. Decisions log
 
@@ -39,6 +39,10 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D11 | The External data setting (`use_external_data`) defaults to **true**, matching the demo's `config.toml`. It is user-changeable on the Configure screen. | [Decision] |
 | D12 | The model artifact is kept exactly as OML4Py creates it (`.onnx` or `.zip`). It is never unpacked or re-zipped. | [Decision] |
 | D13 | The extra conversion options from the demo's `config.toml` are exposed as listed in section 6.2: distance metric, lowercase and languages under Advanced, dimensions auto-detected and read-only, smoke-test text editable. | [Decision] |
+| D15 | Database import is turned on with a **Settings toggle**, off on a fresh install. Turning it on reveals the connection fields. The DB password is typed per import and never stored. | [Decision] |
+| D16 | App-level controls are kept: a random access token required for every API call and the progress stream, Origin/Host checks on state-changing requests, strict security headers and a Content Security Policy. | [Decision] |
+| D17 | Models that need custom code (`trust_remote_code`) are allowed only through an explicit per-job opt-in checkbox. (The owner chose this over the recommendation to block them. Residual risk is described in section 5.5.) | [Decision] |
+| D18 | Cut for v1: first-run wizard, mirror mode, air-gapped mode, retention setting in the UI (fixed at the last 5 bundles), editable allow/deny lists. Dark mode and a small Settings page (HF token, proxy, theme, and the toggles above) stay. | [Decision] |
 | D14 | "Secure" means three things: the app answers on **one port only**, the code has **no known security problems** (checked, section 9), and it **never runs as root**. Anything beyond those three in section 9 is a proposal until confirmed. | [Decision] |
 
 Proposals awaiting owner confirmation are marked **[Proposal]** where they appear.
@@ -73,7 +77,7 @@ Input: a Hugging Face model id. Output: a verdict plus the list of checks behind
 1. **Model reachable.** The id is well-formed (strict pattern) and the repo exists. Gated or private repos need the HF token from Settings.
 2. **Tokenizer family is supported.** [Decision D4] Supported families, from Oracle's documentation: **BERT, GPT2, SENTENCEPIECE, CLIP, ROBERTA**. [Oracle docs] If the tokenizer cannot be positively identified as one of these, the model is Not eligible. "Unknown" is a block, not a pass.
 3. **Tokenizer files present.** The files needed to load the tokenizer exist.
-4. **No custom code.** Models that need `trust_remote_code` (an `auto_map` in config) are blocked in v1. [Proposal] (The demo shows Transformers prompting for approval of custom code, which cannot work under a web UI. Oracle's docs do not mention `trust_remote_code`.)
+4. **Custom code needs an explicit opt-in.** [Decision D17] A model that needs `trust_remote_code` (an `auto_map` in its config) passes this check only when the user ticks the opt-in on the Configure screen. Without it the Configure action stays blocked and the verdict says why. With it the verdict is **Eligible with warnings**. This opt-in applies to custom code only. The tokenizer rule (check 2) has no override. (The demo shows Transformers prompting for approval of custom code, and that the prompt can time out. Oracle's docs do not mention `trust_remote_code`.)
 5. **Is a text embedding model.** Evidence of a sentence-embedding setup, for example sentence-transformers module files or a feature-extraction tag. [Proposal] Oracle's docs say only "transformer models that support text embedding".
 6. **Converter dry run passes.** [Decision D5] The converter attempts to build the pipeline without exporting. A failure blocks. A pass never overrides check 2.
 
@@ -90,6 +94,17 @@ Input: a Hugging Face model id. Output: a verdict plus the list of checks behind
 - Oracle names families. Hugging Face models declare tokenizer classes and `tokenizer.json` model types. A conservative **class-to-family mapping table** lives in the same data file. A class not in the table is Not eligible.
 - The mapping is **[Unverified]**. It is built from evidence (the container probe output and tested models), not from guesses, and it is expected to grow. Adding a row is the fix for a wrongly rejected model.
 - The verdict always states the detected tokenizer and the supported list, with a link to the Oracle docs.
+
+### 5.5 Custom code opt-in: what it costs [Decision D17]
+
+Custom model code is arbitrary Python from the model's Hugging Face repo, run on your machine. Ticking the opt-in accepts that risk. How the app contains it, mostly **[Proposal]**:
+
+- The Configure screen shows the exact repo **revision (commit)** and the code files that will run, the opt-in is off by default, and the choice is recorded in the job and manifest.
+- The model code is pinned to that revision, so what was reviewed is what runs.
+- Download happens in the parent process. The converter subprocess does not receive the HF token, any DB credentials, or the wallet path in its environment.
+- The converter runs as the same non-root user, with no capabilities, `no-new-privileges`, and only `/data` writable. This limits damage but is not a sandbox: the code can still read anything that user can read, and make outbound network calls. If database import is enabled, a mounted wallet is readable by that user, so the UI warns about this.
+- OML4Py asks for approval interactively. How to answer that non-interactively is **[Unverified]** and must be shown in the container before this feature is built. If it cannot be done safely, the opt-in is shipped as disabled and the models stay blocked.
+- Packages the custom code imports (the demo needed `einops` for Nomic) are not installable at runtime by a non-root user with a read-only filesystem. Such models fail with a clear message until the package is added to the image. **[Unverified]**
 
 ## 6. Conversion
 
@@ -186,7 +201,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 2. **No security problems in the code.** This cannot be proven, so it is enforced and evidenced: dependency audit (`pip-audit`, `npm audit`) with no known high or critical findings, Python static analysis (`bandit`, plus Ruff security rules), a frontend lint with security rules, secrets scan, and a review pass against the OWASP Top 10 before each release. Findings are fixed, not suppressed. Pinned dependency versions.
 3. **Never root.** The container runs as a non-privileged user with a fixed UID. The documented run commands also drop all Linux capabilities (`--cap-drop ALL`) and set `no-new-privileges`, and the root filesystem can be read-only with `/data` and a temp dir as the only writable paths. [Proposal for the hardening flags] Works the same under rootless Podman.
 
-### 9.2 Proposed controls **[Proposal]**
+### 9.2 Controls (access token, Origin/Host checks, headers and CSP are confirmed [Decision D16]; the rest are proposals)
 
 - App binds `0.0.0.0` inside the container (required for Docker port publishing), and the documented run command publishes `127.0.0.1:7860:7860` only.
 - A random access token is generated at startup (or set via env var) and printed in the container logs. Every API call and the SSE stream require it. Token compared in constant time.
@@ -194,11 +209,11 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - Strict validation of the HF id and target name. Download endpoint serves only files recorded in the job store. No path built from user input.
 - HF token and proxy settings stored on the `/data` volume. Masked in API responses. Never logged.
 - Outbound HTTP only to Hugging Face and the configured proxy. No URL fields that accept arbitrary hosts.
-- The converter never executes custom model code (check 4).
+- The converter executes custom model code only with the per-job opt-in, under the containment in section 5.5.
 
 ## 10. Database import (v1, disabled by default) [Decision D10]
 
-- **Default:** off. While off, the "Import to database" action on Success and History is visible but disabled with an explanation, and the import API returns a clear "disabled" error. How it gets enabled is **[Proposal]** and listed as an open question for the owner.
+- **Default:** off. While off, the "Import to database" action on Success and History is visible but disabled with an explanation, and the import API returns a clear "disabled" error. It is enabled with a Settings toggle. [Decision D15]
 - **Flow, as proven in the demo:** read the saved artifact (`.onnx` or the external-data `.zip`), upload its graph and data files as BLOBs, import under a temporary staging name with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, check the embedding dimension with `VECTOR_EMBEDDING`, then rename the model into place and keep any previous model under a printed backup name. [Demo] The importer accepts the artifact exactly as created. [Decision D12]
 - **Caveats the demo itself records:** the direct BLOB import and replacement path "must be tested in the target database". SHA-256 values identify the uploaded bytes, not a database readback. Do not use it for models managed by `DBMS_VECTOR_DATABASE`. Replacing a model does not regenerate stored embeddings. A failed validation can leave a temporary model behind. The database user needs `CREATE MINING MODEL`. [Demo]
 - **Connection:** `oracledb`, wallet directory and TNS alias, with the wallet mounted into the container read-only. The database password is typed per import, sent over the existing channel, held in memory only for that call, and never stored or logged. [Demo for wallet and prompt-at-runtime; the rest is a Proposal]
@@ -236,6 +251,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 
 ## 14. Open items to verify in the OML4Py container
 
+0. How OML4Py's custom-code approval prompt can be answered non-interactively, and whether packages such as `einops` can be provided (section 5.5).
 1. Output of `ONNXPipelineConfig.show_templates()`, `show_preconfigured()` and `help(from_template)`.
 2. Which HF tokenizer classes OML4Py accepts, to build the class-to-family table.
 3. Whether `export2file` with `use_external_data=true` really yields the zip layout the demo's importer expects (one graph, one `*_external_data.json`, named data groups), and what `LOAD_ONNX_MODEL` accepts for each layout.
@@ -251,6 +267,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains the model artifact (`.onnx` or `.zip`, matching the External data setting) plus `load_model.sql`, `README.md` and `manifest.json`. Both settings are tested.
 - Cancel stops a running conversion within a few seconds and leaves no partial output.
 - A second concurrent conversion returns 409.
+- A model that needs custom code cannot be converted unless the opt-in is ticked, and the opt-in is recorded in the job and manifest.
 - History shows completed, failed and cancelled jobs, and keeps at most 5 bundles.
 - Telemetry sends nothing unless enabled and configured.
 - Inside the running container, exactly one port is listening (7860), and the process user id is not 0. Starting the app as root makes it exit with a clear error.
