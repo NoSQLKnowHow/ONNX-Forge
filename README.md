@@ -10,6 +10,10 @@ OML4Py ONNX pipeline. A React web app in one container, with a JSON API behind i
 4. Download a bundle: the model file, `load_model.sql`, `README.md` and `manifest.json`.
 5. Optionally import it straight into Oracle Autonomous AI Database. This is **off by default**.
 
+![The Models screen: BAAI/bge-base-en-v1.5 checked and shown as Eligible with a size advisory, with the full list of checks on the right](docs/images/01-models-eligible.png)
+
+*The Models screen. Type a Hugging Face model id, press **Check model**, and the report on the right says whether Oracle can load it and why.*
+
 > Independent project, not endorsed by Oracle. ONNX Forge **installs Oracle's OML4Py client itself**, so you do not need
 > Oracle's OML4Py container image or a container-registry login. You download Oracle's client zip once (you accept Oracle's
 > license on their site) and the build does the rest. Linux x86_64 only.
@@ -316,6 +320,10 @@ In the browser:
 | Type `nomic-ai/nomic-embed-text-v1.5` and press **Check model** | **Eligible, review** with a "needs custom model code" row. On the Configure screen the start button stays disabled until you tick the opt-in. Try converting it only after bge-base works; it runs the model's own code. |
 | Type `not-a-real-org/not-a-model` | An error saying the model may not exist or may be gated or private. |
 
+![The Models screen showing Qwen/Qwen3-Embedding-8B as Not eligible: a red box says the tokenizer is not supported, a yellow box warns that the model is large](docs/images/02-models-not-eligible.png)
+
+*A model that cannot be converted. Anything that blocks conversion is a red box listed first; warnings are yellow boxes. The size warning links to the Oracle page that states the 400 MB guidance.*
+
 `sentence-transformers/all-mpnet-base-v2` is **Eligible** (and shows a **Preconfigured** badge once the client has been asked): Oracle lists it as preconfigured. If the tokenizer verdict for a model you care about looks wrong, note the model id. The class-to-family table is
 deliberately conservative and is meant to grow with your evidence.
 
@@ -326,6 +334,14 @@ deliberately conservative and is meant to grow with your evidence.
    **External data: With external data**. Press **Start conversion**.
 3. Watch the five steps. The first run downloads the model from Hugging Face, so allow several minutes on CPU.
    The live log shows the converter's own output.
+
+![The Configure screen with the target name BGE_BASE_EN_V1_5, max sequence length 512, L2 normalization on, quantization None and external data selected, plus a live conversion summary](docs/images/03-configure.png)
+
+*The Configure screen (step 1 above). Most people only change the target name. The summary on the right updates as you change settings, and the **Output model file** field follows the External data choice (`.zip` or `.onnx`).*
+
+![The progress screen: five steps, the third one running, with a live log underneath](docs/images/04-progress.png)
+
+*The progress screen (step 3 above): five steps with a live log. This capture used the placeholder converter, so the log says so; a real run shows OML4Py's own output.*
 
 Expected: the screen moves to **Your model is ready for Oracle**, and the file shows a `.zip` model file. This is the first
 real exercise of OML4Py, so if the job **fails**, open **History**, expand the failed row, and copy the error and the last
@@ -353,6 +369,10 @@ On the success screen, look at the verification band. The **Output norm** tile s
 could run the converted model locally. **SKIPPED** is acceptable and expected if onnxruntime cannot run the Oracle graph on
 its own; the reason is shown. Please note which one you get.
 
+![The success screen: the downloadable bundle, a verification band with dimensions, output norm, latency and smoke test, and a preview of load_model.sql](docs/images/05-success.png)
+
+*The success screen. This capture used the placeholder converter, so the dimensions (`~8`), the skipped smoke test and the "Mock output" notice are placeholders. With a real model you see its real dimensions, the measured output norm and the smoke test result.*
+
 Then repeat step 7 with **External data: Single file** and a different target name (for example `BGE_BASE_SINGLE`). Expected:
 a `.onnx` model file instead of a `.zip`, and a `load_model.sql` with `DBMS_VECTOR.LOAD_ONNX_MODEL` blocks (commented out; uncomment the one that applies to you).
 
@@ -363,6 +383,10 @@ Your demo repo already imports this kind of archive successfully. Point its `imp
 not, the difference between the two outputs is what to investigate.
 
 ### Step 10. Everyday behaviour
+
+![The History screen: totals, a search box with filters, and one completed conversion with a Download button](docs/images/06-history.png)
+
+*History lists every conversion, with its log. The five newest bundles stay on disk. (This capture shows a placeholder-converter run, marked "mock".)*
 
 | Test | You should see |
 |---|---|
@@ -446,6 +470,10 @@ use `podman` in place of `docker` for Podman.
 
 ## Settings
 
+![The Settings screen: theme, HTTP proxy, Hugging Face access token, and the database import switch, which is off](docs/images/07-settings.png)
+
+*The Settings screen. Database import is off on a fresh install.*
+
 | Environment variable | Default | Meaning |
 |---|---|---|
 | `ONNX_FORGE_TOKEN` | random each start | Access token (24+ characters). Unset means a random one is printed in the log. |
@@ -501,4 +529,5 @@ scripts/container-smoke.sh onnx-forge:local
 ## Documents
 
 - [`docs/SPEC.md`](docs/SPEC.md): the specification, the decisions behind it, what was verified, and what still needs your environment.
+- [`docs/images/`](docs/images/): the screenshots used in this README.
 - [`docs/archive/`](docs/archive/): the original v1.5 spec, design file and HTML mockup (the visual target for the UI).

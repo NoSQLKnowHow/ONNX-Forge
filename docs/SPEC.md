@@ -206,6 +206,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - Oracle oval-O logo from the mockup's embedded SVG, also as favicon.
 - Footer text kept from the mockup. [Decision D8]
 - Stack: React, TypeScript, Vite. No Tailwind, shadcn or Oracle JET. [Decision D19]
+- The README carries screenshots of the screens (`docs/images/`, 7 PNGs, quantized to about 750 KB in total). They were captured at 1280 px wide (2x) from the running app with the **placeholder converter**, because no real OML4Py client exists in the build environment. The mock-only banner is hidden (a real install never shows it); the progress, success and history captures still carry placeholder values (dimensions `~8`, smoke test skipped) and their README captions say so. Replace them with real-run captures once a real conversion has been done. [Owner request]
 - The mockup's Privacy screen and its footer Privacy link are dropped with telemetry. [Decision D21]
 
 ## 9. Security model
