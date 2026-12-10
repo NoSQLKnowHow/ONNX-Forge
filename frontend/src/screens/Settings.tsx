@@ -4,9 +4,12 @@ import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, DocLink, Help, OracleO, Segmented, Toggle } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
+import { formatBytes } from "../lib/format";
+import type { CacheUsage } from "../lib/types";
 
 const SECTIONS = [
   ["general", "General"],
+  ["storage", "Storage"],
   ["network", "Network"],
   ["huggingface", "Hugging Face"],
   ["database", "Database import"],
@@ -14,13 +17,22 @@ const SECTIONS = [
 ] as const;
 
 export function SettingsScreen() {
-  const { settings, refreshSettings, refreshSession, setTheme, theme, session } = useApp();
+  const { settings, refreshSettings, refreshSession, setTheme, theme, session, jobs } = useApp();
   const [active, setActive] = useState<string>("general");
   const [msg, setMsg] = useState<{ kind: "info" | "danger"; title: string; text: string } | null>(null);
   const [proxy, setProxy] = useState(settings.proxy_url);
   const [token, setToken] = useState("");
   const [db, setDb] = useState({ dsn: settings.db_import.dsn, user: settings.db_import.user, wallet_dir: settings.db_import.wallet_dir });
   const refs = useRef<Record<string, HTMLElement | null>>({});
+  const [usage, setUsage] = useState<CacheUsage | null>(null);
+  const [limit, setLimit] = useState(String(settings.cache_limit_gb));
+  const [confirmClear, setConfirmClear] = useState(false);
+  const running = jobs.some((j) => j.status === "queued" || j.status === "running");
+  const limitValue = /^\d{1,6}$/.test(limit.trim()) ? Number(limit.trim()) : NaN;
+  const limitOk = Number.isInteger(limitValue) && limitValue >= 0 && limitValue <= 100000;
+
+  const loadUsage = () => api.cache().then(setUsage, () => setUsage(null));
+  useEffect(() => { void loadUsage(); }, []);
 
   useEffect(() => {
     const obs = new IntersectionObserver(
@@ -43,6 +55,18 @@ export function SettingsScreen() {
       setMsg({ kind: "info", title: "Saved", text: ok });
     } catch (e) {
       setMsg({ kind: "danger", title: "Could not save", text: e instanceof ApiError ? e.message : "Could not save." });
+    }
+  };
+
+  const clearCache = async () => {
+    setConfirmClear(false);
+    setMsg(null);
+    try {
+      const r = await api.clearCache();
+      setUsage(r);
+      setMsg({ kind: "info", title: "Download cache cleared", text: `Freed ${formatBytes(r.freed_bytes ?? 0)}. The next conversion of each model downloads it again.` });
+    } catch (e) {
+      setMsg({ kind: "danger", title: "Could not clear the download cache", text: e instanceof ApiError ? e.message : "Could not clear the download cache." });
     }
   };
 
@@ -93,6 +117,42 @@ export function SettingsScreen() {
                 </div>
               </div>
               <div className="field-help" style={{ marginTop: 16 }}>The five newest bundles are kept on disk. This is fixed in this version.</div>
+            </div>
+
+            <div className="section" id="sec-storage" ref={reg("storage")}>
+              <div className="section-h">Storage</div>
+              <div className="field">
+                <div className="field-label">
+                  <Help label="Download cache limit">
+                    <p>Models downloaded from Hugging Face are kept, so converting the same model again (for example FP32 and then Int8) skips the download.</p>
+                    <p>When the cache grows past this limit, the least recently used models are removed after each conversion and when ONNX Forge starts. The model you converted last is always kept. Enter 0 for no limit.</p>
+                  </Help>
+                </div>
+                <div className="field-input with-action">
+                  <input type="number" inputMode="numeric" min={0} max={100000} step={1} aria-label="Download cache limit in GB" value={limit} onChange={(e) => setLimit(e.target.value)} />
+                  <Button small variant="secondary" disabled={!limitOk || limitValue === settings.cache_limit_gb} onClick={() => save({ cache_limit_gb: limitValue }, limitValue === 0 ? "The download cache has no limit now." : `Download cache limit set to ${limitValue} GB.`).then(loadUsage)}>Save</Button>
+                </div>
+                <div className="field-help">{limitOk ? "In GB. 0 means no limit." : "Enter a whole number of GB from 0 to 100000."}</div>
+              </div>
+              <div className="field">
+                <div className="field-label">Download cache</div>
+                <div className="field-help" aria-live="polite">
+                  {usage === null
+                    ? "Checking the download cache…"
+                    : `${formatBytes(usage.bytes)} used by ${usage.models} ${usage.models === 1 ? "model" : "models"}${usage.limit_bytes > 0 ? ` (limit ${formatBytes(usage.limit_bytes)})` : " (no limit)"}.`}
+                </div>
+                <div style={{ marginTop: 8 }}>
+                  {confirmClear ? (
+                    <span className="confirm" style={{ marginLeft: 0 }}>Delete every downloaded model? The next conversion downloads its model again.
+                      <Button variant="danger" small onClick={() => void clearCache()}>Yes, clear</Button>
+                      <Button variant="ghost" small onClick={() => setConfirmClear(false)}>Keep</Button>
+                    </span>
+                  ) : (
+                    <Button variant="danger" small disabled={running || usage?.bytes === 0} onClick={() => setConfirmClear(true)}>Clear download cache</Button>
+                  )}
+                </div>
+                {running && <div className="field-help">Not available while a conversion is running.</div>}
+              </div>
             </div>
 
             <div className="section" id="sec-network" ref={reg("network")}>

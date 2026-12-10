@@ -122,9 +122,21 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
     @api.patch("/settings")
     async def patch_settings(body: SettingsPatch) -> dict[str, Any]:
         try:
-            return settings.update(body.model_dump(exclude_unset=True, exclude_none=False))
+            saved = settings.update(body.model_dump(exclude_unset=True, exclude_none=False))
         except SettingsError as exc:
             raise ApiError(422, "invalid_settings", str(exc)) from exc
+        if body.cache_limit_gb is not None and jobs.running_id() is None:
+            with contextlib.suppress(ApiError):  # a conversion just started: it applies the limit when it ends
+                await jobs.cache_task("apply")
+        return saved
+
+    @api.get("/cache")
+    async def cache_usage() -> dict[str, Any]:
+        return await asyncio.to_thread(jobs.cache_usage)
+
+    @api.delete("/cache")
+    async def clear_cache() -> dict[str, Any]:
+        return await jobs.cache_task("clear")
 
     @api.post("/settings/test-hf")
     async def test_hf(body: HFTestRequest | None = None) -> dict[str, Any]:

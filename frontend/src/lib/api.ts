@@ -1,5 +1,5 @@
 import { clearToken } from "./token";
-import type { ConversionRequest, FeaturedModel, Job, JobEvent, Report, Session, Settings } from "./types";
+import type { CacheUsage, ConversionRequest, FeaturedModel, Job, JobEvent, Report, Session, Settings } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -60,6 +60,9 @@ export const api = {
   /** Validate a typed token (not saved), else the saved one; with neither, only check that Hugging Face is reachable. */
   testHf: (hfToken?: string) =>
     request<{ ok: boolean; message: string; account: string | null }>("POST", "/api/settings/test-hf", hfToken ? { hf_token: hfToken } : undefined),
+  cache: () => request<CacheUsage>("GET", "/api/cache"),
+  /** Delete every downloaded model. Refused (409) while a conversion runs. */
+  clearCache: () => request<CacheUsage>("DELETE", "/api/cache"),
   featured: () => request<{ models: FeaturedModel[] }>("GET", "/api/featured"),
   eligibility: (model_id: string) => request<Report>("POST", "/api/eligibility", { model_id }),
   start: (req: ConversionRequest) => request<Job>("POST", "/api/conversions", req),

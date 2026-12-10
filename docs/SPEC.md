@@ -70,7 +70,7 @@ Proposals awaiting owner confirmation are marked **[Proposal]** where they appea
 - **Build:** multi-stage. Stage 1 builds the React app with Node. Stage 2 starts from the Python base, installs the backend and (unless placeholder-only) the OML4Py client, and copies in the built frontend. Buildable from a clone of the repository once the zip is in `vendor/`.
 - **Runtime user:** a non-privileged user. [Decision D14] The Dockerfile sets an explicit non-root `USER` as its last step, and the app exits at startup if it finds it is running as root. The Dockerfile creates a dedicated unprivileged user (UID and GID 10001). Whether the OML4Py client runs correctly as that user, with only `/data` writable, is **[Unverified]**. `/data` must be writable by that user.
 - **Port:** one listening port, 7860. [Decision D14] No second listener of any kind: no dev server, no debug or metrics port, no separate SSE or admin port. Published to the host on `127.0.0.1` only (section 9).
-- **Volume:** `/data` holds settings, jobs, outputs and cache.
+- **Volume:** `/data` holds settings, jobs, outputs and cache. At startup, before any conversion can run, the app removes what interrupted jobs left (their `work/`, `home/` and `cwd/`), `*.zip.part` files and bundles no job references in `outputs/`, and everything in `tmp/`. The Hugging Face download cache (`cache/hf`) has a size cap set in Settings (default 10 GB, 1024-based like the UI's sizes; 0 means none), applied at startup and at the end of each job: unfinished downloads first, then data outside the model folders, then whole models, least recently used first (from job history), never the most recently used one. The cache is never touched while a conversion runs; clearing it from Settings is refused then, and a conversion cannot start while it is being cleared. [Decision, issue #33]
 
 ## 5. Eligibility check (the qualification process)
 
@@ -199,7 +199,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Progress | Operational view | Steps, log tail, Cancel. |
 | Success | Brief | Download, verification band (smoke test result, dimensions, output norm with an honest note, D26), SQL preview, next steps, and a database import action (disabled by default). |
 | History | Dashboard | Past jobs, status, download, log. Retention fixed at 5 bundles. |
-| Settings | Form | HF token, proxy, theme, database import (off by default, plus connection details when on). |
+| Settings | Form | HF token, proxy, theme, storage (download cache size, limit and a Clear button), database import (off by default, plus connection details when on). |
 
 - On the Model screen's report, checks that block or warn are drawn as boxed rows (red with a "Blocks conversion" tag, yellow with a "Warning" tag), listed before the checks that passed, so the reason a model is not eligible cannot be missed. The tag text means colour is not the only cue. (Owner request after `Qwen/Qwen3-Embedding-8B` came back Not eligible with an easily missed reason: its tokenizer class `Qwen2Tokenizer` is not in any family Oracle documents.)
 - Light theme default, dark toggle, as in the mockup. Tokens are the mockup's CSS variables, ported directly.

@@ -474,6 +474,18 @@ use `podman` in place of `docker` for Podman.
 
 *The Settings screen. Database import is off on a fresh install.*
 
+**Storage.** Models downloaded from Hugging Face are kept in `/data/cache/hf`, so converting the same model again
+(for example FP32 and then Int8) skips the download. Settings shows how much space the cache uses and lets you:
+
+- set a **download cache limit** (default 10 GB; 0 means no limit). After each conversion, and when ONNX Forge starts,
+  the least recently used models are removed until the cache is under the limit. The model you converted last is
+  always kept.
+- **clear the download cache** (asks first; not available while a conversion runs).
+
+ONNX Forge also cleans up after itself when it starts: it removes what a conversion interrupted by a restart left
+behind, half-written or unreferenced bundles in `outputs/`, and the converter's temporary files. Job history and
+the five newest bundles are kept.
+
 | Environment variable | Default | Meaning |
 |---|---|---|
 | `ONNX_FORGE_TOKEN` | random each start | Access token (24+ characters). Unset means a random one is printed in the log. |

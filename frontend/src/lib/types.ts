@@ -56,7 +56,16 @@ export interface Settings {
   proxy_url: string;
   hf_token_set: boolean;
   hf_token_hint: string;
+  /** Download cache limit in GB (1024-based, like formatBytes). 0 means no limit. */
+  cache_limit_gb: number;
   db_import: { enabled: boolean; dsn: string; user: string; wallet_dir: string };
+}
+
+export interface CacheUsage {
+  bytes: number;
+  models: number;
+  limit_bytes: number;
+  freed_bytes?: number;
 }
 
 export interface ConversionRequest {

@@ -127,12 +127,16 @@ def build_bundle(job: dict[str, Any], artifact: Path, result: dict[str, Any], ou
 
     out_zip.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_zip.with_suffix(".zip.part")
-    with zipfile.ZipFile(tmp, "w") as z:
-        z.write(artifact, artifact.name, compress_type=zipfile.ZIP_STORED)  # keep the artifact byte-for-byte
-        for name, text in texts.items():
-            z.writestr(name, text, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("manifest.json", json.dumps(manifest, indent=2), compress_type=zipfile.ZIP_DEFLATED)
-    tmp.replace(out_zip)
+    try:
+        with zipfile.ZipFile(tmp, "w") as z:
+            z.write(artifact, artifact.name, compress_type=zipfile.ZIP_STORED)  # keep the artifact byte-for-byte
+            for name, text in texts.items():
+                z.writestr(name, text, compress_type=zipfile.ZIP_DEFLATED)
+            z.writestr("manifest.json", json.dumps(manifest, indent=2), compress_type=zipfile.ZIP_DEFLATED)
+        tmp.replace(out_zip)
+    except BaseException:
+        tmp.unlink(missing_ok=True)  # never leave a half-written bundle behind
+        raise
     return {
         "bundle_name": out_zip.name,
         "bundle_bytes": out_zip.stat().st_size,

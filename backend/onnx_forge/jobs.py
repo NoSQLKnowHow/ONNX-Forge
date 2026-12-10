@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -14,9 +15,10 @@ import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import bundle as bundle_mod
+from . import cache as cache_mod
 from .config import RETENTION_COUNT, AppConfig
 from .convert import events
 from .errors import ApiError
@@ -25,6 +27,7 @@ from .storage import JsonStore, write_json_atomic
 
 _SECRET_KEY = re.compile(r"(TOKEN|PASSWORD|PASSWD|SECRET|CREDENTIAL|API_?KEY|WALLET|TNS_ADMIN)", re.I)
 MAX_LIB_LINES = 500
+log = logging.getLogger("onnx_forge")
 CANCEL_GRACE_S = 5
 
 
@@ -88,6 +91,7 @@ class JobManager:
         self._task: asyncio.Task[None] | None = None
         self._proc: asyncio.subprocess.Process | None = None
         self._current: str | None = None
+        self._maintenance = False  # the download cache is being cleaned; no conversion may start
         self._cancel = False
         self._seq: dict[str, int] = {}
         self._migrate_legacy_store()
@@ -187,16 +191,97 @@ class JobManager:
         return self._seq[job_id]
 
     def recover(self) -> None:
-        """A restart kills any running worker. Mark such jobs failed so History stays honest."""
+        """Run once at startup, before any conversion can start, so nothing here can be in use.
 
+        A restart kills any running worker: mark such jobs failed so History stays honest, and remove what they
+        left behind. Also remove half-written and unreferenced bundles, empty the worker's temp folder and bring
+        the download cache under its limit.
+        """
         interrupted = {"code": "interrupted", "message": "ONNX Forge restarted while this job was running."}
+        stale: list[Path] = []
         for job in self.list_jobs():
             if job["status"] in {"queued", "running"}:
                 self._update(job["id"], lambda j: j.update(status="failed", finished_at=now_iso(), error=interrupted))
+                stale += [self.job_dir(job["id"]) / sub for sub in ("work", "home", "cwd")]
+        referenced = {
+            name
+            for job in self.list_jobs()
+            if not job.get("bundle_deleted") and (name := (job.get("result") or {}).get("bundle_name"))
+        }
+        stale += [
+            p
+            for p in self.config.outputs_dir.glob("*")
+            if p.is_file() and (p.name.endswith(".zip.part") or (p.suffix == ".zip" and p.name not in referenced))
+        ]
+        stale += list(self.config.tmp_dir.iterdir()) if self.config.tmp_dir.is_dir() else []
+
+        freed, removed = 0, 0
+        for path in stale:  # housekeeping must never stop ONNX Forge from starting
+            try:
+                if path.exists() or path.is_symlink():
+                    freed += cache_mod.remove(path)
+                    removed += 1
+            except OSError as exc:
+                log.warning("Startup cleanup could not remove %s: %s", path, exc)
+        try:
+            pruned = self.enforce_cache_cap()
+            freed += int(pruned["freed_bytes"])
+            removed += len(pruned["removed"])
+        except OSError as exc:
+            log.warning("Could not apply the download cache limit at startup: %s", exc)
+        if removed:
+            log.info("Startup cleanup removed %d leftover item(s), %.1f MB.", removed, freed / 1024**2)
+
+    # ---------- the download cache ----------
+    def cache_limit_bytes(self) -> int:
+        from .settings_store import (  # local import avoids a cycle
+            DEFAULT_CACHE_LIMIT_GB,
+            SettingsError,
+            SettingsService,
+            validate_cache_limit,
+        )
+
+        try:  # a hand-edited settings.json must not stop conversions
+            limit = validate_cache_limit(SettingsService(self.config).raw()["cache_limit_gb"])
+        except SettingsError:
+            limit = DEFAULT_CACHE_LIMIT_GB
+        return limit * cache_mod.GB
+
+    def enforce_cache_cap(self) -> dict[str, Any]:
+        """Keep the download cache under the limit in Settings. Call only when no conversion runs."""
+        last_used: dict[str, str] = {}
+        for job in self.list_jobs():
+            model_id = (job.get("request") or {}).get("model_id")
+            if model_id:
+                when = job.get("finished_at") or job.get("created_at") or ""
+                folder = cache_mod.model_folder(model_id)
+                last_used[folder] = max(last_used.get(folder, ""), when)
+        return cache_mod.enforce_cap(self.config.cache_dir / "hf", self.cache_limit_bytes(), last_used)
+
+    def cache_usage(self) -> dict[str, Any]:
+        return {**cache_mod.usage(self.config.cache_dir / "hf"), "limit_bytes": self.cache_limit_bytes()}
+
+    async def cache_task(self, action: Literal["clear", "apply"]) -> dict[str, Any]:
+        """Clear the cache or apply a new limit. Holds the job slot so no conversion can download meanwhile."""
+        if self._current is not None:
+            raise ApiError(409, "conversion_running", "A conversion is running. Try again when it has finished.")
+        if self._maintenance:
+            raise ApiError(409, "cache_busy", "The download cache is already being cleaned. Try again in a moment.")
+        self._maintenance = True
+        try:
+            if action == "clear":
+                freed = await asyncio.to_thread(cache_mod.clear, self.config.cache_dir / "hf")
+                return {"freed_bytes": freed, **self.cache_usage()}
+            pruned = await asyncio.to_thread(self.enforce_cache_cap)
+            return {"freed_bytes": pruned["freed_bytes"], **self.cache_usage()}
+        finally:
+            self._maintenance = False
 
     def start(self, req: ConversionRequest, eligibility: dict[str, Any]) -> dict[str, Any]:
         if self._current is not None:
             raise ApiError(409, "conversion_running", "A conversion is already running. Wait for it or cancel it.")
+        if self._maintenance:
+            raise ApiError(409, "cache_busy", "The download cache is being cleaned. Try again in a moment.")
         job_id = uuid.uuid4().hex
         job_dir = self.job_dir(job_id)
         (job_dir / "work").mkdir(parents=True, mode=0o700)
@@ -327,11 +412,13 @@ class JobManager:
                 self._step(job_id, "package", "done")
                 self._log(job_id, "OK", f"Bundle ready: {built['bundle_name']}")
         except asyncio.CancelledError:
+            await self._tidy_cache(job_id)
             self._finish(job_id, "cancelled", None, None)
             return
         except Exception as exc:  # noqa: BLE001 - any unexpected failure must end the job cleanly
             failure = {"code": "internal_error", "message": f"{type(exc).__name__}: {str(exc)[:300]}"}
 
+        await self._tidy_cache(job_id)
         if failure:
             for s in self.get(job_id)["steps"]:
                 if s["status"] == "running":
@@ -340,6 +427,22 @@ class JobManager:
             self._finish(job_id, "failed", failure, None)
         else:
             self._finish(job_id, "completed", None, result)
+
+    async def _tidy_cache(self, job_id: str) -> None:
+        """After the worker has exited and before the job releases its slot: apply the download cache limit.
+        A failure here must never change how the job ends."""
+        try:
+            pruned = await asyncio.to_thread(self.enforce_cache_cap)
+        except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - housekeeping only
+            log.warning("Could not apply the download cache limit: %s", exc)
+            return
+        if pruned["removed"]:
+            self._log(
+                job_id,
+                "INFO",
+                f"Download cache was over its {self.cache_limit_bytes() / cache_mod.GB:g} GB limit: removed "
+                f"{len(pruned['removed'])} least recently used item(s), {pruned['freed_bytes'] / cache_mod.GB:.1f} GB.",
+            )
 
     async def _run_worker(self, job_id: str, req: dict[str, Any], job_dir: Path) -> dict[str, Any]:
         from .settings_store import SettingsService  # local import avoids a cycle
