@@ -441,3 +441,23 @@ def test_secrets_never_reach_the_job_record_or_log(client, config):
     blob += (config.jobs_dir / job["id"] / "log.jsonl").read_text()
     blob += (config.jobs_dir / job["id"] / "job.json").read_text()
     assert "TOPSECRET" not in blob
+
+
+def test_hugging_face_rate_limit_reaches_the_browser_as_429(tmp_path):
+    # Issue #44: the browser gets 429 and a plain explanation, not 502 "answered with status 429".
+    import httpx
+    from fastapi.testclient import TestClient
+
+    from onnx_forge.app import create_app
+    from onnx_forge.hf import HFClient
+
+    from .conftest import TOKEN, make_config
+
+    limited = httpx.MockTransport(lambda r: httpx.Response(429, headers={"Retry-After": "20"}))
+    app = create_app(make_config(tmp_path), hf_factory=lambda _s: HFClient(transport=limited))
+    with TestClient(app, base_url="http://localhost", headers={"Authorization": f"Bearer {TOKEN}"}) as c:
+        r = c.post("/api/eligibility", json={"model_id": "BAAI/bge-base-en-v1.5"})
+    assert r.status_code == 429
+    error = r.json()["error"]
+    assert error["code"] == "hf_rate_limited"
+    assert "Try again in 20 seconds" in error["message"]

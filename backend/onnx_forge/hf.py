@@ -33,6 +33,19 @@ class HFError(Exception):
         self.status = status
 
 
+def _wait_hint(retry_after: str | None) -> str:
+    """'in 30 seconds' / 'in about 3 minutes' from a Retry-After header in seconds; 'in a minute' when absent or unreadable."""
+    try:
+        seconds = int((retry_after or "").strip())
+    except ValueError:
+        return "in a minute"
+    if seconds <= 0:
+        return "in a moment"
+    if seconds <= 90:
+        return f"in {seconds} seconds"
+    return f"in about {round(seconds / 60)} minutes"
+
+
 class HFClient:
     def __init__(
         self,
@@ -42,6 +55,7 @@ class HFClient:
         timeout: float = 15.0,
     ) -> None:
         headers = {"User-Agent": USER_AGENT}
+        self._has_token = bool(token)
         if token:
             headers["Authorization"] = f"Bearer {token}"
         self._client = httpx.AsyncClient(
@@ -56,6 +70,17 @@ class HFClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    def _status_error(self, resp: httpx.Response) -> HFError:
+        """The error for a status the caller does not handle itself."""
+        if resp.status_code == 429:
+            advice = "" if self._has_token else " Adding a free access token in Settings raises the limit."
+            return HFError(
+                "hf_rate_limited",
+                f"Hugging Face is limiting requests right now. Try again {_wait_hint(resp.headers.get('retry-after'))}.{advice}",
+                429,
+            )
+        return HFError("hf_error", f"Hugging Face answered with status {resp.status_code}.")
+
     async def model_info(self, model_id: str) -> dict[str, Any]:
         if not valid_model_id(model_id):
             raise HFError("invalid_model_id", "That is not a valid Hugging Face model id.", 422)
@@ -68,7 +93,7 @@ class HFClient:
         if resp.status_code == 404:
             raise HFError("hf_not_found", "Model not found on Hugging Face.", 404)
         if resp.status_code != 200:
-            raise HFError("hf_error", f"Hugging Face answered with status {resp.status_code}.")
+            raise self._status_error(resp)
         try:
             data = resp.json()
         except ValueError as exc:
@@ -87,7 +112,7 @@ class HFClient:
             # 400, not 401: a 401 from this API means "your ONNX Forge session is invalid" to the UI.
             raise HFError("hf_token_invalid", NOT_ACCEPTED, 400)
         if resp.status_code != 200:
-            raise HFError("hf_error", f"Hugging Face answered with status {resp.status_code}.")
+            raise self._status_error(resp)
         try:
             data = resp.json()
         except ValueError as exc:
@@ -113,7 +138,7 @@ class HFClient:
                 if resp.status_code in (401, 403):
                     raise HFError("hf_no_access", NO_ACCESS, 404)
                 if resp.status_code != 200:
-                    raise HFError("hf_error", f"Hugging Face answered with status {resp.status_code}.")
+                    raise self._status_error(resp)
                 buf = bytearray()
                 async for chunk in resp.aiter_bytes():
                     buf.extend(chunk)
