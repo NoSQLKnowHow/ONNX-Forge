@@ -128,6 +128,78 @@ export async function streamEvents(jobId: string, after: number, onEvent: (e: Jo
   }
 }
 
+export const RECONNECT_DELAYS_MS = [1000, 2000, 5000];
+
+/**
+ * Follow a job's events until it ends, calling onEvent once per event in order.
+ * If the connection drops while the job is still queued or running (or the server
+ * can't be reached), reconnect from the last event seen, backing off through
+ * `delays` and staying on the last one. If it dropped as the job ended, make one
+ * last pass so the final lines aren't lost. Resolves when the job is over, when
+ * the server refuses (404, 401...), or when the signal aborts.
+ */
+export async function followEvents(
+  jobId: string, onEvent: (e: JobEvent) => void, signal: AbortSignal, delays: number[] = RECONNECT_DELAYS_MS,
+): Promise<void> {
+  let last = 0;
+  let failures = 0;
+  let caughtUp = false;
+  for (;;) {
+    let finished = false;
+    try {
+      await streamEvents(jobId, last, (e) => {
+        if (e.type === "done") finished = true;
+        if (e.seq <= last) return; // already shown before a reconnect
+        last = e.seq;
+        failures = 0;
+        onEvent(e);
+      }, signal);
+    } catch {
+      /* dropped or refused: decide below whether to try again */
+    }
+    if (signal.aborted || finished) return;
+    const active = await stillActive(jobId);
+    if (signal.aborted) return;
+    if (active) {
+      if (!(await pause(delays[Math.min(failures++, delays.length - 1)], signal))) return;
+    } else if (caughtUp) {
+      return;
+    } else {
+      caughtUp = true;
+    }
+  }
+}
+
+/**
+ * True while the job is queued or running. Also true when the server can't be
+ * reached or answers 5xx (a restart, a proxy in between), so we keep trying;
+ * false on a 4xx such as 404 or 401, which another attempt won't change.
+ */
+async function stillActive(jobId: string): Promise<boolean> {
+  try {
+    const job = await api.job(jobId);
+    return job.status === "queued" || job.status === "running";
+  } catch (e) {
+    return !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
+  }
+}
+
+/** Wait ms, or stop early when the signal aborts. Resolves true if the wait ran its course. */
+function pause(ms: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve(false);
+    const stop = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve(true);
+    }, ms);
+    signal.addEventListener("abort", stop, { once: true });
+  });
+}
+
 export async function fetchAllEvents(jobId: string): Promise<JobEvent[]> {
   const out: JobEvent[] = [];
   const ctl = new AbortController();
