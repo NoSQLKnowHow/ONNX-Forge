@@ -1,3 +1,10 @@
+const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+/** A count as a word in running text ("five"), or digits above ten. */
+export function countWord(n: number): string {
+  return SMALL[n] ?? String(n);
+}
+
 export function formatBytes(n: number | null | undefined): string {
   if (n === null || n === undefined) return "unknown";
   if (n < 1024) return `${n} B`;

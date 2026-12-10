@@ -3,7 +3,7 @@ import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, Icon, JobChip, MetricBand } from "../components/ui";
 import { api, ApiError, downloadBundle, fetchAllEvents } from "../lib/api";
-import { durationSeconds, formatBytes, formatDate, formatDuration, relativeTime } from "../lib/format";
+import { countWord, durationSeconds, formatBytes, formatDate, formatDuration, relativeTime } from "../lib/format";
 import { useRouter } from "../lib/router";
 import type { Job, JobEvent } from "../lib/types";
 
@@ -15,7 +15,8 @@ function onDisk(j: Job): boolean {
 }
 
 export function History() {
-  const { jobs, refreshJobs } = useApp();
+  const { jobs, refreshJobs, session } = useApp();
+  const kept = countWord(session.retention_count);
   const { navigate } = useRouter();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -75,7 +76,7 @@ export function History() {
       <PageHeader
         crumbs={["History", "All conversions"]}
         title="History"
-        sub="Every conversion on this install. The five newest bundles are kept on disk; the records and logs stay."
+        sub={`Every conversion on this install. The ${kept} newest bundles are kept on disk; the records and logs stay.`}
         actions={<>
           <Button variant="ghost" icon="download" onClick={exportLog} disabled={jobs.length === 0}>Export log</Button>
           <Button variant="secondary" icon="grid" onClick={() => navigate("/")}>Browse models</Button>
@@ -86,7 +87,7 @@ export function History() {
           <div className="empty">
             <div className="eg"><Icon name="history" /></div>
             <div className="et">No conversions yet</div>
-            <div className="es">Once you convert a model it appears here with its bundle, log, and SQL script. The five newest bundles are kept on disk; records and logs stay.</div>
+            <div className="es">Once you convert a model it appears here with its bundle, log, and SQL script. The {kept} newest bundles are kept on disk; records and logs stay.</div>
             <Button variant="primary" icon="grid" onClick={() => navigate("/")}>Browse models</Button>
           </div>
         ) : (
@@ -96,7 +97,7 @@ export function History() {
                 items={[
                   { label: "Total conversions", value: stats.total, sub: "All time" },
                   { label: "Success rate", value: stats.rate === null ? "-" : `${stats.rate}%`, sub: `${stats.ok} of ${stats.finished} completed`, ok: stats.rate !== null && stats.rate >= 50 },
-                  { label: "Disk used", value: formatBytes(stats.bytes), sub: `${stats.kept} of 5 bundles kept` },
+                  { label: "Disk used", value: formatBytes(stats.bytes), sub: `${stats.kept} of ${session.retention_count} bundles kept` },
                   { label: "Avg. duration", value: formatDuration(stats.avg), sub: "Successful runs" },
                 ]}
               />

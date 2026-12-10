@@ -8,7 +8,7 @@ import { SettingsScreen } from "./Settings";
 const GB = 1024 ** 3;
 const session: Session = {
   ok: true, version: "0.1.0", converter: "mock", mock: true, preconfigured_known: false,
-  db_import_enabled: false, source_url: "https://example.invalid", running_job: null,
+  db_import_enabled: false, source_url: "https://example.invalid", running_job: null, retention_count: 5,
 };
 const settings: Settings = {
   theme: "light", proxy_url: "", hf_token_set: false, hf_token_hint: "", cache_limit_gb: 10,

@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "../lib/types";
-import { appState, job, renderWithApp } from "../test-utils";
+import { appState, job, renderWithApp, session } from "../test-utils";
 import { History } from "./History";
 
 const request = (model_id: string, target_name: string) => ({ ...job().request, model_id, target_name });
@@ -63,3 +63,13 @@ describe("History list (issue #26)", () => {
     expect(screen.getByLabelText("Search history")).toHaveValue("");
   });
 });
+
+describe("Bundle retention count comes from the server (issue #24)", () => {
+  it("says how many bundles are kept using the session's number, not a hardcoded five", () => {
+    renderWithApp(<History />, appState({ jobs: JOBS, session: session({ retention_count: 3 }) }));
+    expect(screen.getByText(/The three newest bundles are kept on disk/)).toBeInTheDocument();
+    expect(screen.getByText(/of 3 bundles kept/)).toBeInTheDocument();
+    expect(screen.queryByText(/five newest|of 5 bundles/)).toBeNull();
+  });
+});
+

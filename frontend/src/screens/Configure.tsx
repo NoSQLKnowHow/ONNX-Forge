@@ -4,7 +4,7 @@ import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, DocLink, Help, Icon, PreconfiguredChip, Segmented, Toggle, VerdictChip } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
-import { formatBytes, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
+import { countWord, formatBytes, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
 import { useRouter } from "../lib/router";
 import type { ConversionRequest } from "../lib/types";
 
@@ -27,7 +27,7 @@ function Redirect({ to }: { to: string }) {
 }
 
 function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: boolean }) {
-  const { report: r, refreshJobs } = useApp();
+  const { report: r, refreshJobs, session } = useApp();
   const { navigate } = useRouter();
   const report = r!;
   const est = report.estimates;
@@ -241,7 +241,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
               <div className="field" style={{ marginTop: 16, maxWidth: 520 }}>
                 <div className="field-label">
                   <Help label="Output model file" up>
-                    <p>The model file OML4Py writes. It follows the <b>External data</b> choice above: <code>.zip</code> (graph plus weight files) with external data, <code>.onnx</code> for a single file. It is delivered inside the download bundle, a zip that also holds a README, a <code>load_model.sql</code> script and a <code>manifest.json</code>. The bundle is named with the target name and the time, so repeat conversions never overwrite each other. The five newest bundles are kept.</p>
+                    <p>The model file OML4Py writes. It follows the <b>External data</b> choice above: <code>.zip</code> (graph plus weight files) with external data, <code>.onnx</code> for a single file. It is delivered inside the download bundle, a zip that also holds a README, a <code>load_model.sql</code> script and a <code>manifest.json</code>. The bundle is named with the target name and the time, so repeat conversions never overwrite each other. The {countWord(session.retention_count)} newest bundles are kept.</p>
                   </Help>
                   <span className="opt">read-only</span>
                 </div>

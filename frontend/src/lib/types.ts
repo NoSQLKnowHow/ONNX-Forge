@@ -49,6 +49,7 @@ export interface Session {
   db_import_enabled: boolean;
   source_url: string;
   running_job: string | null;
+  retention_count: number; // bundles kept on disk
 }
 
 export interface Settings {

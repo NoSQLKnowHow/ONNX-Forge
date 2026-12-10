@@ -7,7 +7,7 @@ import { Configure } from "./Configure";
 
 const session: Session = {
   ok: true, version: "0.1.0", converter: "mock", mock: true, preconfigured_known: false,
-  db_import_enabled: false, source_url: "https://example.invalid", running_job: null,
+  db_import_enabled: false, source_url: "https://example.invalid", running_job: null, retention_count: 5,
 };
 const report = {
   model_id: "sentence-transformers/all-MiniLM-L12-v2", revision: "r".repeat(40), author: "sentence-transformers", license: "apache-2.0",
