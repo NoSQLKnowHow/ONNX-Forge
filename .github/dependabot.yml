@@ -1,4 +1,5 @@
-# Weekly version updates, one grouped pull request per ecosystem.
+# Weekly version updates. Minor and patch updates come as one grouped pull request per ecosystem; each major
+# update comes as its own pull request, because majors often need code changes and must not block the rest.
 #
 # This file only controls *version* updates. Dependabot *security* updates are a separate repository setting
 # (Settings > Advanced Security); this project keeps them off, because their pull requests describe the advisory
@@ -30,6 +31,7 @@ updates:
     groups:
       python:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -38,6 +40,7 @@ updates:
     groups:
       frontend:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -46,6 +49,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: docker
     directory: /
@@ -63,3 +67,4 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
