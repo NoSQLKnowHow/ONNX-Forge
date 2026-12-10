@@ -1,7 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Button, Callout, OracleO } from "../components/ui";
 
-export function Login({ error, onSubmit }: { error: string | null; onSubmit: (token: string) => void }) {
+/** Why the last sign-in failed. The title says whose problem it is: the token, or reaching the server. */
+export interface LoginError {
+  title: string;
+  message: string;
+}
+
+export function Login({ error, onSubmit }: { error: LoginError | null; onSubmit: (token: string) => void }) {
   const [value, setValue] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -17,7 +23,7 @@ export function Login({ error, onSubmit }: { error: string | null; onSubmit: (to
             Paste the access token to continue. It is printed in the container's log when ONNX Forge starts, as part of the link it shows
             (the part after <span className="inline-code">#token=</span>).
           </p>
-          {error && <Callout kind="danger" title="That token was not accepted">{error}</Callout>}
+          {error && <Callout kind="danger" title={error.title}>{error.message}</Callout>}
           <div className="field">
             <div className="field-label">Access token</div>
             <div className="field-input">

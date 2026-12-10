@@ -76,8 +76,9 @@ describe("login", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(onSubmit).toHaveBeenCalledWith("abc123");
   });
-  it("shows a rejected token message", () => {
-    render(<Login error="The access token was not accepted." onSubmit={() => {}} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("not accepted");
+  it("shows the error under the heading it is given", () => {
+    render(<Login error={{ title: "That token was not accepted", message: "The access token was not accepted." }} onSubmit={() => {}} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("That token was not accepted");
+    expect(screen.getByRole("alert")).toHaveTextContent("The access token was not accepted.");
   });
 });
