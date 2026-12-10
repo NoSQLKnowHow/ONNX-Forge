@@ -20,6 +20,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
+from .artifact import ArtifactError, inspect_archive
 from .names import valid_target_name
 
 _GENERATED = re.compile(r"^ONNX_(STAGE|BACKUP)_[0-9A-F]{20}$")
@@ -75,27 +76,15 @@ def _import_artifact(cursor: Any, path: Path, candidate: str, log: Callable[[str
             sql = "BEGIN DBMS_DATA_MINING.IMPORT_ONNX_MODEL(:name, :model, JSON(:metadata)); END;"
         else:
             archive = stack.enter_context(zipfile.ZipFile(path))
-            names = archive.namelist()
-            if len(names) != len(set(names)):
-                raise DbImportError("The archive contains duplicate file names.")
-            graphs = [n for n in names if n.endswith(".onnx")]
-            manifests = [n for n in names if n.endswith("_external_data.json")]
-            if len(graphs) != 1 or len(manifests) != 1:
-                raise DbImportError("Expected one ONNX graph and one external-data JSON in the archive.")
-            manifest_bytes = archive.read(manifests[0])
-            groups = json.loads(manifest_bytes).get("external_data_groups")
-            if not isinstance(groups, list) or not groups:
-                raise DbImportError("The external-data JSON has no data groups.")
-            group_names = [g.get("group_name") if isinstance(g, dict) else None for g in groups]
-            if any(not isinstance(n, str) or not n or n not in names for n in group_names) or len(set(group_names)) != len(
-                group_names
-            ):
-                raise DbImportError("The external-data JSON lists missing or duplicate data files.")
-            with archive.open(graphs[0]) as source:
-                binds["model"] = upload(graphs[0], source)
-            binds["external_metadata"] = manifest_bytes.decode("utf-8")
+            try:
+                layout = inspect_archive(archive)
+            except ArtifactError as exc:
+                raise DbImportError(str(exc)) from exc
+            with archive.open(layout.graph) as source:
+                binds["model"] = upload(layout.graph, source)
+            binds["external_metadata"] = layout.manifest_text
             statements = []
-            for index, gname in enumerate(group_names):
+            for index, gname in enumerate(layout.data_files):
                 with archive.open(gname) as source:
                     binds[f"data{index}"] = upload(gname, source)
                 binds[f"filename{index}"] = gname

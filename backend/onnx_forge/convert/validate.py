@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import tempfile
@@ -11,35 +10,20 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from ..artifact import ArchiveLayout, ArtifactError, inspect_archive
+
 
 class ValidationError(Exception):
     pass
 
 
-def inspect_artifact_zip(path: Path) -> dict[str, Any]:
-    """Same structural rules the demo's importer enforces for an external-data archive."""
+def inspect_artifact_zip(path: Path) -> ArchiveLayout:
+    """The structural rules the database import enforces too (onnx_forge/artifact.py)."""
     with zipfile.ZipFile(path) as z:
-        names = z.namelist()
-        if len(names) != len(set(names)):
-            raise ValidationError("The archive contains duplicate file names.")
-        for n in names:
-            if n.startswith("/") or ".." in Path(n).parts:
-                raise ValidationError("The archive contains an unsafe path.")
-        graphs = [n for n in names if n.endswith(".onnx")]
-        manifests = [n for n in names if n.endswith("_external_data.json")]
-        if len(graphs) != 1 or len(manifests) != 1:
-            raise ValidationError("Expected one ONNX graph and one external-data JSON in the archive.")
         try:
-            manifest = json.loads(z.read(manifests[0]))
-        except ValueError as exc:
-            raise ValidationError("The external-data JSON is not valid JSON.") from exc
-        groups = manifest.get("external_data_groups") if isinstance(manifest, dict) else None
-        if not isinstance(groups, list) or not groups:
-            raise ValidationError("The external-data JSON has no data groups.")
-        group_names = [g.get("group_name") if isinstance(g, dict) else None for g in groups]
-        if any(not isinstance(n, str) or n not in names for n in group_names) or len(set(group_names)) != len(group_names):
-            raise ValidationError("The external-data JSON lists missing or duplicate data files.")
-        return {"graph": graphs[0], "manifest": manifests[0], "data_files": group_names}
+            return inspect_archive(z)
+        except ArtifactError as exc:
+            raise ValidationError(str(exc)) from exc
 
 
 def _try_onnx_check(graph_path: Path, log) -> None:
@@ -120,12 +104,12 @@ def validate_artifact(path: Path, *, external_data: bool, smoke_text: str, log, 
         smoke = _smoke_inference(path, smoke_text, log) if run_inference else {"status": "skipped", "reason": "disabled"}
         return {"artifact_bytes": size, "smoke": smoke}
     layout = inspect_artifact_zip(path)  # also rejects unsafe member names
-    log("OK", f"Archive holds {layout['graph']} and {len(layout['data_files'])} external data file(s).")
+    log("OK", f"Archive holds {layout.graph} and {len(layout.data_files)} external data file(s).")
     # Extract next to each other so the graph can find its data files, then check and (best effort) run it.
     with tempfile.TemporaryDirectory(prefix="onnxforge-validate-", dir=os.environ.get("TMPDIR")) as tmp:
         with zipfile.ZipFile(path) as z:
             z.extractall(tmp)  # noqa: S202  # nosec B202 - member names were validated by inspect_artifact_zip
-        graph = Path(tmp) / layout["graph"]
+        graph = Path(tmp) / layout.graph
         _try_onnx_check(graph, log)
         if run_inference:
             smoke = _smoke_inference(graph, smoke_text, log)

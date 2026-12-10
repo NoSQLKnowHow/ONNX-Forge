@@ -139,7 +139,7 @@ def test_parse_rejects_forged_or_unknown_events():
 def test_zip_validation_rules(tmp_path):
     good = tmp_path / "good.zip"
     make_zip_artifact(good, ("a.bin", "b.bin"))
-    assert validate.inspect_artifact_zip(good)["data_files"] == ["a.bin", "b.bin"]
+    assert validate.inspect_artifact_zip(good).data_files == ["a.bin", "b.bin"]
 
     missing = tmp_path / "missing.zip"
     with zipfile.ZipFile(missing, "w") as z:
