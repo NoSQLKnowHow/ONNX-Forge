@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { parseSse } from "./api";
-import { bundleStamp, compactNumber, formatBytes, formatDuration, isLangCode, isModelId, longDuration, modelFileName, normNote, relativeTime, sanitizeTarget, TARGET_RE } from "./format";
+import { compactNumber, formatBytes, formatDuration, isLangCode, isModelId, longDuration, modelFileName, normNote, relativeTime, sanitizeTarget, TARGET_RE } from "./format";
 import { parseRoute } from "./router";
 import { highlightSql } from "./sql";
 import { clearToken, loadToken, readTokenFromHash, saveToken } from "./token";
@@ -48,9 +48,6 @@ describe("formatting", () => {
     expect(relativeTime("2026-01-10T11:59:50Z", now)).toBe("just now");
     expect(relativeTime("2026-01-10T11:48:00Z", now)).toBe("12 min ago");
     expect(relativeTime("2026-01-09T11:00:00Z", now)).toBe("Yesterday");
-  });
-  it("builds a sortable bundle stamp", () => {
-    expect(bundleStamp(new Date(2026, 4, 13, 10, 42, 5))).toBe("20260513-104205");
   });
 });
 
