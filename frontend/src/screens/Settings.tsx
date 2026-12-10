@@ -16,6 +16,12 @@ const SECTIONS = [
   ["about", "About"],
 ] as const;
 
+/** After a nav click, hold its section until the scroll it started settles (no scroll for 150 ms). */
+function holdUntilSettled(timer: { current: number | undefined }) {
+  window.clearTimeout(timer.current);
+  timer.current = window.setTimeout(() => (timer.current = undefined), 150);
+}
+
 export function SettingsScreen() {
   const { settings, refreshSettings, refreshSession, setTheme, theme, session, jobs } = useApp();
   const [active, setActive] = useState<string>("general");
@@ -24,6 +30,7 @@ export function SettingsScreen() {
   const [token, setToken] = useState("");
   const [db, setDb] = useState({ dsn: settings.db_import.dsn, user: settings.db_import.user, wallet_dir: settings.db_import.wallet_dir });
   const refs = useRef<Record<string, HTMLElement | null>>({});
+  const clickHold = useRef<number | undefined>(undefined);
   const [usage, setUsage] = useState<CacheUsage | null>(null);
   const [limit, setLimit] = useState(String(settings.cache_limit_gb));
   const [confirmClear, setConfirmClear] = useState(false);
@@ -34,16 +41,39 @@ export function SettingsScreen() {
   const loadUsage = () => api.cache().then(setUsage, () => setUsage(null));
   useEffect(() => { void loadUsage(); }, []);
 
+  // Highlight the topmost section in the band near the top of the window. A callback only reports the
+  // sections whose visibility changed, so remember which ones are in view rather than judging from one batch.
+  // The last sections can never scroll up into the band, so at the bottom of the page the last one counts,
+  // and a section picked in the nav stays picked while the scroll it started runs out.
   useEffect(() => {
+    const inView = new Set<string>();
+    const hold = clickHold; // the ref itself, so cleanup clears whichever timer is pending then
+    const pick = () => {
+      if (hold.current !== undefined) return;
+      const page = document.documentElement;
+      const atBottom = window.scrollY > 0 && window.innerHeight + window.scrollY >= page.scrollHeight - 2;
+      const id = atBottom ? SECTIONS[SECTIONS.length - 1][0] : SECTIONS.find(([s]) => inView.has(s))?.[0];
+      if (id) setActive(id);
+    };
     const obs = new IntersectionObserver(
       (entries) => {
-        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (visible) setActive(visible.target.id.replace("sec-", ""));
+        for (const e of entries) {
+          const id = e.target.id.replace("sec-", "");
+          if (e.isIntersecting) inView.add(id);
+          else inView.delete(id);
+        }
+        pick();
       },
       { rootMargin: "-10% 0px -70% 0px" },
     );
     Object.values(refs.current).forEach((el) => el && obs.observe(el));
-    return () => obs.disconnect();
+    const onScroll = () => (hold.current !== undefined ? holdUntilSettled(hold) : pick());
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      obs.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      window.clearTimeout(hold.current);
+    };
   }, []);
 
   const save = async (patch: Record<string, unknown>, ok: string) => {
@@ -72,6 +102,7 @@ export function SettingsScreen() {
 
   const go = (id: string) => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    holdUntilSettled(clickHold);
     refs.current[id]?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     setActive(id);
   };
@@ -89,7 +120,7 @@ export function SettingsScreen() {
 
   return (
     <Shell active="settings">
-      <PageHeader crumbs={["Settings", "General"]} title="Settings" sub="Appearance, network, access to Hugging Face and the optional database import. Nothing here is sent anywhere except Hugging Face and your own database." />
+      <PageHeader crumbs={["Settings", SECTIONS.find(([id]) => id === active)?.[1] ?? "General"]} title="Settings" sub="Appearance, network, access to Hugging Face and the optional database import. Nothing here is sent anywhere except Hugging Face and your own database." />
       <div className="workspace medium">
         {msg && <Callout kind={msg.kind} title={msg.title}>{msg.text}</Callout>}
         <div className="settings-grid">
