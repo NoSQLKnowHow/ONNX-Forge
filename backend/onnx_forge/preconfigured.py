@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import sys
-from pathlib import Path
 
 from .config import AppConfig
 from .convert import events
+from .jobs import CANCEL_GRACE_S, child_env, stop_process_group
+
+LIST_TIMEOUT_S = 180  # seconds; unchanged from before
 
 
 class PreconfiguredCache:
@@ -24,18 +25,18 @@ class PreconfiguredCache:
     async def refresh(self) -> None:
         if self._config.converter != "oml":
             return
-        pkg_root = str(Path(__file__).resolve().parent.parent)
-        env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONPATH": pkg_root, "HOME": str(self._config.tmp_dir)}
         try:
             proc = await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "onnx_forge.convert.worker", "-", "--list-preconfigured",
                 stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                cwd=str(self._config.tmp_dir), env={**__import__("os").environ, **env}, start_new_session=True,
+                cwd=str(self._config.tmp_dir), env=child_env(self._config, self._config.tmp_dir), start_new_session=True,
             )  # fmt: skip
-            out, _ = await asyncio.wait_for(proc.communicate(), 180)
-        except (OSError, TimeoutError):
-            with contextlib.suppress(Exception):
-                proc.kill()  # type: ignore[possibly-undefined]
+        except OSError:
+            return
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), LIST_TIMEOUT_S)
+        except TimeoutError:
+            await stop_process_group(proc, CANCEL_GRACE_S)
             return
         for line in out.decode("utf-8", "replace").splitlines():
             ev = events.parse(line)
