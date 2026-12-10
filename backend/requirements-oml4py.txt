@@ -3,7 +3,8 @@
 # "Install Required Supporting Packages ... OML4Py 2.1.1", Option 2 (packages from PyPI).
 #   https://docs.oracle.com/en/database/oracle/machine-learning/oml4py/2-23ai/mlpug/install-oml4py-client-linux-premises-databases.html
 #
-# These are Oracle's pins, not ours. They are NOT covered by the repository's dependency audit; review them before use.
+# These are Oracle's pins, not ours. CI audits them in a report-only step (known advisories do not fail the build);
+# see docs/SPEC.md section 4.1 before changing or relying on them.
 # torch comes from the CPU-only index (the Dockerfile adds --extra-index-url https://download.pytorch.org/whl/cpu).
 numpy==2.1.0
 pandas==2.2.3

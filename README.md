@@ -500,7 +500,8 @@ This follows the flow in [hf-to-onnx-oracle-demo](https://github.com/NoSQLKnowHo
 - **Never root.** The image runs as UID 10001 and the app refuses to start as root, even with `--user 0`.
 - **Access token** on every API call; Host and Origin checks; strict headers and a Content-Security-Policy with no inline scripts.
 - **No known problems in the code**, enforced in CI: `ruff` security rules, `bandit`, `pip-audit`, `npm audit`, an ESLint security
-  plugin and a secret scan. This is evidence, not a guarantee.
+  plugin and a secret scan. This is evidence, not a guarantee. Oracle's pinned OML4Py packages are audited too, but
+  report only, as they cannot be upgraded freely; see [docs/SPEC.md](docs/SPEC.md) section 4.1.
 - Models that ship custom code are blocked unless you tick an explicit opt-in. That code is **not sandboxed**; read
   [docs/SPEC.md](docs/SPEC.md) section 5.5 before using it.
 - Database credentials are never stored or passed to the converter process.

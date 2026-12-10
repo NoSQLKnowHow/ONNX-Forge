@@ -29,6 +29,25 @@ jobs:
         run: bandit -q -r onnx_forge -c pyproject.toml
       - name: Dependency audit (pip-audit)
         run: pip-audit -r requirements.txt
+      - name: Audit of Oracle's OML4Py pins (report only)
+        # Oracle's documented pins for the OML4Py 2.1.1 client. We cannot upgrade them freely, so known advisories
+        # are reported in the job summary and as a warning, but do not fail the build. Review them in docs/SPEC.md 4.1.
+        continue-on-error: true
+        run: |
+          status=0
+          pip-audit -r requirements-oml4py.txt --no-deps --disable-pip --progress-spinner off -f markdown \
+            -o oml4py-audit.md || status=$?
+          {
+            echo "## Audit of Oracle's OML4Py pins (report only)"
+            echo
+            echo "From \`backend/requirements-oml4py.txt\`. These advisories do not fail the build; see docs/SPEC.md section 4.1."
+            echo
+            cat oml4py-audit.md
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=OML4Py pins::pip-audit reports known advisories in Oracle's pinned packages (see the job summary)"
+          fi
+          exit "$status"
       - name: Tests
         run: pytest
 
