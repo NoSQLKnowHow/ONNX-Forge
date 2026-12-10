@@ -47,8 +47,8 @@ class AppConfig:
             raise ConfigError("ONNX_FORGE_CONVERTER must be 'oml' or 'mock'")
 
         try:
-            port = int(e.get("ONNX_FORGE_PORT", str(DEFAULT_PORT)))
-            job_timeout = int(e.get("ONNX_FORGE_JOB_TIMEOUT", str(DEFAULT_JOB_TIMEOUT_S)))
+            port = int(e.get("ONNX_FORGE_PORT", DEFAULT_PORT))
+            job_timeout = int(e.get("ONNX_FORGE_JOB_TIMEOUT", DEFAULT_JOB_TIMEOUT_S))
             delay = float(e.get("ONNX_FORGE_MOCK_DELAY", "0.4"))
         except ValueError as exc:
             raise ConfigError(f"invalid numeric setting: {exc}") from exc
