@@ -200,7 +200,7 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
 }
 
 /* ---------------- success ---------------- */
-function Success({ job }: { job: Job }) {
+export function Success({ job }: { job: Job }) {
   const { navigate } = useRouter();
   const res = job.result!;
   const req = job.request;
@@ -238,7 +238,9 @@ function Success({ job }: { job: Job }) {
         sub={`Converted in ${longDuration(secs)}. ${req.external_data ? "It has external data, so load it with the database import below." : "Load it with the generated SQL script."}`}
         actions={<>
           <Button variant="secondary" onClick={() => navigate("/")}>Convert another</Button>
-          <Button variant="primary" icon="download" onClick={download}>Download bundle</Button>
+          {job.bundle_deleted
+            ? <Button variant="primary" onClick={() => navigate(`/?model=${encodeURIComponent(req.model_id)}`)}>Re-convert from source</Button>
+            : <Button variant="primary" icon="download" onClick={download}>Download bundle</Button>}
         </>}
       />
       <div className="workspace narrow">
