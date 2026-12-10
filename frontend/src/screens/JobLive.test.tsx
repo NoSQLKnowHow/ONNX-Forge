@@ -82,4 +82,73 @@ describe("Job screen while a conversion runs (issue #26)", () => {
     expect(await screen.findByText("Conversion not found")).toBeInTheDocument();
     expect(screen.getByText("No such conversion.")).toBeInTheDocument();
   });
+
 });
+
+describe("Job screen follows the stream instead of polling (issue #19)", () => {
+  const T2 = "2026-12-10T10:01:00.000Z";
+  const recordReads = (f: ReturnType<typeof mockApi>) => f.mock.calls.filter(([u]) => String(u) === `/api/conversions/${ID}`).length;
+
+  it("moves the stepper on step events and reads the record only at the start and the end", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fetchMock = mockApi({
+        [`GET /api/conversions/${ID}/events`]: () => stream.response(),
+        [`GET /api/conversions/${ID}`]: () => json(record),
+      });
+      renderWithApp(<JobScreen id={ID} />);
+      expect(await screen.findByText(/Step 2 of 4 · Export to ONNX/)).toBeInTheDocument();
+      await stream.send({ seq: 1, ts: T2, type: "step", key: "export", status: "done" });
+      await stream.send({ seq: 2, ts: T2, type: "step", key: "validate", status: "running" });
+      expect(await screen.findByText(/Step 3 of 4 · Validate/)).toBeInTheDocument();
+      expect(screen.getByRole("progressbar", { name: "Conversion progress" })).toHaveAttribute("aria-valuenow", "63");
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(recordReads(fetchMock)).toBe(1); // no polling while it runs
+
+      record = job();
+      await stream.send({ seq: 3, ts: T2, type: "done" });
+      await stream.end();
+      expect(await screen.findByRole("button", { name: /Download bundle/ })).toBeInTheDocument();
+      expect(recordReads(fetchMock)).toBe(2); // once more when it ended
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows a queued job as started when its first step begins", async () => {
+    record = job({
+      status: "queued", started_at: null, finished_at: null, result: null,
+      steps: running.steps.map((s) => ({ ...s, status: "pending" as const, started_at: null, ended_at: null })),
+    });
+    renderWithApp(<JobScreen id={ID} />);
+    expect(await screen.findByText(/Step 1 of 4 · Starting/)).toBeInTheDocument();
+    await stream.send({ seq: 1, ts: T2, type: "step", key: "download", status: "running" });
+    expect(await screen.findByText(/Step 1 of 4 · Download model/)).toBeInTheDocument();
+  });
+
+  it("keeps step changes that arrive before the record does", async () => {
+    let answer!: (r: Response) => void;
+    mockApi({
+      [`GET /api/conversions/${ID}/events`]: () => stream.response(),
+      [`GET /api/conversions/${ID}`]: () => new Promise<Response>((r) => void (answer = r)),
+    });
+    renderWithApp(<JobScreen id={ID} />);
+    await stream.send({ seq: 1, ts: T2, type: "step", key: "export", status: "done" });
+    await stream.send({ seq: 2, ts: T2, type: "step", key: "validate", status: "running" });
+    await act(async () => answer(json(running))); // a record read before those two changes
+    expect(await screen.findByText(/Step 3 of 4 · Validate/)).toBeInTheDocument();
+  });
+
+  it("treats a finished job's record as final while the stream replays its history", async () => {
+    record = job({
+      status: "cancelled", result: null,
+      steps: running.steps.map((s) => (s.key === "export" ? { ...s, status: "cancelled" as const, ended_at: T2 } : s)),
+    });
+    renderWithApp(<JobScreen id={ID} />);
+    expect(await screen.findByText("The conversion was cancelled")).toBeInTheDocument();
+    await stream.send({ seq: 1, ts: T, type: "step", key: "export", status: "running" }); // replayed from the log
+    expect(screen.getByText("The conversion was cancelled")).toBeInTheDocument();
+    expect(screen.getByText(/· cancelled/)).toBeInTheDocument();
+  });
+});
+

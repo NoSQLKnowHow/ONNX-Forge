@@ -8,39 +8,60 @@ import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
 import type { DbImportResult, Job, JobEvent, StepStatus } from "../lib/types";
 
+const isActive = (j: Job) => j.status === "queued" || j.status === "running";
+
+/**
+ * The record as the stream says it is now. The stream carries every step change from the first event, so folding
+ * them over the loaded record keeps the stepper current without polling, whichever of the two arrived first.
+ */
+export function withStepEvents(job: Job, stepEvents: JobEvent[]): Job {
+  if (!isActive(job) || stepEvents.length === 0) return job; // a finished record is final
+  const steps = job.steps.map((s) => ({ ...s }));
+  for (const e of stepEvents) {
+    const s = steps.find((x) => x.key === e.key);
+    if (!s) continue;
+    s.status = e.status as StepStatus;
+    if (e.status === "running") s.started_at = e.ts;
+    if (e.status === "done" || e.status === "error" || e.status === "cancelled") s.ended_at = e.ts;
+  }
+  return { ...job, status: "running", started_at: job.started_at ?? stepEvents[0].ts, steps };
+}
+
 export function JobScreen({ id }: { id: string }) {
   const { refreshJobs } = useApp();
-  const [job, setJob] = useState<Job | null>(null);
+  const [record, setRecord] = useState<Job | null>(null);
   const [events, setEvents] = useState<JobEvent[]>([]);
+  const [stepEvents, setStepEvents] = useState<JobEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const job = useMemo(() => record && withStepEvents(record, stepEvents), [record, stepEvents]);
 
   const load = useCallback(async () => {
     try {
-      setJob(await api.job(id));
+      setRecord(await api.job(id));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not load this conversion.");
     }
   }, [id]);
 
   useEffect(() => {
-    setJob(null);
+    setRecord(null);
     setEvents([]);
+    setStepEvents([]);
     setError(null);
     void load();
   }, [id, load]);
 
-  // Poll the job record while it is running; the stream carries the log lines.
-  const running = job?.status === "queued" || job?.status === "running";
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => void load(), 1500);
-    return () => clearInterval(t);
-  }, [running, load]);
+  const running = job !== null && isActive(job);
 
-  // Follow the live log; followEvents reconnects if the connection drops mid-job.
+  // Follow the log and the step changes; followEvents reconnects if the connection drops mid-job.
+  // When the job ends, reload the full record (result, error) and the app's job list once.
   useEffect(() => {
     const ctl = new AbortController();
-    void followEvents(id, (e) => setEvents((prev) => [...prev, e]), ctl.signal).then(async () => {
+    const onEvent = (e: JobEvent) => {
+      setEvents((prev) => [...prev, e]);
+      if (e.type === "step") setStepEvents((prev) => [...prev, e]);
+    };
+    void followEvents(id, onEvent, ctl.signal).then(async () => {
       if (ctl.signal.aborted) return;
       await load();
       await refreshJobs();

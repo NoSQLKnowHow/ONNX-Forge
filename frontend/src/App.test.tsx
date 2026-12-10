@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { apiError, json, mockApi, session, settings, TOKEN } from "./test-utils";
+import { apiError, job, json, mockApi, session, settings, TOKEN } from "./test-utils";
 
 const signedIn = {
   "GET /api/session": () => json(session()),
@@ -71,3 +71,35 @@ describe("Signing in (issue #26)", () => {
     await waitFor(() => expect(stored()).toBeNull());
   });
 });
+
+describe("The job list while a conversion runs (issue #19)", () => {
+  const ID = "a".repeat(32);
+  const active = job({ status: "running", finished_at: null, result: null, steps: [] });
+  const listReads = (f: ReturnType<typeof mockApi>) => f.mock.calls.filter(([u]) => String(u) === "/api/conversions").length;
+
+  it("is not polled on that job's own screen, and is polled again once you leave it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fetchMock = mockApi({
+        ...signedIn,
+        "GET /api/conversions": () => json({ jobs: [active], running_job: ID }),
+        [`GET /api/conversions/${ID}/events`]: () => new Response(new ReadableStream(), { headers: { "Content-Type": "text/event-stream" } }),
+        [`GET /api/conversions/${ID}`]: () => json(active),
+      });
+      sessionStorage.setItem("onnxforge.token", TOKEN);
+      window.history.replaceState(null, "", `/jobs/${ID}`);
+      render(<App />);
+      expect(await screen.findByText("Converting ALL_MINILM_L12_V2")).toBeInTheDocument();
+      const atStart = listReads(fetchMock);
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(listReads(fetchMock)).toBe(atStart); // the screen follows the stream instead
+
+      fireEvent.click(screen.getByRole("button", { name: "History" }));
+      await act(() => vi.advanceTimersByTimeAsync(7_000));
+      expect(listReads(fetchMock)).toBeGreaterThanOrEqual(atStart + 3); // History's own read, then every 3 s
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
