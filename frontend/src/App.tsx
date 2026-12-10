@@ -7,12 +7,20 @@ import type { Job, Report, Session, Settings } from "./lib/types";
 import { Configure } from "./screens/Configure";
 import { History } from "./screens/History";
 import { JobScreen } from "./screens/Job";
-import { Login } from "./screens/Login";
+import { Login, type LoginError } from "./screens/Login";
 import { Models } from "./screens/Models";
 import { SettingsScreen } from "./screens/Settings";
 
 const THEME_KEY = "onnxforge.theme";
 const REPORT_KEY = "onnxforge.report";
+
+const TOKEN_REFUSED: LoginError = { title: "That token was not accepted", message: "The access token was not accepted." };
+
+/** A failed sign-in that wasn't a refused token: the server couldn't be reached, or answered with an error. */
+function signInFailure(e: unknown): LoginError {
+  if (e instanceof ApiError && e.status === 0) return { title: "Could not connect", message: e.message };
+  return { title: "Could not sign in", message: e instanceof ApiError ? e.message : "Could not reach ONNX Forge." };
+}
 
 function initialTheme(): "light" | "dark" {
   try {
@@ -41,7 +49,7 @@ export default function App() {
 
 function Root() {
   const [token, setToken] = useState<string | null>(() => loadToken());
-  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<LoginError | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -62,7 +70,7 @@ function Root() {
   useEffect(() => {
     if (!token) return;
     configureApi(token, () => {
-      setLoginError("The access token was not accepted.");
+      setLoginError(TOKEN_REFUSED);
       setToken(null);
       setSession(null);
     });
@@ -81,7 +89,7 @@ function Root() {
       } catch (e) {
         if (cancelled) return;
         if (!(e instanceof ApiError) || e.status !== 401) {
-          setLoginError(e instanceof ApiError ? e.message : "Could not reach ONNX Forge.");
+          setLoginError(signInFailure(e));
           setToken(null);
         }
       }
