@@ -147,7 +147,7 @@ The demo names the artifact `<model.name>_ONNX` plus `_INT8` when quantized, and
 
 | Field | v1 behavior |
 |---|---|
-| Target model name | Oracle identifier. Pattern `[A-Z][A-Z0-9_$#]{0,127}`, enforced in the UI and on the server. [Demo] Default derived from the part of the HF id after the slash, upper-cased, with runs of other characters turned into `_` (an `M_` prefix if it would start with a digit), plus `_INT8` for Int8. [Decision D24] The backend (`names.sanitize_target_name`) and UI (`sanitizeTarget`) use the same rule. |
+| Target model name | Oracle identifier. Pattern `[A-Z][A-Z0-9_$#]{0,127}`, enforced in the UI and on the server. [Demo] Default derived from the part of the HF id after the slash, upper-cased, with runs of other characters turned into `_` (an `M_` prefix if it would start with a digit), plus `_INT8` for Int8. [Decision D24] The UI suggests it (`sanitizeTarget` in `frontend/src/lib/format.ts`); the server only validates the pattern. |
 | Max sequence length | Required. Oracle's docs say there is no default for non-preconfigured models. [Oracle docs] Prefilled from model files when known. |
 | Normalize (L2) | On by default. |
 | Quantization | None or Int8. Int8 maps to `quantize_model`. [Demo] |

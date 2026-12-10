@@ -317,6 +317,5 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
                 raise ApiError(404, "not_found", "Not found.")
             return FileResponse(index, media_type="text/html", headers={"Cache-Control": "no-store"})
 
-    with contextlib.suppress(Exception):
-        log.info("ONNX Forge %s ready (converter=%s)", __version__, config.converter)
+    log.info("ONNX Forge %s ready (converter=%s)", __version__, config.converter)
     return app

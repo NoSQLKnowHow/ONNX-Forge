@@ -15,7 +15,7 @@ function activate(e: KeyboardEvent, fn: () => void) {
 }
 
 export function Models({ initialModel }: { initialModel: string | null }) {
-  const { report, setReport, session } = useApp();
+  const { report, setReport } = useApp();
   const { navigate } = useRouter();
   const [featured, setFeatured] = useState<FeaturedModel[]>([]);
   const [input, setInput] = useState(initialModel ?? "");
@@ -141,7 +141,7 @@ export function Models({ initialModel }: { initialModel: string | null }) {
                 <Skeleton width="55%" /><Skeleton /><Skeleton width="80%" /><Skeleton width="70%" />
               </div>
             ) : report ? (
-              <Detail report={report} onConfigure={() => navigate("/configure")} preconfiguredKnown={session.preconfigured_known} />
+              <Detail report={report} onConfigure={() => navigate("/configure")} />
             ) : (
               <div className="detail-empty">
                 <Icon name="grid" />
@@ -161,7 +161,7 @@ function sortChecks<T extends { status: string }>(checks: T[]): T[] {
   return checks.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.status) - rank(b.c.status) || a.i - b.i).map((x) => x.c);
 }
 
-function Detail({ report, onConfigure }: { report: Report; onConfigure: () => void; preconfiguredKnown: boolean }) {
+function Detail({ report, onConfigure }: { report: Report; onConfigure: () => void }) {
   const blocked = report.verdict === "not_eligible";
   const t = report.tokenizer;
   return (

@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from onnx_forge.names import safe_download_name, sanitize_target_name, valid_model_id, valid_target_name
+from onnx_forge.names import safe_download_name, valid_model_id, valid_target_name
 from onnx_forge.storage import JsonStore
 
 
@@ -45,16 +45,6 @@ def test_valid_target_names(value):
 @pytest.mark.parametrize("value", ["", "bge", "1ABC", "_ABC", "A" * 129, "A B", "A;DROP", "A'B", 'A"B', "A-B", "A\n"])
 def test_invalid_target_names(value):
     assert not valid_target_name(value)
-
-
-def test_sanitize_target_name():
-    # Only the part after the slash is used; the organization is left out.
-    assert sanitize_target_name("BAAI/bge-base-en-v1.5") == "BGE_BASE_EN_V1_5"
-    assert sanitize_target_name("sentence-transformers/all-MiniLM-L12-v2") == "ALL_MINILM_L12_V2"
-    assert sanitize_target_name("BAAI/bge-base-en-v1.5", int8=True) == "BGE_BASE_EN_V1_5_INT8"
-    assert sanitize_target_name("no-org-model") == "NO_ORG_MODEL"
-    assert sanitize_target_name("org/9lives").startswith("M_")
-    assert valid_target_name(sanitize_target_name("a" * 200 + "/" + "b" * 200, int8=True))
 
 
 def test_safe_download_name():

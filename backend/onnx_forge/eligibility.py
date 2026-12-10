@@ -7,6 +7,7 @@ Oracle's documentation, recorded in data/supported_tokenizers.json, has the fina
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from dataclasses import dataclass
@@ -139,6 +140,26 @@ def _estimate_max_tokens(config: dict[str, Any], tok_cfg: dict[str, Any], st_cfg
     return min(candidates) if candidates else None
 
 
+CONFIG_FILES = ("config.json", "tokenizer_config.json", "sentence_bert_config.json")
+
+
+async def _fetch_configs(hf: HFLike, model_id: str, revision: str, names: set[str]) -> list[dict[str, Any] | None]:
+    """Fetch the config files the repo has, all at once; None for any it lacks.
+
+    If several fail, the first in CONFIG_FILES order is raised, as when they were fetched one by one,
+    and every fetch has finished by then, so none is left running unwatched.
+    """
+
+    async def one(name: str) -> dict[str, Any] | None:
+        return await hf.file_json(model_id, name, revision) if name in names else None
+
+    results = await asyncio.gather(*(one(n) for n in CONFIG_FILES), return_exceptions=True)
+    for r in results:
+        if isinstance(r, BaseException):
+            raise r
+    return results  # type: ignore[return-value]  # no exceptions left
+
+
 async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str, Any]:
     info = await hf.model_info(model_id)
     revision = info.get("sha")
@@ -151,9 +172,7 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
             siblings[s["rfilename"]] = s.get("size") if isinstance(s.get("size"), int) else None
     names = set(siblings)
 
-    config = await hf.file_json(model_id, "config.json", revision) if "config.json" in names else None
-    tok_cfg = await hf.file_json(model_id, "tokenizer_config.json", revision) if "tokenizer_config.json" in names else None
-    st_cfg = await hf.file_json(model_id, "sentence_bert_config.json", revision) if "sentence_bert_config.json" in names else None
+    config, tok_cfg, st_cfg = await _fetch_configs(hf, model_id, revision, names)
     config, tok_cfg = config or {}, tok_cfg or {}
 
     checks: list[dict[str, str]] = [_check("model", "Model found", "pass", f"Revision {revision[:10]} on Hugging Face.")]

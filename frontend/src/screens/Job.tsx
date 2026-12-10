@@ -6,7 +6,7 @@ import { api, ApiError, downloadBundle, followEvents } from "../lib/api";
 import { clockTime, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
-import type { Job, JobEvent, StepStatus } from "../lib/types";
+import type { DbImportResult, Job, JobEvent, StepStatus } from "../lib/types";
 
 export function JobScreen({ id }: { id: string }) {
   const { refreshJobs } = useApp();
@@ -308,7 +308,7 @@ function ImportPanel({ job }: { job: Job }) {
   const [password, setPassword] = useState("");
   const [walletPw, setWalletPw] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ model_name: string; backup_name: string | null; dimensions: number; steps: string[] } | null>(null);
+  const [result, setResult] = useState<DbImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const enabled = session.db_import_enabled && settings.db_import.enabled;
   const cfg = settings.db_import;

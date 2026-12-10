@@ -4,12 +4,21 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .names import LANG_RE, valid_model_id, valid_target_name
 
-DISTANCE_METRICS = ("COSINE", "DOT", "EUCLIDEAN", "EUCLIDEAN_SQUARED", "MANHATTAN")
 MAX_SEQUENCE_LIMIT = 8192
+
+
+def _model_id(v: str) -> str:
+    if not valid_model_id(v):
+        raise ValueError("invalid model id")
+    return v
+
+
+ModelId = Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_model_id)]
+DistanceMetric = Literal["COSINE", "DOT", "EUCLIDEAN", "EUCLIDEAN_SQUARED", "MANHATTAN"]
 
 
 class Strict(BaseModel):
@@ -17,35 +26,21 @@ class Strict(BaseModel):
 
 
 class EligibilityRequest(Strict):
-    model_id: str = Field(min_length=1, max_length=200)
-
-    @field_validator("model_id")
-    @classmethod
-    def _id(cls, v: str) -> str:
-        if not valid_model_id(v):
-            raise ValueError("invalid model id")
-        return v
+    model_id: ModelId
 
 
 class ConversionRequest(Strict):
-    model_id: str = Field(min_length=1, max_length=200)
+    model_id: ModelId
     target_name: str = Field(min_length=1, max_length=128)
     max_sequence_length: int = Field(ge=1, le=MAX_SEQUENCE_LIMIT)
     normalize: bool = True
     quantization: Literal["none", "int8"] = "none"
     external_data: bool = True  # owner decision D11
-    distance_metric: Literal["COSINE", "DOT", "EUCLIDEAN", "EUCLIDEAN_SQUARED", "MANHATTAN"] = "COSINE"
+    distance_metric: DistanceMetric = "COSINE"
     do_lower_case: bool = True
     languages: list[str] = Field(default_factory=list, max_length=20)
     smoke_text: Annotated[str, StringConstraints(min_length=1, max_length=500)] = "Hello, Oracle AI Database"
     trust_remote_code: bool = False
-
-    @field_validator("model_id")
-    @classmethod
-    def _id(cls, v: str) -> str:
-        if not valid_model_id(v):
-            raise ValueError("invalid model id")
-        return v
 
     @field_validator("target_name")
     @classmethod
