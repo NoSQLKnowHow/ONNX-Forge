@@ -482,7 +482,7 @@ use `podman` in place of `docker` for Podman.
 | `ONNX_FORGE_HOST` | `127.0.0.1` (`0.0.0.0` in the image) | Bind address inside the container. |
 | `ONNX_FORGE_DATA_DIR` | `/data` | Where settings, jobs and bundles live. Mount a volume here. |
 | `ONNX_FORGE_ALLOWED_HOSTS` | `localhost,127.0.0.1,::1` | Extra Host names to answer to (DNS-rebinding guard). |
-| `ONNX_FORGE_JOB_TIMEOUT` | `3600` | Seconds before a conversion is stopped. |
+| `ONNX_FORGE_JOB_TIMEOUT` | `1800` | Seconds before a conversion is stopped (minimum 60). Covers the model download too, so raise it for a first download of a large model over a slow connection. |
 | `HTTPS_PROXY` / `NO_PROXY` | unset | Standard proxy variables for Hugging Face traffic (also settable in the UI). |
 
 In the UI, **Settings** holds the theme, a proxy, an optional Hugging Face token (for gated models) and the database import switch.

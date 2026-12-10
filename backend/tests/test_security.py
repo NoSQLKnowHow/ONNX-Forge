@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from onnx_forge.__main__ import RunningAsRoot, ensure_not_root
 from onnx_forge.app import create_app
-from onnx_forge.config import AppConfig, ConfigError
+from onnx_forge.config import DEFAULT_JOB_TIMEOUT_S, AppConfig, ConfigError
 from onnx_forge.security import CSP, bearer_from_header, check_token, host_name
 
 from .conftest import REPOS, TOKEN, FakeHF, make_config
@@ -52,6 +52,23 @@ def test_random_token_when_none_given():
 def test_unknown_converter_rejected():
     with pytest.raises(ConfigError):
         AppConfig.from_env({"ONNX_FORGE_CONVERTER": "magic"})
+
+
+def test_job_timeout_defaults_to_30_minutes():
+    assert DEFAULT_JOB_TIMEOUT_S == 1800
+    assert AppConfig.from_env({}).job_timeout_s == 1800
+
+
+@pytest.mark.parametrize("value", ["60", "1800", "7200"])
+def test_job_timeout_accepts_60_seconds_and_up(value):
+    assert AppConfig.from_env({"ONNX_FORGE_JOB_TIMEOUT": value}).job_timeout_s == int(value)
+
+
+@pytest.mark.parametrize("value", ["59", "0", "-5"])
+def test_job_timeout_below_60_seconds_is_refused(value):
+    """Issue #34: 0 or a negative value made every conversion time out the moment it started."""
+    with pytest.raises(ConfigError, match="at least 60 seconds"):
+        AppConfig.from_env({"ONNX_FORGE_JOB_TIMEOUT": value})
 
 
 def test_api_requires_token(client):

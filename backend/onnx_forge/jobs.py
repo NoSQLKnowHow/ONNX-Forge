@@ -31,6 +31,15 @@ def now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
+def timeout_message(limit_s: int) -> str:
+    """Say how long the job ran, the usual reason, and which setting to raise."""
+    limit = f"{limit_s // 60} minutes" if limit_s % 60 == 0 else f"{limit_s} seconds"
+    return (
+        f"The conversion ran longer than {limit} and was stopped. A first download of a large model over a slow "
+        f"connection can take longer; raise ONNX_FORGE_JOB_TIMEOUT (now {limit_s} seconds) if needed."
+    )
+
+
 def worker_env(
     config: AppConfig,
     hf_token: str,
@@ -362,7 +371,7 @@ class JobManager:
             outcome = {
                 "error": {
                     "code": "timeout",
-                    "message": f"The conversion ran longer than {self.config.job_timeout_s} seconds and was stopped.",
+                    "message": timeout_message(self.config.job_timeout_s),
                 }
             }
         except asyncio.CancelledError:
