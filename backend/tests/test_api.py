@@ -39,6 +39,69 @@ def test_settings_file_is_private(client, config):
     assert oct(config.settings_path.stat().st_mode & 0o777) == "0o600"
 
 
+class _TokenAwareHF(FakeHF):
+    """Accepts exactly one token; records which token each client was built with."""
+
+    good = "hf_good_token_value"
+
+    def __init__(self, token: str, calls: list[tuple[str, str]]) -> None:
+        super().__init__(REPOS)
+        self.token, self.calls = token, calls
+
+    async def model_info(self, model_id):
+        self.calls.append(("model_info", self.token))
+        return await super().model_info("BAAI/bge-base-en-v1.5")
+
+    async def whoami(self):
+        from onnx_forge.hf import HFError
+
+        self.calls.append(("whoami", self.token))
+        if self.token != self.good:
+            raise HFError("hf_token_invalid", "Hugging Face did not accept this token.", 400)
+        return {"name": "alice", "role": "write"}
+
+
+def _token_test_client(tmp_path, calls):
+    from fastapi.testclient import TestClient
+
+    from onnx_forge.app import create_app
+
+    from .conftest import TOKEN, make_config
+
+    app = create_app(make_config(tmp_path), hf_factory=lambda s: _TokenAwareHF(s.get("hf_token", ""), calls))
+    return TestClient(app, base_url="http://localhost", headers={"Authorization": f"Bearer {TOKEN}"})
+
+
+def test_hf_test_checks_the_typed_token_without_saving_it(tmp_path):
+    """Issue #9: Test must validate the token the user typed, not ignore it."""
+    calls: list[tuple[str, str]] = []
+    with _token_test_client(tmp_path, calls) as c:
+        r = c.post("/api/settings/test-hf", json={"hf_token": _TokenAwareHF.good})
+        assert r.status_code == 200
+        assert calls == [("whoami", _TokenAwareHF.good)]
+        msg = r.json()["message"]
+        assert "token you entered" in msg and "alice" in msg and "not saved" in msg and "read-only token is enough" in msg
+        assert c.get("/api/settings").json()["hf_token_set"] is False  # testing never saves
+
+        bad = c.post("/api/settings/test-hf", json={"hf_token": "hf_typo"})
+        assert bad.status_code == 400 and bad.json()["error"]["code"] == "hf_token_invalid"  # 400, never 401
+        assert c.post("/api/settings/test-hf", json={"hf_token": "has space"}).status_code == 422
+
+
+def test_hf_test_falls_back_to_the_saved_token_then_to_reachability(tmp_path):
+    calls: list[tuple[str, str]] = []
+    with _token_test_client(tmp_path, calls) as c:
+        r = c.post("/api/settings/test-hf")  # no body, nothing saved: reachability only
+        assert r.status_code == 200 and "No token is saved" in r.json()["message"]
+        assert calls == [("model_info", "")]
+
+        calls.clear()
+        c.patch("/api/settings", json={"hf_token": _TokenAwareHF.good})
+        r = c.post("/api/settings/test-hf", json={})
+        assert r.status_code == 200 and "saved token" in r.json()["message"]
+        assert calls == [("whoami", _TokenAwareHF.good)]
+
+
 def test_featured_list(client):
     models = client.get("/api/featured").json()["models"]
     assert len(models) == 5

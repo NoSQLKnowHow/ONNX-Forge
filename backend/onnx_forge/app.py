@@ -24,7 +24,7 @@ from .errors import ApiError, install_error_handlers
 from .hf import HFClient, HFError
 from .importer import DbImportError, import_to_database
 from .jobs import JobManager, now_iso
-from .models import ConversionRequest, EligibilityRequest, ImportRequest, SettingsPatch
+from .models import ConversionRequest, EligibilityRequest, HFTestRequest, ImportRequest, SettingsPatch
 from .names import safe_download_name
 from .preconfigured import PreconfiguredCache
 from .security import SecurityMiddleware, make_auth_dependency
@@ -127,18 +127,37 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
             raise ApiError(422, "invalid_settings", str(exc)) from exc
 
     @api.post("/settings/test-hf")
-    async def test_hf() -> dict[str, Any]:
-        client = make_hf(settings.raw())
+    async def test_hf(body: HFTestRequest | None = None) -> dict[str, Any]:
+        """Check a token typed in Settings (not saved), else the saved one. With no token, check reachability only."""
+        s = settings.raw()
+        typed = body.hf_token if body else None
+        token = typed or s["hf_token"]
+        client = make_hf({**s, "hf_token": token})
         try:
-            # A public, tiny model proves reachability; the token matters only for gated repos.
-            await client.model_info("BAAI/bge-small-en-v1.5")
+            if not token:
+                # A public, tiny model proves reachability; there is no token to validate.
+                await client.model_info("BAAI/bge-small-en-v1.5")
+                return {
+                    "ok": True,
+                    "account": None,
+                    "message": "Hugging Face is reachable. No token is saved, which is fine for public models.",
+                }
+            who = await client.whoami()
         except HFError as exc:
             raise _hf_error(exc) from exc
         finally:
             aclose = getattr(client, "aclose", None)
             if aclose:
                 await aclose()
-        return {"ok": True, "message": "Hugging Face is reachable."}
+        which = "token you entered" if typed else "saved token"
+        account = f" for account {who['name']}" if who["name"] else ""
+        role = {"read": "read-only", "write": "write", "fineGrained": "fine-grained"}.get(who["role"] or "", "")
+        message = f"Hugging Face accepted the {which}{account}" + (f" ({role} access)." if role else ".")
+        if who["role"] == "write":
+            message += " A read-only token is enough for ONNX Forge."
+        if typed:
+            message += " It is not saved until you press Save."
+        return {"ok": True, "account": who["name"], "message": message}
 
     @api.get("/featured")
     async def featured() -> dict[str, Any]:

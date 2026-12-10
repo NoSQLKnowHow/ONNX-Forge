@@ -100,3 +100,30 @@ def test_network_failure_is_reported_without_details():
         run(client_for(boom).model_info("a/b"))
     assert exc.value.code == "hf_unreachable"
     assert "secret" not in exc.value.message
+
+
+# ---- whoami: validating a token (issue #9) ----
+def test_whoami_sends_the_token_and_reads_name_and_role():
+    seen = {}
+
+    def handler(r):
+        seen["auth"] = r.headers.get("authorization")
+        seen["path"] = r.url.path
+        return httpx.Response(200, json={"name": "alice", "auth": {"accessToken": {"role": "read"}}})
+
+    assert run(client_for(handler, token="hf_abc").whoami()) == {"name": "alice", "role": "read"}
+    assert seen == {"auth": "Bearer hf_abc", "path": "/api/whoami-v2"}
+
+
+def test_whoami_rejected_token_is_a_400_not_a_401():
+    # A 401 from ONNX Forge's own API would log the user out of the UI, so a bad HF token must map to something else.
+    with pytest.raises(HFError) as exc:
+        run(client_for(lambda r: httpx.Response(401, json={"error": "Invalid username or password."})).whoami())
+    assert (exc.value.code, exc.value.status) == ("hf_token_invalid", 400)
+
+
+def test_whoami_tolerates_unexpected_shapes():
+    assert run(client_for(lambda r: httpx.Response(200, json={"name": 3, "auth": "x"})).whoami()) == {"name": None, "role": None}
+    for resp in (httpx.Response(200, json=[1]), httpx.Response(200, content=b"not json"), httpx.Response(503)):
+        with pytest.raises(HFError):
+            run(client_for(lambda r, resp=resp: resp).whoami())
