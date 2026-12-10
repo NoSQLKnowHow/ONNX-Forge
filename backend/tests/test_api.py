@@ -212,6 +212,17 @@ def test_cancel_stops_the_worker_and_cleans_up(tmp_path):
         assert c.post(f"/api/conversions/{job['id']}/cancel").status_code == 200
         done = wait_for(c, job["id"], {"cancelled", "failed", "completed"}, timeout=15)
         assert done["status"] == "cancelled"
+        # Issue #8: the step that was running is closed as cancelled, not left "running" forever.
+        statuses = [s["status"] for s in done["steps"]]
+        assert "running" not in statuses
+        assert statuses.count("cancelled") == 1
+        stopped = next(s for s in done["steps"] if s["status"] == "cancelled")
+        assert stopped["ended_at"] is not None
+        stream = c.get(f"/api/conversions/{job['id']}/events?after=0").text  # the live view learns it too
+        events = [json.loads(line[5:]) for line in stream.splitlines() if line.startswith("data:")]
+        assert {"type": "step", "key": stopped["key"], "status": "cancelled"}.items() <= next(
+            ev for ev in events if ev.get("type") == "step" and ev.get("status") == "cancelled"
+        ).items()
         assert not (cfg.jobs_dir / job["id"] / "work").exists()
         assert list(cfg.outputs_dir.iterdir()) == []
         assert c.post(f"/api/conversions/{job['id']}/cancel").status_code == 409  # nothing running now
@@ -332,6 +343,7 @@ def test_a_job_that_runs_too_long_is_stopped_and_says_why(tmp_path):
         assert "ONNX_FORGE_JOB_TIMEOUT" in done["error"]["message"]
         assert time.time() - started < 12  # stopped at the limit, not after the full mock run
         assert all(s["status"] != "running" for s in done["steps"])
+        assert [s["status"] for s in done["steps"]].count("error") == 1  # the step it was stopped in
         assert list(cfg.outputs_dir.iterdir()) == []  # no bundle from a stopped job
         assert c.post("/api/conversions", json=convert_body()).status_code == 202  # the queue is free again
 
@@ -381,12 +393,20 @@ def test_restart_marks_interrupted_jobs_failed(tmp_path):
 
     cfg = make_config(tmp_path)
     cfg.ensure_dirs()
-    job = {"id": "0" * 32, "created_at": "2026-01-01T00:00:00Z", "status": "running", "steps": []}
+    steps = [
+        {"key": "eligibility", "status": "done", "started_at": "2026-01-01T00:00:00Z", "ended_at": "2026-01-01T00:00:01Z"},
+        {"key": "export", "status": "running", "started_at": "2026-01-01T00:00:01Z", "ended_at": None},
+        {"key": "package", "status": "pending", "started_at": None, "ended_at": None},
+    ]
+    job = {"id": "0" * 32, "created_at": "2026-01-01T00:00:00Z", "status": "running", "steps": steps}
     JobManager(cfg)._save(job)
     with TestClient(create_app(cfg), base_url="http://localhost", headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         job = c.get(f"/api/conversions/{'0' * 32}").json()
     assert job["status"] == "failed"
     assert job["error"]["code"] == "interrupted"
+    # Issue #8: the step the restart interrupted is closed as an error; the others are untouched.
+    assert [s["status"] for s in job["steps"]] == ["done", "error", "pending"]
+    assert job["steps"][1]["ended_at"] == job["finished_at"]
 
 
 def test_db_import_is_disabled_by_default(client):

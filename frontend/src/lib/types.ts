@@ -82,7 +82,7 @@ export interface ConversionRequest {
   trust_remote_code: boolean;
 }
 
-export type StepStatus = "pending" | "running" | "done" | "error";
+export type StepStatus = "pending" | "running" | "done" | "error" | "cancelled";
 export interface Step {
   key: string;
   label: string;

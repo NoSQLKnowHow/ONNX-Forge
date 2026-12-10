@@ -29,6 +29,8 @@ _SECRET_KEY = re.compile(r"(TOKEN|PASSWORD|PASSWD|SECRET|CREDENTIAL|API_?KEY|WAL
 MAX_LIB_LINES = 500
 log = logging.getLogger("onnx_forge")
 CANCEL_GRACE_S = 5
+# How a step that is still running is closed when its job ends that way.
+STEP_END_FOR = {"cancelled": "cancelled", "failed": "error"}
 
 
 def now_iso() -> str:
@@ -201,7 +203,15 @@ class JobManager:
         stale: list[Path] = []
         for job in self.list_jobs():
             if job["status"] in {"queued", "running"}:
-                self._update(job["id"], lambda j: j.update(status="failed", finished_at=now_iso(), error=interrupted))
+                ended = now_iso()
+
+                def fail(j: dict[str, Any], ended: str = ended) -> None:
+                    j.update(status="failed", finished_at=ended, error=interrupted)
+                    for step in j["steps"]:
+                        if step["status"] == "running":
+                            step.update(status="error", ended_at=ended)
+
+                self._update(job["id"], fail)
                 stale += [self.job_dir(job["id"]) / sub for sub in ("work", "home", "cwd")]
         referenced = {
             name
@@ -365,7 +375,7 @@ class JobManager:
                     s["status"] = status
                     if status == "running":
                         s["started_at"] = ts
-                    if status in {"done", "error"}:
+                    if status in {"done", "error", "cancelled"}:
                         s["ended_at"] = ts
 
         self._update(job_id, m)
@@ -420,9 +430,6 @@ class JobManager:
 
         await self._tidy_cache(job_id)
         if failure:
-            for s in self.get(job_id)["steps"]:
-                if s["status"] == "running":
-                    self._step(job_id, s["key"], "error")
             self._log(job_id, "ERROR", failure["message"])
             self._finish(job_id, "failed", failure, None)
         else:
@@ -532,6 +539,13 @@ class JobManager:
         return bundle_mod.build_bundle(job, artifact, result, out_zip)
 
     def _finish(self, job_id: str, status: str, error: dict[str, str] | None, result: dict[str, Any] | None) -> None:
+        # A step still running when the job ends was stopped there: say how, so no step stays "running" forever.
+        close_as = STEP_END_FOR.get(status)
+        if close_as:
+            for step in self.get(job_id)["steps"]:
+                if step["status"] == "running":
+                    self._step(job_id, step["key"], close_as)
+
         def m(j: dict[str, Any]) -> None:
             j.update(status=status, finished_at=now_iso(), error=error, result=result)
 

@@ -6,7 +6,7 @@ import { api, ApiError, downloadBundle, streamEvents } from "../lib/api";
 import { clockTime, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
-import type { Job, JobEvent } from "../lib/types";
+import type { Job, JobEvent, StepStatus } from "../lib/types";
 
 export function JobScreen({ id }: { id: string }) {
   const { refreshJobs } = useApp();
@@ -105,15 +105,17 @@ function LogView({ events, tall }: { events: JobEvent[]; tall?: boolean }) {
   );
 }
 
-function Stepper({ job }: { job: Job }) {
+const STEP_CLASS: Record<StepStatus, string> = { pending: "", running: "active", done: "done", error: "error", cancelled: "cancelled" };
+
+export function Stepper({ job }: { job: Job }) {
   return (
     <div className="stepper">
       {job.steps.map((s, i) => {
         const secs = durationSeconds(s.started_at, s.ended_at);
         return (
-          <div key={s.key} className={`step ${s.status === "done" ? "done" : s.status === "running" ? "active" : s.status === "error" ? "error" : ""}`}>
-            <span className="s-mark">{s.status === "done" ? <Icon name="check" /> : s.status === "error" ? <Icon name="x" /> : i + 1}</span>
-            <span className="s-label">{s.label}</span>
+          <div key={s.key} className={`step ${STEP_CLASS[s.status] ?? ""}`}>
+            <span className="s-mark">{s.status === "done" ? <Icon name="check" /> : s.status === "error" ? <Icon name="x" /> : s.status === "cancelled" ? "–" : i + 1}</span>
+            <span className="s-label">{s.label}{s.status === "cancelled" && <span className="s-note"> · cancelled</span>}</span>
             <span className="s-time">{s.status === "running" ? "…" : formatDuration(secs) === "-" ? "" : formatDuration(secs)}</span>
           </div>
         );
