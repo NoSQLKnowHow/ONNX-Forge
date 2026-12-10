@@ -49,7 +49,7 @@ class AppConfig:
         try:
             port = int(e.get("ONNX_FORGE_PORT", DEFAULT_PORT))
             job_timeout = int(e.get("ONNX_FORGE_JOB_TIMEOUT", DEFAULT_JOB_TIMEOUT_S))
-            delay = float(e.get("ONNX_FORGE_MOCK_DELAY", "0.4"))
+            delay = float(e.get("ONNX_FORGE_MOCK_DELAY", 0.4))
         except ValueError as exc:
             raise ConfigError(f"invalid numeric setting: {exc}") from exc
         if not 1 <= port <= 65535:
