@@ -549,7 +549,7 @@ Builds are pinned so that two builds a month apart install the same thing:
 | GitHub Actions | `.github/workflows/ci.yml` | full commit SHAs, version in a comment | Dependabot |
 | Base images (`python`, `node`) | the Dockerfiles | `@sha256:` digests | `scripts/refresh-base-images.sh` (`--check` only reports) |
 
-Dependabot (`.github/dependabot.yml`) proposes weekly version updates for all four. It never touches Oracle's OML4Py pins (`backend/requirements-oml4py.txt`) or Oracle's image: those follow Oracle's own releases. The fallback `Dockerfile.oracle-image` installs the version ranges (`requirements.in`) rather than the lock, so it cannot replace packages in Oracle's image.
+Dependabot (`.github/dependabot.yml`) proposes weekly version updates for all four: minor and patch updates as one grouped pull request per ecosystem, and each major update as its own pull request, since majors often need code changes. It never touches Oracle's OML4Py pins (`backend/requirements-oml4py.txt`) or Oracle's image: those follow Oracle's own releases. The fallback `Dockerfile.oracle-image` installs the version ranges (`requirements.in`) rather than the lock, so it cannot replace packages in Oracle's image.
 
 ## Documents
 
