@@ -29,6 +29,15 @@ class FakeObserver {
   disconnect() {}
 }
 
+/** Puts the window at `y` on a page `height` px tall in an 800 px window, then fires a scroll event. */
+const scrollTo = (y: number, height = 2000) =>
+  act(() => {
+    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+    Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+    Object.defineProperty(document.documentElement, "scrollHeight", { value: height, configurable: true });
+    window.dispatchEvent(new Event("scroll"));
+  });
+
 const crumb = () => document.querySelector(".crumbs .here")?.textContent;
 const current = () => screen.getByRole("navigation", { name: "Settings sections" }).querySelector("[aria-current]")?.textContent;
 
@@ -44,7 +53,10 @@ beforeEach(() => {
     </AppCtx.Provider>,
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("Settings breadcrumb and section nav (issue #45)", () => {
   it("starts on General", () => {
@@ -73,6 +85,39 @@ describe("Settings breadcrumb and section nav (issue #45)", () => {
   it("follows a click in the nav", () => {
     fireEvent.click(screen.getByRole("button", { name: "Network" }));
     expect(crumb()).toBe("Network");
+    expect(current()).toBe("Network");
+  });
+
+  it("highlights the last section at the bottom of the page", () => {
+    // The last sections can't scroll up into the band, so without this the nav stopped at Hugging Face.
+    report({ general: false, huggingface: true });
+    scrollTo(1200);
+    expect(crumb()).toBe("About");
+    expect(current()).toBe("About");
+    scrollTo(900);
+    expect(current()).toBe("Hugging Face");
+  });
+
+  it("does not count a page that fits the window as scrolled to the bottom", () => {
+    scrollTo(0, 800);
+    expect(current()).toBe("General");
+  });
+
+  it("keeps a clicked section while the scroll it started settles", () => {
+    // The bug: clicking Database import from the top scrolled to the bottom of the page, and the
+    // observer then highlighted whichever section sat in the band (Network) instead.
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Database import" }));
+    report({ general: false, network: true });
+    scrollTo(1200);
+    vi.advanceTimersByTime(100);
+    scrollTo(1200);
+    vi.advanceTimersByTime(100);
+    expect(crumb()).toBe("Database import");
+    expect(current()).toBe("Database import");
+    act(() => vi.advanceTimersByTime(100)); // settled: no scroll for 150 ms
+    expect(current()).toBe("Database import");
+    scrollTo(900); // the user scrolls again
     expect(current()).toBe("Network");
   });
 });
