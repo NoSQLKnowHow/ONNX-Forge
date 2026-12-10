@@ -4,7 +4,7 @@ import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, DocLink, Help, Icon, PreconfiguredChip, Segmented, Toggle, VerdictChip } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
-import { bundleStamp, formatBytes, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
+import { formatBytes, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
 import { useRouter } from "../lib/router";
 import type { ConversionRequest } from "../lib/types";
 
@@ -46,7 +46,6 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
   const [optIn, setOptIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [stamp] = useState(() => bundleStamp());
 
   const name = customName ?? sanitizeTarget(report.model_id, quant === "int8");
 
@@ -247,7 +246,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                   <span className="opt">read-only</span>
                 </div>
                 <div className="field-input" style={{ opacity: 0.7 }}><input aria-label="Output model file" value={artifact} readOnly /></div>
-                <div className="field-help">Downloads as the bundle <code>{`${name}_${stamp}.zip`}</code></div>
+                <div className="field-help">Downloads as the bundle <code>{`${name}_YYYYMMDD-HHMMSS.zip`}</code>, stamped in UTC when the bundle is made.</div>
               </div>
             </div>
 
