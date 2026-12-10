@@ -266,6 +266,9 @@ class JobManager:
                 result = outcome["result"]
                 self._step(job_id, "package", "running")
                 built = await asyncio.to_thread(self._package, job_id, result)
+                if self._cancel:  # cancelled while packaging: the bundle must not survive
+                    (self.config.outputs_dir / built["bundle_name"]).unlink(missing_ok=True)
+                    raise asyncio.CancelledError
                 result = {**result, **built}
                 self._step(job_id, "package", "done")
                 self._log(job_id, "OK", f"Bundle ready: {built['bundle_name']}")
