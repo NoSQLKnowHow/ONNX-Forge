@@ -20,3 +20,6 @@ wallet/
 vendor/*.zip
 vendor/*.whl
 vendor/client/
+# coverage data (pytest --cov)
+.coverage
+.coverage.*

@@ -37,8 +37,10 @@ jobs:
         run: bandit -q -r onnx_forge -c pyproject.toml
       - name: Dependency audit (pip-audit)
         run: pip-audit -r requirements.txt
-      - name: Tests
-        run: pytest
+      - name: Tests, with coverage
+        run: |
+          pytest --cov --cov-report=term
+          coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
   frontend:
     name: Frontend (types, lint, tests, audit, build)
