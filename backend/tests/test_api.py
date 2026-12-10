@@ -208,9 +208,8 @@ def test_restart_marks_interrupted_jobs_failed(tmp_path):
 
     cfg = make_config(tmp_path)
     cfg.ensure_dirs()
-    JobManager(cfg)._store.write(
-        {"jobs": [{"id": "0" * 32, "created_at": "2026-01-01T00:00:00Z", "status": "running", "steps": []}]}
-    )
+    job = {"id": "0" * 32, "created_at": "2026-01-01T00:00:00Z", "status": "running", "steps": []}
+    JobManager(cfg)._save(job)
     with TestClient(create_app(cfg), base_url="http://localhost", headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         job = c.get(f"/api/conversions/{'0' * 32}").json()
     assert job["status"] == "failed"
@@ -247,5 +246,5 @@ def test_secrets_never_reach_the_job_record_or_log(client, config):
     wait_for(client, job["id"], {"completed"})
     blob = json.dumps(client.get(f"/api/conversions/{job['id']}").json())
     blob += (config.jobs_dir / job["id"] / "log.jsonl").read_text()
-    blob += config.jobs_path.read_text()
+    blob += (config.jobs_dir / job["id"] / "job.json").read_text()
     assert "TOPSECRET" not in blob

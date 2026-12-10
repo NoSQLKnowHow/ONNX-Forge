@@ -194,11 +194,13 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
         jobs.get(job_id)
 
         async def gen() -> AsyncIterator[str]:
-            seq = max(after, 0)
+            seq, offset = max(after, 0), 0
             last_beat = time.monotonic()
             while True:
-                fresh = jobs.read_events(job_id, seq)
+                fresh, offset = jobs.tail_events(job_id, offset)  # only the bytes appended since the last poll
                 for ev in fresh:
+                    if ev.get("seq", 0) <= seq:
+                        continue  # already delivered before a reconnect
                     seq = ev["seq"]
                     yield f"id: {seq}\ndata: {json.dumps(ev)}\n\n"
                     if ev["type"] == "done":
