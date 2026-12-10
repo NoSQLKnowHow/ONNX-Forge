@@ -3,6 +3,10 @@
 -c requirements.txt
 -r requirements.in
 pytest>=8,<9
+# Coverage, including the converter worker that runs as a separate process (see [tool.coverage] in pyproject.toml).
+pytest-cov>=6
+# Starlette's TestClient wants httpx2 and warns when it falls back to httpx. Tests only: the app itself uses httpx.
+httpx2>=2
 ruff>=0.6
 bandit>=1.7
 pip-audit>=2.7

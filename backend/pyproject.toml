@@ -16,6 +16,15 @@ testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = ["error::DeprecationWarning:onnx_forge.*"]
 
+# Used by `pytest --cov` (CI). "subprocess" also measures the converter worker, which runs as its own process.
+[tool.coverage.run]
+source = ["onnx_forge"]
+patch = ["subprocess"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
 [tool.ruff]
 line-length = 130
 target-version = "py313"
