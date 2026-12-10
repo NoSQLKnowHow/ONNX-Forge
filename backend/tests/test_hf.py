@@ -127,3 +127,59 @@ def test_whoami_tolerates_unexpected_shapes():
     for resp in (httpx.Response(200, json=[1]), httpx.Response(200, content=b"not json"), httpx.Response(503)):
         with pytest.raises(HFError):
             run(client_for(lambda r, resp=resp: resp).whoami())
+
+
+# Issue #44: a 429 from Hugging Face is explained, at every call site, instead of "answered with status 429".
+def _limited(retry_after=None):
+    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    return lambda r: httpx.Response(429, headers=headers)
+
+
+CALLS = {
+    "model_info": lambda c: c.model_info("a/b"),
+    "whoami": lambda c: c.whoami(),
+    "file_json": lambda c: c.file_json("a/b", "config.json", "a" * 40),
+}
+
+
+@pytest.mark.parametrize("call", sorted(CALLS))
+def test_rate_limit_is_explained_at_every_call_site(call):
+    with pytest.raises(HFError) as exc:
+        run(CALLS[call](client_for(_limited("30"))))
+    assert exc.value.code == "hf_rate_limited"
+    assert exc.value.status == 429
+    assert "limiting requests" in exc.value.message and "in 30 seconds" in exc.value.message
+    assert "429" not in exc.value.message
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "hint"),
+    [
+        (None, "in a minute"),
+        ("abc", "in a minute"),
+        ("0", "in a moment"),
+        ("90", "in 90 seconds"),
+        ("600", "in about 10 minutes"),
+    ],
+)
+def test_rate_limit_wait_hint(retry_after, hint):
+    with pytest.raises(HFError) as exc:
+        run(client_for(_limited(retry_after)).model_info("a/b"))
+    assert f"Try again {hint}." in exc.value.message
+
+
+def test_rate_limit_suggests_a_token_only_when_none_is_set():
+    with pytest.raises(HFError) as anonymous:
+        run(client_for(_limited()).model_info("a/b"))
+    with pytest.raises(HFError) as with_token:
+        run(client_for(_limited(), token="hf_x").model_info("a/b"))
+    assert "access token in Settings" in anonymous.value.message
+    assert "access token" not in with_token.value.message
+
+
+def test_other_unexpected_statuses_are_still_reported_by_number():
+    for call in CALLS.values():
+        with pytest.raises(HFError) as exc:
+            run(call(client_for(lambda r: httpx.Response(503))))
+        assert (exc.value.code, exc.value.status) == ("hf_error", 502)
+        assert "503" in exc.value.message
