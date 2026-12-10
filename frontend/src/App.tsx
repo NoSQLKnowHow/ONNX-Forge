@@ -107,12 +107,15 @@ function Root() {
     try { setSession(await api.session()); } catch { /* ignore */ }
   }, []);
 
-  const hasRunning = jobs.some((j) => j.status === "queued" || j.status === "running");
+  // Keep the sidebar, History and Settings current while a job runs. A job's own screen follows its event stream
+  // and refreshes this list when the job ends, so there is nothing to poll while you watch it.
+  const { route } = useRouter();
+  const pollJobs = jobs.some((j) => (j.status === "queued" || j.status === "running") && !(route.name === "job" && route.id === j.id));
   useEffect(() => {
-    if (!hasRunning || !session) return;
+    if (!pollJobs || !session) return;
     const t = setInterval(() => void refreshJobs(), 3000);
     return () => clearInterval(t);
-  }, [hasRunning, session, refreshJobs]);
+  }, [pollJobs, session, refreshJobs]);
 
   const setTheme = useCallback((t: "light" | "dark") => {
     setThemeState(t);
