@@ -268,6 +268,8 @@ class JobManager:
                     job_id, "WARN", "Custom model code was allowed for this job. Approval prompts are answered automatically."
                 )
 
+            if self._cancel:  # cancelled before the worker started: never start it
+                raise asyncio.CancelledError
             outcome = await self._run_worker(job_id, req, job_dir)
             if self._cancel:
                 raise asyncio.CancelledError
@@ -313,6 +315,8 @@ class JobManager:
         except OSError as exc:
             return {"error": {"code": "worker_failed", "message": f"Could not start the converter: {exc}"}}
         proc = self._proc
+        if self._cancel:  # cancelled while the worker was starting: _kill() had no process to stop then
+            await self._kill()
         if req["trust_remote_code"] and proc.stdin:
             proc.stdin.write(b"y\n" * 10)  # answers OML4Py/transformers custom-code prompts. UNVERIFIED mechanism.
             with contextlib.suppress(Exception):
