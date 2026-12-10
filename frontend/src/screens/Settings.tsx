@@ -16,7 +16,7 @@ const SECTIONS = [
 export function SettingsScreen() {
   const { settings, refreshSettings, refreshSession, setTheme, theme, session } = useApp();
   const [active, setActive] = useState<string>("general");
-  const [msg, setMsg] = useState<{ kind: "info" | "danger"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: "info" | "danger"; title: string; text: string } | null>(null);
   const [proxy, setProxy] = useState(settings.proxy_url);
   const [token, setToken] = useState("");
   const [db, setDb] = useState({ dsn: settings.db_import.dsn, user: settings.db_import.user, wallet_dir: settings.db_import.wallet_dir });
@@ -40,9 +40,9 @@ export function SettingsScreen() {
       await api.patchSettings(patch);
       await refreshSettings();
       await refreshSession();
-      setMsg({ kind: "info", text: ok });
+      setMsg({ kind: "info", title: "Saved", text: ok });
     } catch (e) {
-      setMsg({ kind: "danger", text: e instanceof ApiError ? e.message : "Could not save." });
+      setMsg({ kind: "danger", title: "Could not save", text: e instanceof ApiError ? e.message : "Could not save." });
     }
   };
 
@@ -56,10 +56,10 @@ export function SettingsScreen() {
   const testHf = async () => {
     setMsg(null);
     try {
-      const r = await api.testHf();
-      setMsg({ kind: "info", text: r.message });
+      const r = await api.testHf(token.trim() || undefined);
+      setMsg({ kind: "info", title: "Hugging Face check passed", text: r.message });
     } catch (e) {
-      setMsg({ kind: "danger", text: e instanceof ApiError ? e.message : "Hugging Face could not be reached." });
+      setMsg({ kind: "danger", title: "Hugging Face check failed", text: e instanceof ApiError ? e.message : "Hugging Face could not be reached." });
     }
   };
 
@@ -67,7 +67,7 @@ export function SettingsScreen() {
     <Shell active="settings">
       <PageHeader crumbs={["Settings", "General"]} title="Settings" sub="Appearance, network, access to Hugging Face and the optional database import. Nothing here is sent anywhere except Hugging Face and your own database." />
       <div className="workspace medium">
-        {msg && <Callout kind={msg.kind} title={msg.kind === "info" ? "Saved" : "Could not save"}>{msg.text}</Callout>}
+        {msg && <Callout kind={msg.kind} title={msg.title}>{msg.text}</Callout>}
         <div className="settings-grid">
           <nav className="section-nav" aria-label="Settings sections">
             {SECTIONS.map(([id, label]) => (

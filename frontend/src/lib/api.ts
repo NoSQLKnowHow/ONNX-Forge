@@ -57,7 +57,9 @@ export const api = {
   session: () => request<Session>("GET", "/api/session"),
   settings: () => request<Settings>("GET", "/api/settings"),
   patchSettings: (patch: Record<string, unknown>) => request<Settings>("PATCH", "/api/settings", patch),
-  testHf: () => request<{ ok: boolean; message: string }>("POST", "/api/settings/test-hf"),
+  /** Validate a typed token (not saved), else the saved one; with neither, only check that Hugging Face is reachable. */
+  testHf: (hfToken?: string) =>
+    request<{ ok: boolean; message: string; account: string | null }>("POST", "/api/settings/test-hf", hfToken ? { hf_token: hfToken } : undefined),
   featured: () => request<{ models: FeaturedModel[] }>("GET", "/api/featured"),
   eligibility: (model_id: string) => request<Report>("POST", "/api/eligibility", { model_id }),
   start: (req: ConversionRequest) => request<Job>("POST", "/api/conversions", req),

@@ -73,3 +73,16 @@ class SettingsPatch(Strict):
 class ImportRequest(Strict):
     password: str = Field(min_length=1, max_length=256)
     wallet_password: str | None = Field(default=None, max_length=256)
+
+
+class HFTestRequest(Strict):
+    """Optional body of POST /api/settings/test-hf: a token to try before saving it."""
+
+    hf_token: str | None = Field(default=None, max_length=200)
+
+    @field_validator("hf_token")
+    @classmethod
+    def _token(cls, v: str | None) -> str | None:
+        if v and any(c.isspace() for c in v):
+            raise ValueError("invalid token")
+        return v or None

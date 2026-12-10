@@ -22,6 +22,8 @@ NO_ACCESS = (
     "or it may be gated or private; for those, add an access token in Settings."
 )
 
+NOT_ACCEPTED = "Hugging Face did not accept this token. Check that it was copied in full and has not been revoked."
+
 
 class HFError(Exception):
     def __init__(self, code: str, message: str, status: int = 502) -> None:
@@ -74,6 +76,28 @@ class HFClient:
         if not isinstance(data, dict):
             raise HFError("hf_bad_response", "Hugging Face sent an unexpected response.")
         return data
+
+    async def whoami(self) -> dict[str, str | None]:
+        """Ask Hugging Face who the configured token belongs to. Returns the account name and the token's role."""
+        try:
+            resp = await self._client.get("/api/whoami-v2")
+        except httpx.HTTPError as exc:
+            raise HFError("hf_unreachable", f"Could not reach Hugging Face ({type(exc).__name__}).") from exc
+        if resp.status_code == 401:
+            # 400, not 401: a 401 from this API means "your ONNX Forge session is invalid" to the UI.
+            raise HFError("hf_token_invalid", NOT_ACCEPTED, 400)
+        if resp.status_code != 200:
+            raise HFError("hf_error", f"Hugging Face answered with status {resp.status_code}.")
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise HFError("hf_bad_response", "Hugging Face sent an unreadable response.") from exc
+        if not isinstance(data, dict):
+            raise HFError("hf_bad_response", "Hugging Face sent an unexpected response.")
+        auth = data.get("auth") if isinstance(data.get("auth"), dict) else {}
+        token = auth.get("accessToken") if isinstance(auth.get("accessToken"), dict) else {}
+        name, role = data.get("name"), token.get("role")
+        return {"name": name if isinstance(name, str) else None, "role": role if isinstance(role, str) else None}
 
     async def file_json(self, model_id: str, filename: str, revision: str) -> dict[str, Any] | None:
         """Fetch a small JSON file at a pinned revision. Returns None if it does not exist."""
