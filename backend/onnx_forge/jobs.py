@@ -10,6 +10,7 @@ import re
 import shutil
 import signal
 import sys
+import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,7 +21,7 @@ from .config import RETENTION_COUNT, AppConfig
 from .convert import events
 from .errors import ApiError
 from .models import ConversionRequest
-from .storage import JsonStore
+from .storage import JsonStore, write_json_atomic
 
 _SECRET_KEY = re.compile(r"(TOKEN|PASSWORD|PASSWD|SECRET|CREDENTIAL|API_?KEY|WALLET|TNS_ADMIN)", re.I)
 MAX_LIB_LINES = 500
@@ -83,23 +84,57 @@ def worker_env(
 class JobManager:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
-        self._store = JsonStore(config.jobs_path, lambda: {"jobs": []})
+        self._lock = threading.RLock()  # records are also read from the packaging thread
         self._task: asyncio.Task[None] | None = None
         self._proc: asyncio.subprocess.Process | None = None
         self._current: str | None = None
         self._cancel = False
         self._seq: dict[str, int] = {}
+        self._migrate_legacy_store()
+
+    # ---------- job records: one small JSON file per job, jobs/<id>/job.json ----------
+    def _record(self, job_id: str) -> Path:
+        return self.job_dir(job_id) / "job.json"
+
+    @staticmethod
+    def _load(path: Path) -> dict[str, Any] | None:
+        try:
+            with path.open("r", encoding="utf-8") as fh:
+                job = json.load(fh)
+        except (FileNotFoundError, ValueError):
+            return None
+        return job if isinstance(job, dict) else None
+
+    def _save(self, job: dict[str, Any]) -> None:
+        write_json_atomic(self._record(job["id"]), job, pretty=False)
+
+    def _migrate_legacy_store(self) -> None:
+        """Up to 0.1.0 every job lived in one jobs.json. Split it into per-job records once and keep the old file."""
+        legacy = self.config.jobs_path
+        if not legacy.is_file():
+            return
+        for job in JsonStore(legacy, lambda: {"jobs": []}).read().get("jobs", []):
+            if (
+                isinstance(job, dict)
+                and re.fullmatch(r"[0-9a-f]{32}", str(job.get("id")))
+                and not self._record(job["id"]).exists()
+            ):
+                self._save(job)
+        with contextlib.suppress(FileNotFoundError):  # a corrupt file was already moved aside by JsonStore
+            legacy.replace(legacy.with_name(legacy.name + ".migrated"))
 
     # ---------- reads ----------
     def list_jobs(self) -> list[dict[str, Any]]:
-        jobs = self._store.read().get("jobs", [])
+        with self._lock:
+            jobs = [job for path in self.config.jobs_dir.glob("*/job.json") if (job := self._load(path))]
         return sorted(jobs, key=lambda j: j["created_at"], reverse=True)
 
     def get(self, job_id: str) -> dict[str, Any]:
-        for j in self._store.read().get("jobs", []):
-            if j["id"] == job_id:
-                return j
-        raise ApiError(404, "job_not_found", "No such conversion.")
+        with self._lock:
+            job = self._load(self._record(job_id))  # _record() also rejects malformed ids
+        if job is None:
+            raise ApiError(404, "job_not_found", "No such conversion.")
+        return job
 
     def running_id(self) -> str | None:
         return self._current
@@ -110,33 +145,35 @@ class JobManager:
         return self.config.jobs_dir / job_id
 
     def read_events(self, job_id: str, after_seq: int = 0) -> list[dict[str, Any]]:
-        path = self.job_dir(job_id) / "log.jsonl"
-        out: list[dict[str, Any]] = []
+        return [ev for ev in self.tail_events(job_id)[0] if ev.get("seq", 0) > after_seq]
+
+    def tail_events(self, job_id: str, offset: int = 0) -> tuple[list[dict[str, Any]], int]:
+        """Events appended after byte `offset`, and the offset to continue from. Reads only the new part of the log;
+        a line still being written is left for the next call."""
         try:
-            with path.open("r", encoding="utf-8") as fh:
-                for line in fh:
-                    try:
-                        ev = json.loads(line)
-                    except ValueError:
-                        continue
-                    if ev.get("seq", 0) > after_seq:
-                        out.append(ev)
+            with (self.job_dir(job_id) / "log.jsonl").open("rb") as fh:
+                fh.seek(offset)
+                chunk = fh.read()
         except FileNotFoundError:
-            pass
-        return out
+            return [], offset
+        end = chunk.rfind(b"\n") + 1
+        out: list[dict[str, Any]] = []
+        for line in chunk[:end].splitlines():
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(ev, dict):
+                out.append(ev)
+        return out, offset + end
 
     # ---------- writes ----------
     def _update(self, job_id: str, mutate) -> dict[str, Any]:
-        found: dict[str, Any] = {}
-
-        def m(data: dict[str, Any]) -> None:
-            for j in data["jobs"]:
-                if j["id"] == job_id:
-                    mutate(j)
-                    found.update(j)
-
-        self._store.update(m)
-        return found
+        with self._lock:
+            job = self.get(job_id)
+            mutate(job)
+            self._save(job)
+            return job
 
     def _emit(self, job_id: str, event: dict[str, Any]) -> None:
         path = self.job_dir(job_id) / "log.jsonl"
@@ -152,14 +189,10 @@ class JobManager:
     def recover(self) -> None:
         """A restart kills any running worker. Mark such jobs failed so History stays honest."""
 
-        def m(data: dict[str, Any]) -> None:
-            for j in data["jobs"]:
-                if j["status"] in {"queued", "running"}:
-                    j["status"] = "failed"
-                    j["finished_at"] = now_iso()
-                    j["error"] = {"code": "interrupted", "message": "ONNX Forge restarted while this job was running."}
-
-        self._store.update(m)
+        interrupted = {"code": "interrupted", "message": "ONNX Forge restarted while this job was running."}
+        for job in self.list_jobs():
+            if job["status"] in {"queued", "running"}:
+                self._update(job["id"], lambda j: j.update(status="failed", finished_at=now_iso(), error=interrupted))
 
     def start(self, req: ConversionRequest, eligibility: dict[str, Any]) -> dict[str, Any]:
         if self._current is not None:
@@ -189,7 +222,7 @@ class JobManager:
             "bundle_deleted": False,
             "db_import": None,
         }
-        self._store.update(lambda d: d["jobs"].append(job))
+        self._save(job)
         self._current = job_id
         self._cancel = False
         self._task = asyncio.get_running_loop().create_task(self._run(job_id))
@@ -222,8 +255,7 @@ class JobManager:
         if bundle:
             with contextlib.suppress(OSError):
                 (self.config.outputs_dir / bundle).unlink()
-        shutil.rmtree(self.job_dir(job_id), ignore_errors=True)
-        self._store.update(lambda d: d.update(jobs=[j for j in d["jobs"] if j["id"] != job_id]))
+        shutil.rmtree(self.job_dir(job_id), ignore_errors=True)  # the record lives in this folder too
 
     def record_db_import(self, job_id: str, info: dict[str, Any]) -> None:
         self._update(job_id, lambda j: j.update(db_import=info))
@@ -411,9 +443,8 @@ class JobManager:
             self._apply_retention()
 
     def _apply_retention(self) -> None:
-        keep = {j["id"] for j in self.list_jobs() if j["status"] == "completed" and not j["bundle_deleted"]}
-        ordered = [j for j in self.list_jobs() if j["id"] in keep]
-        for old in ordered[RETENTION_COUNT:]:
+        kept = [j for j in self.list_jobs() if j["status"] == "completed" and not j["bundle_deleted"]]
+        for old in kept[RETENTION_COUNT:]:
             name = (old.get("result") or {}).get("bundle_name")
             if name:
                 with contextlib.suppress(OSError):

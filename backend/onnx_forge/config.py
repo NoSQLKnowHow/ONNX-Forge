@@ -79,7 +79,7 @@ class AppConfig:
         return self.data_dir / "settings.json"
 
     @property
-    def jobs_path(self) -> Path:
+    def jobs_path(self) -> Path:  # legacy single-file store; migrated to jobs/<id>/job.json on start
         return self.data_dir / "jobs.json"
 
     @property

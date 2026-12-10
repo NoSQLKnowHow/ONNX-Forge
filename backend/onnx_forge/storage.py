@@ -43,20 +43,7 @@ class JsonStore:
             self._write_unlocked(data)
 
     def _write_unlocked(self, data: Any) -> None:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=self._path.name + ".", suffix=".tmp", dir=self._path.parent)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(data, fh, indent=2, sort_keys=True)
-                fh.flush()
-                os.fsync(fh.fileno())
-            if self._private:
-                os.chmod(tmp, 0o600)
-            os.replace(tmp, self._path)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                os.unlink(tmp)
-            raise
+        write_json_atomic(self._path, data, private=self._private)
 
     def update(self, mutator: Callable[[Any], Any]) -> Any:
         """Read-modify-write under one lock. The mutator edits the data in place or returns new data."""
@@ -65,3 +52,24 @@ class JsonStore:
             result = mutator(data)
             self._write_unlocked(data if result is None else result)
             return data if result is None else result
+
+
+def write_json_atomic(path: Path, data: Any, *, private: bool = False, pretty: bool = True) -> None:
+    """Write JSON so a reader never sees a half-written file: temp file in the same folder, fsync, rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            if pretty:
+                json.dump(data, fh, indent=2, sort_keys=True)
+            else:
+                json.dump(data, fh, separators=(",", ":"))
+            fh.flush()
+            os.fsync(fh.fileno())
+        if private:
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
