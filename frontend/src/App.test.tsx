@@ -29,7 +29,8 @@ describe("Signing in (issue #26)", () => {
     expect(stored()).toBe(TOKEN);
     const [, init] = fetchMock.mock.calls.find(([url]) => String(url) === "/api/session")!;
     expect((init as RequestInit).headers).toMatchObject({ Authorization: `Bearer ${TOKEN}` });
-    expect(document.documentElement).toHaveAttribute("data-theme", "dark"); // the saved theme applies
+    // The theme is applied by an effect just after that render, so wait for it rather than racing it.
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "dark")); // the saved theme applies
   });
 
   it("asks for a token when there is none, and signs in with the one typed", async () => {
