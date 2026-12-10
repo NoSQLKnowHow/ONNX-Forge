@@ -344,7 +344,7 @@ Findings from running the code against the real Hugging Face API, a real browser
 | **Needs your environment** | Why it cannot be checked here |
 |---|---|
 | A full real conversion through the fixed app: validation, smoke test PASS or SKIPPED, the measured output norm, the bundle contents, and the single-file layout | Needs Oracle's real client, which cannot be downloaded here (licensed); the owner is retrying on the fixed build |
-| Whether a conversion needs Oracle Instant Client, and whether it works with only `/data` writable | Needs a real conversion on the owner's machine |
+| Whether a conversion needs Oracle Instant Client, and whether it works with only `/data` and `/tmp` writable (the read-only root filesystem is now on by default; a mock conversion passes with it) | Needs a real conversion on the owner's machine |
 | `show_preconfigured()` contents and which tokenizer classes OML4Py accepts (to grow the mapping table) | Same |
 | The custom-code approval mechanism | Same |
 | Database import and the generated SQL against a real Autonomous Database | No database here |

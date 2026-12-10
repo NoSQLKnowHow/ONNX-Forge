@@ -50,6 +50,8 @@ def test_services_are_hardened(spec, name):
     assert str(svc["user"]).split(":")[0] == "10001", "must not run as root"
     assert svc["cap_drop"] == ["ALL"]
     assert "no-new-privileges:true" in svc["security_opt"]
+    assert svc["read_only"] is True, "issue #25: only /data and /tmp may be writable"
+    assert any(str(t).startswith("/tmp:") for t in svc["tmpfs"]), "a read-only container still needs a writable /tmp"
 
 
 def test_real_service_uses_the_real_converter_and_a_data_volume(spec):
