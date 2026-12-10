@@ -32,12 +32,20 @@ def now_iso() -> str:
 
 
 def worker_env(
-    config: AppConfig, hf_token: str, req: dict[str, Any], job_dir: Path, base: dict[str, str] | None = None
+    config: AppConfig,
+    hf_token: str,
+    req: dict[str, Any],
+    job_dir: Path,
+    base: dict[str, str] | None = None,
+    *,
+    proxy_url: str = "",
 ) -> dict[str, str]:
     """Environment for the converter subprocess.
 
     Inherit what OML4Py may need, but never secrets: the access token, DB passwords or wallet paths.
     The Hugging Face token is passed only when set AND no custom model code will run (spec 5.5).
+    A proxy saved in Settings overrides any inherited proxy variables, so the model download takes the
+    same route as the eligibility check.
     """
     src = os.environ if base is None else base
     env = {k: v for k, v in src.items() if not _SECRET_KEY.search(k)}
@@ -57,6 +65,9 @@ def worker_env(
     )
     if hf_token and not req.get("trust_remote_code"):
         env["HF_TOKEN"] = hf_token
+    if proxy_url:
+        for name in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
+            env[name] = proxy_url
     return env
 
 
@@ -287,8 +298,8 @@ class JobManager:
     async def _run_worker(self, job_id: str, req: dict[str, Any], job_dir: Path) -> dict[str, Any]:
         from .settings_store import SettingsService  # local import avoids a cycle
 
-        hf_token = SettingsService(self.config).raw().get("hf_token", "")
-        env = worker_env(self.config, hf_token, req, job_dir)
+        settings = SettingsService(self.config).raw()
+        env = worker_env(self.config, settings.get("hf_token", ""), req, job_dir, proxy_url=settings.get("proxy_url", ""))
         stdin = asyncio.subprocess.PIPE if req["trust_remote_code"] else asyncio.subprocess.DEVNULL
         try:
             self._proc = await asyncio.create_subprocess_exec(

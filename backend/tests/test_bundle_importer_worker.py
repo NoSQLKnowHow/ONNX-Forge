@@ -110,6 +110,18 @@ def test_worker_env_hf_token_rules(tmp_path):
     assert "HF_TOKEN" not in worker_env(cfg, "", {"trust_remote_code": False}, tmp_path, {"HF_TOKEN": "inherited"})
 
 
+def test_worker_env_uses_the_settings_proxy(tmp_path):
+    cfg = make_config(tmp_path)
+    proxy = "http://proxy.local:3128"
+    env = worker_env(cfg, "", {"trust_remote_code": False}, tmp_path, {"HTTPS_PROXY": "http://inherited:1"}, proxy_url=proxy)
+    for name in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
+        assert env[name] == proxy  # the Settings value wins over an inherited one
+    # Without a Settings proxy, inherited proxy variables pass through untouched.
+    assert worker_env(cfg, "", {"trust_remote_code": False}, tmp_path, {"HTTPS_PROXY": "http://inherited:1"})["HTTPS_PROXY"] == (
+        "http://inherited:1"
+    )
+
+
 # ---- event protocol ----
 def test_clean_line_strips_control_chars_and_caps():
     assert events.clean_line("a\x1b[31mred\x00\r") == "a[31mred"
