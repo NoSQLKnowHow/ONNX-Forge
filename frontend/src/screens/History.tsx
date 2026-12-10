@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
-import { Button, Icon, JobChip, MetricBand } from "../components/ui";
-import { api, downloadBundle, fetchAllEvents } from "../lib/api";
+import { Button, Callout, Icon, JobChip, MetricBand } from "../components/ui";
+import { api, ApiError, downloadBundle, fetchAllEvents } from "../lib/api";
 import { durationSeconds, formatBytes, formatDate, formatDuration, relativeTime } from "../lib/format";
 import { useRouter } from "../lib/router";
 import type { Job, JobEvent } from "../lib/types";
@@ -132,6 +132,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
   const evicted = job.status === "completed" && job.bundle_deleted;
   const [events, setEvents] = useState<JobEvent[] | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     if (expanded && events === null) void fetchAllEvents(job.id).then(setEvents);
@@ -148,7 +149,21 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
     e.stopPropagation();
     fn();
   };
-  const dl = () => void downloadBundle(job.id).catch(() => undefined);
+  const fail = (e: unknown, fallback: string) => {
+    setProblem(e instanceof ApiError ? e.message : fallback);
+    if (e instanceof ApiError && e.status === 404) void refreshJobs(); // already gone: show the current state
+  };
+  const dl = () => {
+    setProblem(null);
+    downloadBundle(job.id).catch((e) => fail(e, "The download could not start."));
+  };
+  const remove = () => {
+    setProblem(null);
+    api.remove(job.id).then(refreshJobs, (e) => {
+      setConfirm(false);
+      fail(e, "The conversion could not be deleted.");
+    });
+  };
   const logTail = (events ?? []).filter((e) => e.type === "log").slice(-8);
 
   const action =
@@ -176,7 +191,10 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
           {res && !evicted ? <div className="c1 mono">{formatBytes(res.bundle_bytes)}</div> : <><div className="c1 mono">-</div><div className="c2">{evicted ? "Evicted" : "No bundle"}</div></>}
         </div>
         <div className="cell"><JobChip status={job.status} evicted={evicted} />{job.status === "failed" && job.error && <div className="c2" style={{ marginTop: 3 }}>{job.error.code}</div>}</div>
-        <div className="cell">{action}</div>
+        <div className="cell">
+          {action}
+          {problem && !expanded && <div className="c2" role="alert" style={{ color: "var(--danger)", marginTop: 3 }}>{problem}</div>}
+        </div>
         <div className="chev"><Icon name="chevron-down" /></div>
       </div>
       {expanded && (
@@ -216,6 +234,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
               </div>
             )}
           </div>
+          {problem && <div style={{ marginTop: 14 }}><Callout kind="danger">{problem}</Callout></div>}
           <div className="dactions hist-actions">
             {job.status === "completed" && !evicted && <Button variant="primary" small icon="download" onClick={dl}>Download bundle</Button>}
             {job.status === "completed" && !evicted && <Button variant="secondary" small onClick={() => navigate(`/jobs/${job.id}`)}>Open success view</Button>}
@@ -223,7 +242,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
             {evicted && <Button variant="secondary" small onClick={() => navigate(`/?model=${encodeURIComponent(req.model_id)}`)}>Re-convert from source</Button>}
             {job.status !== "queued" && job.status !== "running" && (confirm ? (
               <span className="confirm">Delete this record and its bundle?
-                <Button variant="danger" small onClick={() => void api.remove(job.id).then(refreshJobs)}>Yes, delete</Button>
+                <Button variant="danger" small onClick={remove}>Yes, delete</Button>
                 <Button variant="ghost" small onClick={() => setConfirm(false)}>Keep</Button>
               </span>
             ) : <Button variant="danger" small className="spacer" onClick={() => setConfirm(true)}>Delete</Button>)}
