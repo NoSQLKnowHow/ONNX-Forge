@@ -103,6 +103,41 @@ def test_hf_test_falls_back_to_the_saved_token_then_to_reachability(tmp_path):
         assert calls == [("whoami", _TokenAwareHF.good)]
 
 
+def test_every_hugging_face_client_is_closed_whether_the_call_works_or_fails(tmp_path):
+    """Issue #22: the client is closed by `async with`, and Hugging Face errors still become API errors."""
+    from fastapi.testclient import TestClient
+
+    from onnx_forge.app import create_app
+
+    from .conftest import TOKEN, make_config
+
+    made: list[FakeHF] = []
+    calls: list[tuple[str, str]] = []
+
+    class Recording(_TokenAwareHF):
+        async def model_info(self, model_id):
+            if model_id not in REPOS and model_id != "BAAI/bge-small-en-v1.5":
+                return await FakeHF.model_info(self, model_id)  # the not-found error
+            return await super().model_info(model_id)
+
+    def factory(s):
+        c = Recording(s.get("hf_token", ""), calls)
+        made.append(c)
+        return c
+
+    app = create_app(make_config(tmp_path), hf_factory=factory)
+    with TestClient(app, base_url="http://localhost", headers={"Authorization": f"Bearer {TOKEN}"}) as c:
+        assert c.post("/api/eligibility", json={"model_id": "BAAI/bge-base-en-v1.5"}).status_code == 200
+        missing = c.post("/api/eligibility", json={"model_id": "no/such-model"})
+        assert missing.status_code == 404 and missing.json()["error"]["code"] == "hf_not_found"
+        assert c.post("/api/settings/test-hf").status_code == 200  # reachability, returns from inside the block
+        assert c.post("/api/settings/test-hf", json={"hf_token": _TokenAwareHF.good}).status_code == 200
+        bad = c.post("/api/settings/test-hf", json={"hf_token": "hf_typo"})
+        assert bad.status_code == 400 and bad.json()["error"]["code"] == "hf_token_invalid"
+    assert len(made) == 5
+    assert all(m.closed for m in made)
+
+
 def test_featured_list(client):
     models = client.get("/api/featured").json()["models"]
     assert len(models) == 5

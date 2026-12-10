@@ -17,6 +17,16 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def test_async_with_closes_the_http_client():
+    async def go():
+        async with client_for(lambda r: httpx.Response(200, json={})) as c:
+            inner = c._client
+            assert not inner.is_closed
+        return inner
+
+    assert run(go()).is_closed
+
+
 def test_invalid_ids_never_touch_the_network():
     calls = []
     c = client_for(lambda r: calls.append(r) or httpx.Response(200, json={}))

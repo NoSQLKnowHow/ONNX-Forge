@@ -53,6 +53,7 @@ def make_repo(
 class FakeHF:
     def __init__(self, repos: dict[str, dict[str, Any]]) -> None:
         self.repos = repos
+        self.closed = False
 
     async def model_info(self, model_id: str) -> dict[str, Any]:
         if model_id not in self.repos:
@@ -62,8 +63,11 @@ class FakeHF:
     async def file_json(self, model_id: str, filename: str, revision: str) -> dict[str, Any] | None:
         return self.repos[model_id]["files"].get(filename)
 
-    async def aclose(self) -> None:
-        pass
+    async def __aenter__(self) -> FakeHF:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        self.closed = True
 
 
 REPOS = {
