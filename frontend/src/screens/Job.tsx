@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, Icon, MetricBand } from "../components/ui";
-import { api, ApiError, downloadBundle, streamEvents } from "../lib/api";
+import { api, ApiError, downloadBundle, followEvents } from "../lib/api";
 import { clockTime, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
@@ -37,18 +37,14 @@ export function JobScreen({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [running, load]);
 
+  // Follow the live log; followEvents reconnects if the connection drops mid-job.
   useEffect(() => {
     const ctl = new AbortController();
-    const seen = new Set<number>();
-    streamEvents(id, 0, (e) => {
-      if (seen.has(e.seq)) return;
-      seen.add(e.seq);
-      setEvents((prev) => [...prev, e]);
-    }, ctl.signal)
-      .catch(() => undefined)
-      .finally(() => {
-        if (!ctl.signal.aborted) void load().then(refreshJobs);
-      });
+    void followEvents(id, (e) => setEvents((prev) => [...prev, e]), ctl.signal).then(async () => {
+      if (ctl.signal.aborted) return;
+      await load();
+      await refreshJobs();
+    });
     return () => ctl.abort();
   }, [id, load, refreshJobs]);
 
