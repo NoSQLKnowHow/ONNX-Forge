@@ -307,6 +307,43 @@ def test_cancel_while_the_worker_is_starting_stops_it_at_once(tmp_path, monkeypa
         assert c.post("/api/conversions", json=convert_body()).status_code == 202  # the queue is free again
 
 
+def test_a_job_that_runs_too_long_is_stopped_and_says_why(tmp_path):
+    """Issue #34: the timeout path ends the job as failed, names the setting, and frees the queue."""
+    import dataclasses
+
+    from fastapi.testclient import TestClient
+
+    from onnx_forge.app import create_app
+
+    from .conftest import TOKEN, make_config
+
+    # The 60-second minimum applies to the environment variable; the test sets 1 s directly to keep the run short.
+    cfg = dataclasses.replace(make_config(tmp_path, ONNX_FORGE_MOCK_DELAY="30"), job_timeout_s=1)
+    with TestClient(
+        create_app(cfg, hf_factory=lambda _s: FakeHF(REPOS)),
+        base_url="http://localhost",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    ) as c:
+        started = time.time()
+        job = c.post("/api/conversions", json=convert_body()).json()
+        done = wait_for(c, job["id"], {"cancelled", "failed", "completed"}, timeout=15)
+        assert done["status"] == "failed"
+        assert done["error"]["code"] == "timeout"
+        assert "ONNX_FORGE_JOB_TIMEOUT" in done["error"]["message"]
+        assert time.time() - started < 12  # stopped at the limit, not after the full mock run
+        assert all(s["status"] != "running" for s in done["steps"])
+        assert list(cfg.outputs_dir.iterdir()) == []  # no bundle from a stopped job
+        assert c.post("/api/conversions", json=convert_body()).status_code == 202  # the queue is free again
+
+
+def test_timeout_message_reads_well():
+    from onnx_forge.jobs import timeout_message
+
+    assert timeout_message(1800).startswith("The conversion ran longer than 30 minutes and was stopped.")
+    assert "ran longer than 90 seconds" in timeout_message(90)
+    assert "ONNX_FORGE_JOB_TIMEOUT (now 1800 seconds)" in timeout_message(1800)
+
+
 def test_delete_and_history(client, config):
     job = client.post("/api/conversions", json=convert_body()).json()
     done = wait_for(client, job["id"], {"completed"})

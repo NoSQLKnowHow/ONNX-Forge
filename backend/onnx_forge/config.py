@@ -9,6 +9,8 @@ from pathlib import Path
 
 MIN_TOKEN_LENGTH = 24
 DEFAULT_PORT = 7860
+DEFAULT_JOB_TIMEOUT_S = 1800  # 30 minutes: ample for embedding models, short enough to notice a hung job
+MIN_JOB_TIMEOUT_S = 60
 RETENTION_COUNT = 5  # bundles kept on disk (owner decision D18: fixed, no UI)
 
 
@@ -45,13 +47,15 @@ class AppConfig:
             raise ConfigError("ONNX_FORGE_CONVERTER must be 'oml' or 'mock'")
 
         try:
-            port = int(e.get("ONNX_FORGE_PORT", str(DEFAULT_PORT)))
-            job_timeout = int(e.get("ONNX_FORGE_JOB_TIMEOUT", "3600"))
-            delay = float(e.get("ONNX_FORGE_MOCK_DELAY", "0.4"))
+            port = int(e.get("ONNX_FORGE_PORT", DEFAULT_PORT))
+            job_timeout = int(e.get("ONNX_FORGE_JOB_TIMEOUT", DEFAULT_JOB_TIMEOUT_S))
+            delay = float(e.get("ONNX_FORGE_MOCK_DELAY", 0.4))
         except ValueError as exc:
             raise ConfigError(f"invalid numeric setting: {exc}") from exc
         if not 1 <= port <= 65535:
             raise ConfigError("ONNX_FORGE_PORT out of range")
+        if job_timeout < MIN_JOB_TIMEOUT_S:
+            raise ConfigError(f"ONNX_FORGE_JOB_TIMEOUT must be at least {MIN_JOB_TIMEOUT_S} seconds (got {job_timeout})")
 
         extra_hosts = {h.strip().lower() for h in e.get("ONNX_FORGE_ALLOWED_HOSTS", "").split(",") if h.strip()}
         static = e.get("ONNX_FORGE_STATIC_DIR", "").strip()
