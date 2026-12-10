@@ -287,6 +287,8 @@ class JobManager:
     async def _run_worker(self, job_id: str, req: dict[str, Any], job_dir: Path) -> dict[str, Any]:
         from .settings_store import SettingsService  # local import avoids a cycle
 
+        if self._cancel:  # cancelled before the worker started: never start it
+            return {}
         hf_token = SettingsService(self.config).raw().get("hf_token", "")
         env = worker_env(self.config, hf_token, req, job_dir)
         stdin = asyncio.subprocess.PIPE if req["trust_remote_code"] else asyncio.subprocess.DEVNULL
@@ -299,6 +301,8 @@ class JobManager:
         except OSError as exc:
             return {"error": {"code": "worker_failed", "message": f"Could not start the converter: {exc}"}}
         proc = self._proc
+        if self._cancel:  # cancelled while the worker was starting: _kill() had no process to stop then
+            await self._kill()
         if req["trust_remote_code"] and proc.stdin:
             proc.stdin.write(b"y\n" * 10)  # answers OML4Py/transformers custom-code prompts. UNVERIFIED mechanism.
             with contextlib.suppress(Exception):
