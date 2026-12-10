@@ -46,6 +46,30 @@ def timeout_message(limit_s: int) -> str:
     )
 
 
+def child_env(config: AppConfig, home: Path, base: dict[str, str] | None = None) -> dict[str, str]:
+    """Environment for any subprocess that runs OML4Py code: what it may need, never secrets.
+
+    Inherit the environment minus the access token, DB passwords and wallet paths, and point the
+    libraries at the app's own folders.
+    """
+    src = os.environ if base is None else base
+    env = {k: v for k, v in src.items() if not _SECRET_KEY.search(k)}
+    env.update(
+        {
+            "PYTHONUNBUFFERED": "1",
+            "PYTHONPATH": str(Path(__file__).resolve().parent.parent),
+            "HOME": str(home),
+            "HF_HOME": str(config.cache_dir / "hf"),
+            "TMPDIR": str(config.tmp_dir),
+            "ONNX_FORGE_CONVERTER": config.converter,
+            "ONNX_FORGE_MOCK_DELAY": str(config.mock_step_delay_s),
+            "HF_HUB_DISABLE_TELEMETRY": "1",
+            "TOKENIZERS_PARALLELISM": "false",
+        }
+    )
+    return env
+
+
 def worker_env(
     config: AppConfig,
     hf_token: str,
@@ -55,35 +79,36 @@ def worker_env(
     *,
     proxy_url: str = "",
 ) -> dict[str, str]:
-    """Environment for the converter subprocess.
+    """Environment for the converter subprocess: child_env(), plus what a conversion needs.
 
-    Inherit what OML4Py may need, but never secrets: the access token, DB passwords or wallet paths.
     The Hugging Face token is passed only when set AND no custom model code will run (spec 5.5).
     A proxy saved in Settings overrides any inherited proxy variables, so the model download takes the
     same route as the eligibility check.
     """
-    src = os.environ if base is None else base
-    env = {k: v for k, v in src.items() if not _SECRET_KEY.search(k)}
-    pkg_root = str(Path(__file__).resolve().parent.parent)
-    env.update(
-        {
-            "PYTHONUNBUFFERED": "1",
-            "PYTHONPATH": pkg_root,
-            "HOME": str(job_dir / "home"),
-            "HF_HOME": str(config.cache_dir / "hf"),
-            "TMPDIR": str(config.tmp_dir),
-            "ONNX_FORGE_CONVERTER": config.converter,
-            "ONNX_FORGE_MOCK_DELAY": str(config.mock_step_delay_s),
-            "HF_HUB_DISABLE_TELEMETRY": "1",
-            "TOKENIZERS_PARALLELISM": "false",
-        }
-    )
+    env = child_env(config, job_dir / "home", base)
     if hf_token and not req.get("trust_remote_code"):
         env["HF_TOKEN"] = hf_token
     if proxy_url:
         for name in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
             env[name] = proxy_url
     return env
+
+
+async def stop_process_group(proc: asyncio.subprocess.Process, grace_s: float) -> None:
+    """Stop a subprocess started with start_new_session=True, and everything it started.
+
+    SIGTERM to the whole process group, then SIGKILL if it is still running after grace_s.
+    """
+    if proc.returncode is not None:
+        return
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(proc.pid, signal.SIGTERM)
+    try:
+        await asyncio.wait_for(proc.wait(), grace_s)
+    except TimeoutError:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        await proc.wait()
 
 
 class JobManager:
@@ -330,17 +355,8 @@ class JobManager:
         await self._kill()
 
     async def _kill(self) -> None:
-        proc = self._proc
-        if proc is None or proc.returncode is not None:
-            return
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(proc.pid, signal.SIGTERM)
-        try:
-            await asyncio.wait_for(proc.wait(), CANCEL_GRACE_S)
-        except TimeoutError:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(proc.pid, signal.SIGKILL)
-            await proc.wait()
+        if self._proc is not None:
+            await stop_process_group(self._proc, CANCEL_GRACE_S)
 
     def delete(self, job_id: str) -> None:
         job = self.get(job_id)

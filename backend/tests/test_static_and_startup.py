@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
+import signal
+import time
 from pathlib import Path
 from typing import Any
 
@@ -92,9 +95,11 @@ class FakeProc:
 
 def run_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, proc: FakeProc | Exception, converter: str = "oml") -> Any:
     started: list[tuple[Any, ...]] = []
+    started_with: list[dict[str, Any]] = []
 
-    async def fake_exec(*args: Any, **_: Any) -> FakeProc:
+    async def fake_exec(*args: Any, **kwargs: Any) -> FakeProc:
         started.append(args)
+        started_with.append(kwargs)
         if isinstance(proc, Exception):
             raise proc
         return proc
@@ -102,6 +107,7 @@ def run_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, proc: FakeProc 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
     cache = PreconfiguredCache(make_config(tmp_path, ONNX_FORGE_CONVERTER=converter))
     asyncio.run(cache.refresh())
+    run_refresh.started_with = started_with  # type: ignore[attr-defined]
     return cache, started
 
 
@@ -137,16 +143,65 @@ def test_a_worker_that_cannot_start_leaves_the_list_unknown(tmp_path, monkeypatc
     assert cache.models is None
 
 
-def test_a_hung_worker_is_killed(tmp_path, monkeypatch):
-    proc = FakeProc(hang=True)
+def test_the_list_check_gets_no_secrets(tmp_path, monkeypatch):
+    # Same rule as the converter (issue #17): inherit the environment OML4Py may need, never secrets.
+    for key, value in {
+        "ONNX_FORGE_TOKEN": "t" * 40,
+        "HF_TOKEN": "hf_x",
+        "DB_PASSWORD": "pw",  # pragma: allowlist secret
+        "ORACLE_WALLET_DIR": "/w",
+        "SOME_ORDINARY_SETTING": "kept",
+    }.items():
+        monkeypatch.setenv(key, value)
+    run_refresh(tmp_path, monkeypatch, FakeProc())
+    env = run_refresh.started_with[0]["env"]  # type: ignore[attr-defined]
+    for secret in ("ONNX_FORGE_TOKEN", "HF_TOKEN", "DB_PASSWORD", "ORACLE_WALLET_DIR"):
+        assert secret not in env, secret
+    assert env["SOME_ORDINARY_SETTING"] == "kept"
+    assert Path(env["PYTHONPATH"], "onnx_forge", "preconfigured.py").is_file()  # the worker module can be found
 
-    async def no_wait(aw: Any, timeout: float) -> Any:
-        aw.close()  # the communicate() coroutine is never awaited
-        raise TimeoutError
 
-    monkeypatch.setattr(asyncio, "wait_for", no_wait)
-    cache, _ = run_refresh(tmp_path, monkeypatch, proc)
-    assert proc.killed and cache.models is None
+def alive(pid: int) -> bool:
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, IndexError):
+        return False
+    return state != "Z"  # a zombie has exited; only its exit status is left
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="reads process state from /proc (Linux)")
+@pytest.mark.parametrize("ignores_sigterm", [False, True], ids=["stops-on-sigterm", "ignores-sigterm"])
+def test_a_hung_list_check_is_stopped_with_everything_it_started(tmp_path, monkeypatch, ignores_sigterm):
+    # A real process that starts a child of its own and then hangs. Stopping only the direct child (the
+    # old behaviour) would leave the grandchild running. The second case ignores SIGTERM (the ignore is
+    # inherited by the child), so only the SIGKILL that follows the grace period can stop it.
+    real_exec, real_wait_for = asyncio.create_subprocess_exec, asyncio.wait_for
+    pid_file = tmp_path / "grandchild.pid"
+
+    async def hanging_tree(*_args: Any, **kwargs: Any) -> Any:
+        script = ("trap '' TERM; " if ignores_sigterm else "") + f"sleep 300 & echo $! > {pid_file}; wait"
+        return await real_exec("/bin/sh", "-c", script, **{**kwargs, "stdin": asyncio.subprocess.DEVNULL})
+
+    async def quick_wait_for(aw: Any, timeout: float) -> Any:
+        return await real_wait_for(aw, min(timeout, 1.0))
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", hanging_tree)
+    monkeypatch.setattr(asyncio, "wait_for", quick_wait_for)
+    config = make_config(tmp_path, ONNX_FORGE_CONVERTER="oml")
+    config.tmp_dir.mkdir(parents=True)  # the app creates it at startup; the check runs there
+    cache = PreconfiguredCache(config)
+    asyncio.run(cache.refresh())
+    grandchild = int(pid_file.read_text())
+    try:
+        for _ in range(50):
+            if not alive(grandchild):
+                break
+            time.sleep(0.05)
+        assert not alive(grandchild), "the hung check's own child is still running"
+        assert cache.models is None
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(grandchild, signal.SIGKILL)
 
 
 # ---------- python -m onnx_forge ----------
