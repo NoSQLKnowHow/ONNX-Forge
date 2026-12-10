@@ -29,9 +29,10 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    # Stricter still, once verified with your build (OML4Py and torch may need other writable paths):
-    # read_only: true
-    # tmpfs: ["/tmp:size=1g,mode=1777"]
+    # A read-only root filesystem: /data (the volume) and /tmp are the only writable paths.
+    # If a real conversion ever fails with "Read-only file system", comment out these two lines and report the path it names.
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
     restart: unless-stopped
 
   # Optional: try the interface with a placeholder converter. No Oracle file is needed, and the
@@ -54,6 +55,8 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
 
 volumes:
   onnx-forge-data:

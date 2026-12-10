@@ -78,6 +78,7 @@ docker run -d --name onnx-forge \
   -p 127.0.0.1:7860:7860 \
   -v onnx-forge-data:/data \
   --cap-drop ALL --security-opt no-new-privileges:true \
+  --read-only --tmpfs /tmp:size=1g,mode=1777 \
   onnx-forge
 docker logs onnx-forge
 ```
@@ -236,9 +237,10 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    # Stricter still, once verified with your build (OML4Py and torch may need other writable paths):
-    # read_only: true
-    # tmpfs: ["/tmp:size=1g,mode=1777"]
+    # A read-only root filesystem: /data (the volume) and /tmp are the only writable paths.
+    # If a real conversion ever fails with "Read-only file system", comment out these two lines and report the path it names.
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
     restart: unless-stopped
 
   # Optional: try the interface with a placeholder converter. No Oracle file is needed, and the
@@ -261,6 +263,8 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
 
 volumes:
   onnx-forge-data:
@@ -278,6 +282,7 @@ docker run -d --name onnx-forge \
   -p 127.0.0.1:7860:7860 \
   -v onnx-forge-data:/data \
   --cap-drop ALL --security-opt no-new-privileges:true \
+  --read-only --tmpfs /tmp:size=1g,mode=1777 \
   onnx-forge
 docker logs onnx-forge
 ```
@@ -308,6 +313,11 @@ Expected: ten lines starting with `PASS` and a final `ALL CONTAINER CHECKS PASSE
 holds no Linux capabilities, listens on exactly one port, refuses requests without the token, and refuses to run as root
 even when forced with `--user 0`. (The script starts its own throwaway container on port 7890 using the mock converter, so it
 does not disturb the one from step 4.)
+
+The container's root filesystem is **read-only** (`read_only: true` in the Compose file, `--read-only` in the `docker run`
+command): only the `/data` volume and a `/tmp` scratch area are writable. A conversion with the placeholder converter has been
+checked this way end to end (convert, download, cancel, restart, clear the cache). Step 7 is the first real OML4Py conversion
+with it switched on, so watch for "Read-only file system" in a failure there; the troubleshooting table says what to do.
 
 ### Step 6. Check eligibility (no conversion yet)
 
@@ -446,6 +456,7 @@ use `podman` in place of `docker` for Podman.
 | Symptom | Likely cause and what to do |
 |---|---|
 | The build says "Oracle's OML4Py client was not found" | Do step 2. Either the zip (named like `oml4py-client-linux-x86_64-2.1.1.zip`) or the unzipped `client/` folder (containing `oml-2.1.1-cp313-cp313-linux_x86_64.whl`) must be in the `vendor/` folder of the repository you are building from. The message lists what the build can see there. Or build the placeholder with `--build-arg ONNX_FORGE_CONVERTER=mock`. |
+| A conversion fails with "Read-only file system" (or `[Errno 30]`) | Something in OML4Py or torch writes outside `/data` and `/tmp`. Note the path in the message and report it (step 12), then comment out the `read_only:` and `tmpfs:` lines in `docker-compose.yml` (or drop `--read-only --tmpfs ...` from the `docker run` command) and start the container again. |
 | `pip install client/oml-2.1.1-...whl` says the file does not exist | Expected if you ran it by hand: the wheel only exists after you unzip Oracle's zip, and `client/` is relative to the folder you unzipped it in. The build does this for you; see the note in step 2. |
 | The build says the zip does not contain `client/oml-*-cp313-cp313-linux_x86_64.whl` | You downloaded a different file (for example for another Python version or platform). The build lists what the zip does contain. Download the Linux 64 bit client for v2.1.1 (Python 3.13). |
 | The build installs the wheel, then fails on `from oml.utils import ONNXPipeline, ONNXPipelineConfig` | Send the error. If it names `libclntsh` or "Oracle Client", the client needs Oracle Instant Client. If it says `ONNXPipeline` cannot be imported, that Oracle build does not include the ONNX pipeline; use the fallback in step 3. |
