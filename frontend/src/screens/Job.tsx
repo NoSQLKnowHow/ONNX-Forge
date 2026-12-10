@@ -3,7 +3,7 @@ import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, Icon, MetricBand } from "../components/ui";
 import { api, ApiError, downloadBundle, followEvents } from "../lib/api";
-import { clockTime, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
+import { clockTime, countWord, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
 import type { DbImportResult, Job, JobEvent, StepStatus } from "../lib/types";
@@ -219,6 +219,7 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
 /* ---------------- success ---------------- */
 export function Success({ job }: { job: Job }) {
   const { navigate } = useRouter();
+  const { session } = useApp();
   const res = job.result!;
   const req = job.request;
   const [dlError, setDlError] = useState<string | null>(null);
@@ -264,7 +265,7 @@ export function Success({ job }: { job: Job }) {
         {job.mock && <Callout kind="warn" title="Mock output">This bundle came from the mock converter. It is a placeholder, not a usable model.</Callout>}
         {dlError && <Callout kind="danger" title="Something went wrong">{dlError}</Callout>}
         {req.trust_remote_code && <Callout kind="warn" title="Custom model code was allowed">You opted in to running this model's own code for this conversion.</Callout>}
-        {job.bundle_deleted && <Callout kind="warn" title="Bundle removed">This bundle was removed by the retention limit (the five newest are kept). Convert again to recreate it.</Callout>}
+        {job.bundle_deleted && <Callout kind="warn" title="Bundle removed">This bundle was removed by the retention limit (the {countWord(session.retention_count)} newest are kept). Convert again to recreate it.</Callout>}
 
         <div className="content" style={{ marginBottom: 18 }}>
           <div className="section dl-band" style={{ borderBottom: 0 }}>

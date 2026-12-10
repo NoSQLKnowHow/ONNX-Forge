@@ -11,7 +11,7 @@ export const TOKEN = "t".repeat(40);
 
 export const session = (over: Partial<Session> = {}): Session => ({
   ok: true, version: "0.1.0", converter: "mock", mock: true, preconfigured_known: false,
-  db_import_enabled: false, source_url: "https://example.invalid", running_job: null, ...over,
+  db_import_enabled: false, source_url: "https://example.invalid", running_job: null, retention_count: 5, ...over,
 });
 
 export const settings = (over: Partial<Settings> = {}): Settings => ({

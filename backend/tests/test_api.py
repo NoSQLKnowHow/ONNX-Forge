@@ -15,6 +15,12 @@ def test_session_reports_mock(client):
     assert s["db_import_enabled"] is False  # owner decision D10: off by default
 
 
+def test_session_reports_the_bundle_retention_count(client):
+    from onnx_forge.config import RETENTION_COUNT
+
+    assert client.get("/api/session").json()["retention_count"] == RETENTION_COUNT  # issue #24: the UI reads it here
+
+
 def test_settings_never_return_secrets(client):
     r = client.patch("/api/settings", json={"hf_token": "hf_abcdefghijklmnopqrstuvwxyz", "proxy_url": "http://proxy.local:3128"})
     assert r.status_code == 200

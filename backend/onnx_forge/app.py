@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from starlette.staticfiles import StaticFiles
 
 from . import SOURCE_URL, __version__
-from .config import AppConfig
+from .config import RETENTION_COUNT, AppConfig
 from .eligibility import HFLike, TokenizerRules, evaluate
 from .errors import ApiError, install_error_handlers
 from .hf import HFClient, HFError
@@ -112,6 +112,7 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
             "db_import_enabled": bool(s["db_import"]["enabled"]),
             "source_url": SOURCE_URL,
             "running_job": jobs.running_id(),
+            "retention_count": RETENTION_COUNT,
         }
 
     @api.get("/settings")

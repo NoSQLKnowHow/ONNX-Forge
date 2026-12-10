@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { parseSse } from "./api";
-import { compactNumber, formatBytes, formatDuration, isLangCode, isModelId, longDuration, modelFileName, normNote, relativeTime, sanitizeTarget, TARGET_RE } from "./format";
+import { compactNumber, countWord, formatBytes, formatDuration, isLangCode, isModelId, longDuration, modelFileName, normNote, relativeTime, sanitizeTarget, TARGET_RE } from "./format";
 import { parseRoute } from "./router";
 import { highlightSql } from "./sql";
 import { clearToken, loadToken, readTokenFromHash, saveToken } from "./token";
@@ -31,6 +31,9 @@ describe("model id and target validation mirror the server", () => {
 });
 
 describe("formatting", () => {
+  it("writes small counts as words and larger ones as digits", () => {
+    expect([countWord(1), countWord(5), countWord(10), countWord(11), countWord(25)]).toEqual(["one", "five", "ten", "11", "25"]);
+  });
   it("formats bytes, numbers and durations", () => {
     expect(formatBytes(null)).toBe("unknown");
     expect(formatBytes(512)).toBe("512 B");

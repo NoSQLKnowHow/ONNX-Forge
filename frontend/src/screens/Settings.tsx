@@ -4,7 +4,7 @@ import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, DocLink, Help, OracleO, Segmented, Toggle } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
-import { formatBytes } from "../lib/format";
+import { countWord, formatBytes } from "../lib/format";
 import type { CacheUsage } from "../lib/types";
 
 const SECTIONS = [
@@ -147,7 +147,7 @@ export function SettingsScreen() {
                   />
                 </div>
               </div>
-              <div className="field-help" style={{ marginTop: 16 }}>The five newest bundles are kept on disk. This is fixed in this version.</div>
+              <div className="field-help" style={{ marginTop: 16 }}>The {countWord(session.retention_count)} newest bundles are kept on disk. This is fixed in this version.</div>
             </div>
 
             <div className="section" id="sec-storage" ref={reg("storage")}>
