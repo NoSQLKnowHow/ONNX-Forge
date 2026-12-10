@@ -257,6 +257,8 @@ class JobManager:
                     job_id, "WARN", "Custom model code was allowed for this job. Approval prompts are answered automatically."
                 )
 
+            if self._cancel:  # cancelled before the worker started: never start it
+                raise asyncio.CancelledError
             outcome = await self._run_worker(job_id, req, job_dir)
             if self._cancel:
                 raise asyncio.CancelledError
@@ -287,8 +289,6 @@ class JobManager:
     async def _run_worker(self, job_id: str, req: dict[str, Any], job_dir: Path) -> dict[str, Any]:
         from .settings_store import SettingsService  # local import avoids a cycle
 
-        if self._cancel:  # cancelled before the worker started: never start it
-            return {}
         hf_token = SettingsService(self.config).raw().get("hf_token", "")
         env = worker_env(self.config, hf_token, req, job_dir)
         stdin = asyncio.subprocess.PIPE if req["trust_remote_code"] else asyncio.subprocess.DEVNULL

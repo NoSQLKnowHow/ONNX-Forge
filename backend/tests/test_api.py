@@ -138,37 +138,6 @@ def test_cancel_stops_the_worker_and_cleans_up(tmp_path):
         assert c.post("/api/conversions", json=convert_body()).status_code == 202  # a new one can start
 
 
-def test_cancel_while_the_worker_is_starting_stops_it_at_once(tmp_path, monkeypatch):
-    """Issue #7: a cancel that lands before the worker process exists must not let the conversion run to the end."""
-    import asyncio
-
-    from fastapi.testclient import TestClient
-
-    from onnx_forge.app import create_app
-
-    from .conftest import TOKEN, make_config
-
-    real_exec = asyncio.create_subprocess_exec
-
-    async def slow_start(*args, **kwargs):
-        await asyncio.sleep(1.0)  # widen the window between "job started" and "process exists"
-        return await real_exec(*args, **kwargs)
-
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", slow_start)
-    cfg = make_config(tmp_path, ONNX_FORGE_MOCK_DELAY="30")  # a full run would take well over a minute
-    with TestClient(
-        create_app(cfg, hf_factory=lambda _s: FakeHF(REPOS)),
-        base_url="http://localhost",
-        headers={"Authorization": f"Bearer {TOKEN}"},
-    ) as c:
-        job = c.post("/api/conversions", json=convert_body()).json()
-        time.sleep(0.3)
-        assert c.post(f"/api/conversions/{job['id']}/cancel").status_code == 200
-        done = wait_for(c, job["id"], {"cancelled", "failed", "completed"}, timeout=10)
-        assert done["status"] == "cancelled"
-        assert c.post("/api/conversions", json=convert_body()).status_code == 202  # the queue is free again
-
-
 def test_not_eligible_is_refused_server_side(client):
     r = client.post("/api/conversions", json=convert_body(model_id="Qwen/Qwen3-Embedding-0.6B"))
     assert r.status_code == 422
@@ -200,6 +169,37 @@ def test_request_validation(client):
         {"smoke_text": ""},
     ):  # fmt: skip
         assert client.post("/api/conversions", json=convert_body(**bad)).status_code == 422, bad
+
+
+def test_cancel_while_the_worker_is_starting_stops_it_at_once(tmp_path, monkeypatch):
+    """Issue #7: a cancel that lands before the worker process exists must not let the conversion run to the end."""
+    import asyncio
+
+    from fastapi.testclient import TestClient
+
+    from onnx_forge.app import create_app
+
+    from .conftest import TOKEN, make_config
+
+    real_exec = asyncio.create_subprocess_exec
+
+    async def slow_start(*args, **kwargs):
+        await asyncio.sleep(1.0)  # widen the window between "job started" and "process exists"
+        return await real_exec(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", slow_start)
+    cfg = make_config(tmp_path, ONNX_FORGE_MOCK_DELAY="30")  # a full run would take well over a minute
+    with TestClient(
+        create_app(cfg, hf_factory=lambda _s: FakeHF(REPOS)),
+        base_url="http://localhost",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    ) as c:
+        job = c.post("/api/conversions", json=convert_body()).json()
+        time.sleep(0.3)
+        assert c.post(f"/api/conversions/{job['id']}/cancel").status_code == 200
+        done = wait_for(c, job["id"], {"cancelled", "failed", "completed"}, timeout=10)
+        assert done["status"] == "cancelled"
+        assert c.post("/api/conversions", json=convert_body()).status_code == 202  # the queue is free again
 
 
 def test_delete_and_history(client, config):
