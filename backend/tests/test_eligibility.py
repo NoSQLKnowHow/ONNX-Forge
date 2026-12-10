@@ -203,3 +203,62 @@ def test_size_wording_switches_to_gb_for_big_models():
     assert _human_size(418 * MB) == "418 MB"
     assert _human_size(15_000_000_000) == "14.0 GB"
     assert _human_size(1024 * MB) == "1.0 GB"
+
+
+class SlowHF(FakeHF):
+    """A fake hub whose file fetches take time and can fail, recording how many overlap."""
+
+    def __init__(self, repos, delays=None, errors=None):
+        super().__init__(repos)
+        self.delays, self.errors = delays or {}, errors or {}
+        self.in_flight = self.peak = 0
+        self.fetched: list[str] = []
+
+    async def file_json(self, model_id, filename, revision):
+        self.fetched.append(filename)
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        try:
+            await asyncio.sleep(self.delays.get(filename, 0.05))
+            if filename in self.errors:
+                raise self.errors[filename]
+            return await super().file_json(model_id, filename, revision)
+        finally:
+            self.in_flight -= 1
+
+
+def with_sentence_bert(repo):
+    repo["info"]["siblings"].append({"rfilename": "sentence_bert_config.json", "size": 100})
+    repo["files"]["sentence_bert_config.json"] = {"max_seq_length": 256}
+    return repo
+
+
+def test_config_files_are_fetched_at_the_same_time():
+    slow = dict.fromkeys(["config.json", "tokenizer_config.json", "sentence_bert_config.json"], 0.2)
+    hf = SlowHF({"x/y": with_sentence_bert(make_repo())}, delays=slow)
+    report = asyncio.run(evaluate("x/y", hf, RULES))
+    assert hf.peak == 3  # all three in flight together, not one after another
+    assert sorted(hf.fetched) == ["config.json", "sentence_bert_config.json", "tokenizer_config.json"]
+    assert report["verdict"] == run("x/y", {"x/y": with_sentence_bert(make_repo())})["verdict"]
+
+
+def test_files_the_repo_lacks_are_not_requested():
+    hf = SlowHF({"x/y": make_repo()})  # no sentence_bert_config.json in the listing
+    asyncio.run(evaluate("x/y", hf, RULES))
+    assert sorted(hf.fetched) == ["config.json", "tokenizer_config.json"]
+
+
+def test_when_several_fetches_fail_the_first_file_in_order_is_reported():
+    # tokenizer_config.json fails first in time, but config.json's error is the one reported,
+    # exactly as when the files were fetched one by one.
+    hf = SlowHF(
+        {"x/y": make_repo()},
+        delays={"config.json": 0.2, "tokenizer_config.json": 0.01},
+        errors={
+            "config.json": HFError("hf_error", "config failed"),
+            "tokenizer_config.json": HFError("hf_error", "tokenizer failed"),
+        },
+    )
+    with pytest.raises(HFError, match="config failed"):
+        asyncio.run(evaluate("x/y", hf, RULES))
+    assert hf.in_flight == 0  # nothing left running after the error
