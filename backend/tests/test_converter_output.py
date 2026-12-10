@@ -32,7 +32,7 @@ def test_the_real_failure_is_explained_instead_of_could_not_download_model():
     out = log.explain(VAGUE)
     assert out["code"] == "missing_package"
     assert "einops" in out["message"]
-    assert "requirements.txt" in out["message"]
+    assert "requirements.in" in out["message"]
     assert "Could not download model" not in out["message"]
 
 

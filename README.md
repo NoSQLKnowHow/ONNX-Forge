@@ -458,7 +458,7 @@ use `podman` in place of `docker` for Podman.
 | Port 7860 is already in use | Publish another host port, for example `-p 127.0.0.1:7861:7860` (in `docker-compose.yml`, change the `ports:` line to `"127.0.0.1:7861:7860"`), and change the port in the link. If it is the placeholder service from step 1, stop it first (`docker compose --profile mock down`). |
 | "Could not reach Hugging Face" | The machine needs outbound HTTPS. Behind a proxy, set it in Settings, or add `HTTPS_PROXY: http://proxy:3128` under `environment:` in `docker-compose.yml` (or `-e HTTPS_PROXY=...` to `docker run`). |
 | A model that needs a Hugging Face login says it may be gated | Add a read-only token in Settings, then check again. Gated models that also need custom code cannot be converted (see section 5.5 of the spec). |
-| A job fails with "This model's own code needs the Python package(s) ..." | Custom-code models import extra libraries, and the image cannot install them at run time. The message names them. Add them to `backend/requirements.txt` and rebuild. `einops` (needed by `nomic-embed-text`) is already included. |
+| A job fails with "This model's own code needs the Python package(s) ..." | Custom-code models import extra libraries, and the image cannot install them at run time. The message names them. Add them to `backend/requirements.in`, regenerate the lock (see [Dependencies](#dependencies)) and rebuild. `einops` (needed by `nomic-embed-text`) is already included. |
 | Conversion fails with "OML4Py (the 'oml' package) is not installed" | The image was built as the placeholder-only image. Rebuild without `--build-arg ONNX_FORGE_CONVERTER=mock` and with Oracle's zip in `vendor/`. |
 | Permission errors writing `/data` with a bind mount | Use the named volume from step 4, or `chown 10001:10001` the host folder (it is owned by UID 10001 inside the container). |
 | Apple Silicon | Add `--platform linux/amd64` to the build and run commands (in `docker-compose.yml`, add `platform: linux/amd64` to the service); Oracle's client is x86_64 only and runs under emulation. |
@@ -522,7 +522,7 @@ This follows the flow in [hf-to-onnx-oracle-demo](https://github.com/NoSQLKnowHo
 ```bash
 # backend (Python 3.13)
 cd backend && python -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt   # the Linux lock; on macOS or Windows use requirements-dev.in
 pytest && ruff check . && bandit -q -r onnx_forge -c pyproject.toml
 
 # frontend (Node 22)
@@ -537,6 +537,19 @@ ONNX_FORGE_CONVERTER=mock ONNX_FORGE_DATA_DIR=./data ONNX_FORGE_STATIC_DIR=./fro
 # container checks (non-root, one port, headers, health)
 scripts/container-smoke.sh onnx-forge:local
 ```
+
+### Dependencies
+
+Builds are pinned so that two builds a month apart install the same thing:
+
+| What | Edit | Locked in | Refresh with |
+|---|---|---|---|
+| Python packages | `backend/requirements.in` (runtime), `backend/requirements-dev.in` (tests and linters) | `requirements.txt`, `requirements-dev.txt`: exact versions with hashes, installed with `--require-hashes` | `pip-compile --allow-unsafe --generate-hashes --strip-extras requirements.in`, then the same for `requirements-dev.in` (run from `backend/`, Python 3.13 on Linux; `pip install pip-tools`) |
+| npm packages | `frontend/package.json` | `frontend/package-lock.json` | `npm install` |
+| GitHub Actions | `.github/workflows/ci.yml` | full commit SHAs, version in a comment | Dependabot |
+| Base images (`python`, `node`) | the Dockerfiles | `@sha256:` digests | `scripts/refresh-base-images.sh` (`--check` only reports) |
+
+Dependabot (`.github/dependabot.yml`) proposes weekly version updates for all four. It never touches Oracle's OML4Py pins (`backend/requirements-oml4py.txt`) or Oracle's image: those follow Oracle's own releases. The fallback `Dockerfile.oracle-image` installs the version ranges (`requirements.in`) rather than the lock, so it cannot replace packages in Oracle's image.
 
 ## Documents
 

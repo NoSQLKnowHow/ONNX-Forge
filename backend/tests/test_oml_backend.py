@@ -177,5 +177,6 @@ def test_without_oml_the_converter_says_how_to_fix_it(monkeypatch, tmp_path):
 
 
 def test_einops_is_installed_because_nomic_needs_it():
-    reqs = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text()
-    assert "einops" in reqs
+    backend = Path(__file__).resolve().parents[1]
+    assert "einops" in (backend / "requirements.in").read_text()  # what we ask for
+    assert "\neinops==" in (backend / "requirements.txt").read_text()  # what the image installs

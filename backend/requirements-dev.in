@@ -1,0 +1,15 @@
+# Test and lint tools. Edit this file, then regenerate requirements-dev.txt (see requirements.in).
+# The constraint keeps the shared packages at exactly the versions the image uses.
+-c requirements.txt
+-r requirements.in
+pytest>=8,<9
+ruff>=0.6
+bandit>=1.7
+pip-audit>=2.7
+# Regenerates the lock files from the .in files (see requirements.in); CI checks they match.
+pip-tools>=7.4
+# Used only so tests can exercise real ONNX validation against the mock converter.
+onnx>=1.16
+numpy>=1.26
+onnxruntime>=1.18
+pyyaml>=6

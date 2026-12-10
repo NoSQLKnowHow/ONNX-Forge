@@ -53,7 +53,8 @@ def explain_failure(library_lines: list[str], error: dict[str, str]) -> dict[str
                 "code": "missing_package",
                 "message": (
                     f"This model's own code needs the Python package(s) {packages}, which are not installed in this image. "
-                    "Add them to backend/requirements.txt and rebuild the image."
+                    "Add them to backend/requirements.in, regenerate the lock file (see the top of that file) "
+                    "and rebuild the image."
                 ),
             }
     return error
