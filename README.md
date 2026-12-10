@@ -470,9 +470,9 @@ use `podman` in place of `docker` for Podman.
 
 ## Settings
 
-![The Settings screen: theme, HTTP proxy, Hugging Face access token, and the database import switch, which is off](docs/images/07-settings.png)
+![The Settings screen: theme, the download cache limit of 10 GB with the cache size and a Clear download cache button, HTTP proxy, Hugging Face access token, the database import switch, which is off, and About](docs/images/07-settings.png)
 
-*The Settings screen. Database import is off on a fresh install.*
+*The Settings screen. Database import is off on a fresh install. This capture used the placeholder converter, which downloads nothing, so the cache shows 0 B and About says "converter: mock".*
 
 **Storage.** Models downloaded from Hugging Face are kept in `/data/cache/hf`, so converting the same model again
 (for example FP32 and then Int8) skips the download. Settings shows how much space the cache uses and lets you:
