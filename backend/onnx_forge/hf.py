@@ -70,6 +70,12 @@ class HFClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    async def __aenter__(self) -> HFClient:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await self.aclose()
+
     def _status_error(self, resp: httpx.Response) -> HFError:
         """The error for a status the caller does not handle itself."""
         if resp.status_code == 429:

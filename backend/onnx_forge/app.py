@@ -9,7 +9,7 @@ import logging
 import secrets
 import time
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from importlib import resources
 from typing import Any
 
@@ -33,15 +33,12 @@ from .settings_store import SettingsError, SettingsService
 log = logging.getLogger("onnx_forge")
 TICKET_TTL_S = 60
 
-HFFactory = Callable[[dict[str, Any]], HFLike]
+# Returns a client to use as `async with make_hf(settings) as client:`, which closes it afterwards.
+HFFactory = Callable[[dict[str, Any]], AbstractAsyncContextManager[HFLike]]
 
 
-def _default_hf_factory(settings: dict[str, Any]) -> HFLike:
+def _default_hf_factory(settings: dict[str, Any]) -> HFClient:
     return HFClient(token=settings.get("hf_token", ""), proxy=settings.get("proxy_url", ""))
-
-
-def _hf_error(exc: HFError) -> ApiError:
-    return ApiError(exc.status, exc.code, exc.message)
 
 
 def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAPI:
@@ -53,6 +50,15 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
     make_hf = hf_factory or _default_hf_factory
     tickets: dict[str, tuple[str, float]] = {}
     import_lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def hf_session(s: dict[str, Any]) -> AsyncIterator[HFLike]:
+        """A Hugging Face client that is always closed, with its errors turned into API errors."""
+        try:
+            async with make_hf(s) as client:
+                yield client
+        except HFError as exc:
+            raise ApiError(exc.status, exc.code, exc.message) from exc
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -75,15 +81,8 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
     api = APIRouter(prefix="/api", dependencies=[Depends(make_auth_dependency(config.token))])
 
     async def _evaluate(model_id: str) -> dict[str, Any]:
-        client = make_hf(settings.raw())
-        try:
+        async with hf_session(settings.raw()) as client:
             report = await evaluate(model_id, client, rules)
-        except HFError as exc:
-            raise _hf_error(exc) from exc
-        finally:
-            aclose = getattr(client, "aclose", None)
-            if aclose:
-                await aclose()
         report["preconfigured"] = preconfigured.is_preconfigured(model_id)
         return report
 
@@ -144,8 +143,7 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
         s = settings.raw()
         typed = body.hf_token if body else None
         token = typed or s["hf_token"]
-        client = make_hf({**s, "hf_token": token})
-        try:
+        async with hf_session({**s, "hf_token": token}) as client:
             if not token:
                 # A public, tiny model proves reachability; there is no token to validate.
                 await client.model_info("BAAI/bge-small-en-v1.5")
@@ -155,12 +153,6 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
                     "message": "Hugging Face is reachable. No token is saved, which is fine for public models.",
                 }
             who = await client.whoami()
-        except HFError as exc:
-            raise _hf_error(exc) from exc
-        finally:
-            aclose = getattr(client, "aclose", None)
-            if aclose:
-                await aclose()
         which = "token you entered" if typed else "saved token"
         account = f" for account {who['name']}" if who["name"] else ""
         role = {"read": "read-only", "write": "write", "fineGrained": "fine-grained"}.get(who["role"] or "", "")
