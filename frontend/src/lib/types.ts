@@ -114,6 +114,15 @@ export interface JobResult {
   sql: string;
 }
 
+/** What POST /api/conversions/{id}/import returns when the import worked. */
+export interface DbImportResult {
+  ok: boolean;
+  model_name: string;
+  backup_name: string | null;
+  dimensions: number;
+  steps: string[];
+}
+
 export interface Job {
   id: string;
   created_at: string;

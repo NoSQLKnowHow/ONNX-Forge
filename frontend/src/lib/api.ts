@@ -1,5 +1,5 @@
 import { clearToken } from "./token";
-import type { CacheUsage, ConversionRequest, FeaturedModel, Job, JobEvent, Report, Session, Settings } from "./types";
+import type { CacheUsage, ConversionRequest, DbImportResult, FeaturedModel, Job, JobEvent, Report, Session, Settings } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -72,7 +72,7 @@ export const api = {
   remove: (id: string) => request<void>("DELETE", `/api/conversions/${id}`),
   ticket: (id: string) => request<{ ticket: string; expires_in: number }>("POST", `/api/conversions/${id}/download-ticket`),
   importDb: (id: string, password: string, wallet_password?: string) =>
-    request<{ ok: boolean; model_name: string; backup_name: string | null; dimensions: number; steps: string[] }>(
+    request<DbImportResult>(
       "POST",
       `/api/conversions/${id}/import`,
       wallet_password ? { password, wallet_password } : { password },

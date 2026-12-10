@@ -21,19 +21,6 @@ def valid_target_name(value: str) -> bool:
     return bool(TARGET_NAME_RE.fullmatch(value))
 
 
-def sanitize_target_name(model_id: str, *, int8: bool = False) -> str:
-    """Derive a valid Oracle model name from the part of a Hugging Face id after the slash (demo convention: _INT8 suffix)."""
-    suffix = "_INT8" if int8 else ""
-    base = re.sub(r"[^A-Za-z0-9]+", "_", model_id.rsplit("/", 1)[-1]).strip("_").upper()
-    if not base or not base[0].isalpha():
-        base = f"M_{base}".rstrip("_")
-    base = base[: 128 - len(suffix)].rstrip("_")
-    name = f"{base}{suffix}"
-    if not valid_target_name(name):  # defensive: should be unreachable
-        raise ValueError("could not derive a valid Oracle model name")
-    return name
-
-
 def safe_download_name(name: str) -> str:
     """File name for Content-Disposition: letters, digits, dot, dash, underscore only."""
     cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", name)
