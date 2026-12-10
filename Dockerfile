@@ -13,10 +13,10 @@
 # The image runs as an unprivileged user (UID 10001) and listens on one port (7860).
 
 # An ARG used in a FROM line must be declared before the first FROM.
-ARG PYTHON_IMAGE=docker.io/library/python:3.13-slim
+ARG PYTHON_IMAGE=docker.io/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # ---------- Stage 1: build the React UI ----------
-FROM docker.io/library/node:22-slim AS frontend
+FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS frontend
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -40,9 +40,9 @@ WORKDIR /build
 RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:${PATH}
 
-# Our own dependencies.
+# Our own dependencies, from the lock file: exact versions, each checked against its recorded hash.
 COPY backend/requirements.txt backend/requirements-oml4py.txt backend/requirements-oml4py-ci.txt ./
-RUN python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
+RUN python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" --require-hashes -r requirements.txt
 
 # The OML4Py client (skipped for the placeholder-only image).
 COPY vendor/ /vendor/

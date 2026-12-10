@@ -15,7 +15,7 @@
 ARG OML4PY_IMAGE=container-registry.oracle.com/database/oml4py-client:2.1.1.0.0
 
 # ---------- Stage 1: build the React UI ----------
-FROM docker.io/library/node:22-slim AS frontend
+FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS frontend
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -29,11 +29,13 @@ USER root
 WORKDIR /app
 
 # Our dependencies only. The image already pins torch, transformers, onnx, onnxruntime and
-# sentencepiece, so they are deliberately not in requirements.txt. The index is explicit because
+# sentencepiece, so they are deliberately not in our requirements. The index is explicit because
 # the demo found the base image pointing at an Oracle-internal index that does not resolve outside Oracle.
+# This image installs the version ranges (requirements.in), not the hashed lock the main Dockerfile uses:
+# Oracle's image has its own pinned packages, and exact versions from our lock could replace some of them.
 ARG PIP_INDEX_URL=https://pypi.org/simple
-COPY backend/requirements.txt ./
-RUN python3 -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
+COPY backend/requirements.in ./
+RUN python3 -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.in
 
 COPY backend/onnx_forge ./onnx_forge
 COPY --from=frontend /app/dist ./static

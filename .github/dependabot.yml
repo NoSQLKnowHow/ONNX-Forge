@@ -1,0 +1,65 @@
+# Weekly version updates, one grouped pull request per ecosystem.
+#
+# This file only controls *version* updates. Dependabot *security* updates are a separate repository setting
+# (Settings > Advanced Security); this project keeps them off, because their pull requests describe the advisory
+# publicly. Dependabot *alerts* (visible to admins only) are where advisories are tracked.
+#
+# Oracle's OML4Py pins (backend/requirements-oml4py.txt) and Oracle's image follow Oracle's releases, never
+# Dependabot's: they are excluded below.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    exclude-paths:
+      - requirements-oml4py.txt
+      - requirements-oml4py-ci.txt
+    # Backstop for the exclusion above: packages that only Oracle's pin file uses.
+    ignore:
+      - dependency-name: torch
+      - dependency-name: transformers
+      - dependency-name: sentencepiece
+      - dependency-name: onnxruntime-extensions
+      - dependency-name: pandas
+      - dependency-name: scipy
+      - dependency-name: matplotlib
+      - dependency-name: scikit-learn
+      - dependency-name: scikit_learn
+      - dependency-name: oracledb
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      frontend:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Oracle's OML4Py client wheel is built for Python 3.13 only (cp313): stay on 3.13.x.
+      - dependency-name: "*python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Node 22 is the LTS line the frontend is built and tested with; move to a new major on purpose.
+      - dependency-name: "*node"
+        update-types: ["version-update:semver-major"]
+      # Oracle's image follows Oracle's releases.
+      - dependency-name: "*oml4py-client"
+    groups:
+      base-images:
+        patterns: ["*"]
