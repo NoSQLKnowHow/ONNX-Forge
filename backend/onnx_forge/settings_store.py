@@ -9,6 +9,8 @@ from .config import AppConfig
 from .storage import JsonStore
 
 THEMES = ("light", "dark")
+DEFAULT_CACHE_LIMIT_GB = 10
+MAX_CACHE_LIMIT_GB = 100_000
 
 
 def default_settings() -> dict[str, Any]:
@@ -16,6 +18,7 @@ def default_settings() -> dict[str, Any]:
         "theme": "light",
         "hf_token": "",  # nosec B105 - empty means "no token set"
         "proxy_url": "",
+        "cache_limit_gb": DEFAULT_CACHE_LIMIT_GB,  # 0 means no limit
         "db_import": {"enabled": False, "dsn": "", "user": "", "wallet_dir": ""},
     }
 
@@ -33,6 +36,12 @@ def validate_proxy_url(value: str) -> str:
         raise SettingsError("proxy_url must be an http:// or https:// URL")
     if len(value) > 300:
         raise SettingsError("proxy_url is too long")
+    return value
+
+
+def validate_cache_limit(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_CACHE_LIMIT_GB:
+        raise SettingsError(f"cache_limit_gb must be a whole number from 0 to {MAX_CACHE_LIMIT_GB}")
     return value
 
 
@@ -56,6 +65,7 @@ class SettingsService:
         return {
             "theme": s["theme"],
             "proxy_url": s["proxy_url"],
+            "cache_limit_gb": s["cache_limit_gb"],
             "hf_token_set": bool(token),
             "hf_token_hint": f"…{token[-4:]}" if len(token) >= 8 else ("set" if token else ""),
             "db_import": dict(s["db_import"]),
@@ -78,6 +88,8 @@ class SettingsService:
                 if len(token) > 200 or any(c.isspace() for c in token):
                     raise SettingsError("hf_token is not valid")
                 cur["hf_token"] = token  # empty string clears it
+            if "cache_limit_gb" in patch:
+                cur["cache_limit_gb"] = validate_cache_limit(patch["cache_limit_gb"])
             if "db_import" in patch:
                 cur["db_import"] = _merge_db_import(cur["db_import"], patch["db_import"])
             return cur
