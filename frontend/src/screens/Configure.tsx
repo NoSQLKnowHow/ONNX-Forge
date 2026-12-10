@@ -55,7 +55,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
   const lenOk = /^\d+$/.test(maxLen) && lenNum >= 1 && lenNum <= 8192;
   const langList = useMemo(() => langs.split(/[\s,]+/).filter(Boolean), [langs]);
   const langsOk = langList.length <= 20 && langList.every(isLangCode);
-  const smokeOk = smoke.length >= 1 && smoke.length <= 500;
+  const smokeOk = smoke.trim().length >= 1 && smoke.length <= 500; // the server strips spaces before checking
   const optInOk = !report.requires_opt_in || optIn;
   const valid = nameOk && lenOk && langsOk && smokeOk && optInOk;
   const overModel = lenOk && est.max_tokens !== null && lenNum > est.max_tokens;
@@ -66,7 +66,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
     setError(null);
     const req: ConversionRequest = {
       model_id: report.model_id, target_name: name, max_sequence_length: lenNum, normalize, quantization: quant,
-      external_data: external, distance_metric: metric, do_lower_case: lower, languages: langList, smoke_text: smoke,
+      external_data: external, distance_metric: metric, do_lower_case: lower, languages: langList, smoke_text: smoke.trim(),
       trust_remote_code: report.requires_opt_in && optIn,
     };
     try {
@@ -255,6 +255,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
               <details className="disclosure">
                 <summary>
                   <div className="section-h" style={{ margin: 0 }}><span className="num">4</span> Advanced</div>
+                  {!(langsOk && smokeOk) && <span className="field-error" style={{ margin: 0 }}>Check the highlighted field</span>}
                   <Icon name="chevron-down" className="chev-d" />
                 </summary>
                 <div className="disc-body">
@@ -285,6 +286,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                   <div className="field" style={{ marginTop: 16 }}>
                     <div className="field-label"><Help label="Smoke-test text" up><p>The sentence used to check the converted model, and in the generated SQL smoke test.</p></Help><span className="opt">{smoke.length}/500</span></div>
                     <div className={`field-input${smokeOk ? "" : " invalid"}`}><input aria-label="Smoke-test text" value={smoke} maxLength={500} onChange={(e) => setSmoke(e.target.value)} /></div>
+                    {!smokeOk && <div className="field-error">Enter some text to test the model with; spaces alone don't count.</div>}
                   </div>
                 </div>
               </details>
