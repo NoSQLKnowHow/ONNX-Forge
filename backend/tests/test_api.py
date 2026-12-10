@@ -155,6 +155,31 @@ def test_cancel_stops_the_worker_and_cleans_up(tmp_path):
         assert c.post("/api/conversions", json=convert_body()).status_code == 202  # a new one can start
 
 
+def test_cancel_during_packaging_really_cancels(client, config, monkeypatch):
+    """Issue #6: a cancel that arrives while the bundle is being packaged must end the job as cancelled."""
+    from onnx_forge import jobs as jobs_mod
+
+    real_build = jobs_mod.bundle_mod.build_bundle
+
+    def slow_build(*args, **kwargs):
+        time.sleep(1.5)
+        return real_build(*args, **kwargs)
+
+    monkeypatch.setattr(jobs_mod.bundle_mod, "build_bundle", slow_build)
+    job = client.post("/api/conversions", json=convert_body()).json()
+    end = time.time() + 20
+    while not any(
+        s["key"] == "package" and s["status"] == "running" for s in client.get(f"/api/conversions/{job['id']}").json()["steps"]
+    ):
+        assert time.time() < end, "packaging never started"
+        time.sleep(0.05)
+    assert client.post(f"/api/conversions/{job['id']}/cancel").status_code == 200
+    done = wait_for(client, job["id"], {"cancelled", "failed", "completed"})
+    assert done["status"] == "cancelled"
+    assert done["result"] is None
+    assert list(config.outputs_dir.iterdir()) == []  # no orphaned bundle on disk
+
+
 def test_not_eligible_is_refused_server_side(client):
     r = client.post("/api/conversions", json=convert_body(model_id="Qwen/Qwen3-Embedding-0.6B"))
     assert r.status_code == 422
