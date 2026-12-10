@@ -34,11 +34,19 @@ export function SettingsScreen() {
   const loadUsage = () => api.cache().then(setUsage, () => setUsage(null));
   useEffect(() => { void loadUsage(); }, []);
 
+  // Highlight the topmost section in the band near the top of the window. A callback only reports the
+  // sections whose visibility changed, so remember which ones are in view rather than judging from one batch.
   useEffect(() => {
+    const inView = new Set<string>();
     const obs = new IntersectionObserver(
       (entries) => {
-        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (visible) setActive(visible.target.id.replace("sec-", ""));
+        for (const e of entries) {
+          const id = e.target.id.replace("sec-", "");
+          if (e.isIntersecting) inView.add(id);
+          else inView.delete(id);
+        }
+        const top = SECTIONS.find(([id]) => inView.has(id));
+        if (top) setActive(top[0]);
       },
       { rootMargin: "-10% 0px -70% 0px" },
     );
@@ -89,7 +97,7 @@ export function SettingsScreen() {
 
   return (
     <Shell active="settings">
-      <PageHeader crumbs={["Settings", "General"]} title="Settings" sub="Appearance, network, access to Hugging Face and the optional database import. Nothing here is sent anywhere except Hugging Face and your own database." />
+      <PageHeader crumbs={["Settings", SECTIONS.find(([id]) => id === active)?.[1] ?? "General"]} title="Settings" sub="Appearance, network, access to Hugging Face and the optional database import. Nothing here is sent anywhere except Hugging Face and your own database." />
       <div className="workspace medium">
         {msg && <Callout kind={msg.kind} title={msg.title}>{msg.text}</Callout>}
         <div className="settings-grid">
