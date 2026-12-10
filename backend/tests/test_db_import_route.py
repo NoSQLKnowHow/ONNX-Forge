@@ -150,7 +150,10 @@ def test_an_evicted_bundle_cannot_be_imported(enabled, config, calls):
     assert calls == []
 
 
-@pytest.mark.parametrize("body", [{}, {"password": ""}, {"password": "pw", "extra": 1}, {"password": "x" * 257}])
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"password": ""}, {"password": "pw", "extra": 1}, {"password": "x" * 257}],  # pragma: allowlist secret
+)
 def test_a_malformed_request_is_refused_before_anything_runs(enabled, config, calls, body):
     job_id = real_looking_job(enabled, config)
     assert enabled.post(f"/api/conversions/{job_id}/import", json=body).status_code == 422
