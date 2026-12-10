@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 import zipfile
@@ -103,6 +104,22 @@ def test_events_stream_and_replay(client):
     with client.stream("GET", f"/api/conversions/{job['id']}/events?after={events[2]['seq']}") as s:
         later = [json.loads(line[6:]) for line in s.iter_lines() if line.startswith("data: ")]
     assert later and later[0]["seq"] == events[3]["seq"]
+
+
+def test_the_worker_downloads_through_the_settings_proxy(client, monkeypatch):
+    """Issue #5: the proxy saved in Settings must reach the converter, not only the eligibility check."""
+    seen: dict[str, str] = {}
+    real_exec = asyncio.create_subprocess_exec
+
+    async def spy(*args, **kwargs):
+        seen.update(kwargs.get("env") or {})
+        return await real_exec(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
+    assert client.patch("/api/settings", json={"proxy_url": "http://proxy.local:3128"}).status_code == 200
+    job = client.post("/api/conversions", json=convert_body()).json()
+    assert wait_for(client, job["id"], {"completed", "failed"})["status"] == "completed"
+    assert seen["HTTPS_PROXY"] == seen["HTTP_PROXY"] == "http://proxy.local:3128"
 
 
 def test_second_conversion_gets_409(client, config):
