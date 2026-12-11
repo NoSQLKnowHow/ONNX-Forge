@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -52,6 +54,14 @@ def test_random_token_when_none_given():
 def test_unknown_converter_rejected():
     with pytest.raises(ConfigError):
         AppConfig.from_env({"ONNX_FORGE_CONVERTER": "magic"})
+
+
+def test_relative_folders_become_absolute(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cfg = AppConfig.from_env({"ONNX_FORGE_DATA_DIR": "./data", "ONNX_FORGE_STATIC_DIR": "../frontend/dist"})
+    assert cfg.data_dir.is_absolute() and cfg.data_dir == tmp_path / "data"
+    assert cfg.static_dir is not None and cfg.static_dir.is_absolute()
+    assert AppConfig.from_env({}).data_dir == Path("/data")  # the container's default is unchanged
 
 
 def test_job_timeout_defaults_to_30_minutes():
