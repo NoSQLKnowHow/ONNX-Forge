@@ -62,7 +62,8 @@ needed to fix it.
    machine: Docker's installer removes Podman.
 3. Then do [Test it](#test-it-docker-and-podman), steps 6 to 12. They happen in the browser and are the same for both.
 
-**What you install.** Nothing else: Python, Node, PyTorch and Oracle's libraries are installed *inside the image* by the build.
+**What you install** on the machine is only this. Python, Node, PyTorch and Oracle's libraries are installed *inside the
+image* by the build.
 
 | | Docker route | Podman route |
 |---|---|---|
@@ -79,7 +80,7 @@ real machine. Pick **Docker** if the machine already runs Docker.
 #### What you need
 
 - A Linux x86_64 machine (for example an OCI compute instance with Oracle Linux 8, 9 or 10), with `sudo` rights to install
-  packages. Allow several GB of free disk: the image installs PyTorch and other libraries (not measured here).
+  packages. Allow several GB of free disk for the image, which includes PyTorch (the exact size hasn't been measured).
 - Internet access to Hugging Face from that machine, directly or through a proxy.
 - Read access to this repository. It is private, so clone with your own credentials (for example `gh repo clone`).
 - For the optional database import test only: an Autonomous Database wallet and a user with `CREATE MINING MODEL`.
@@ -120,8 +121,8 @@ unzip -l vendor/oml4py-client-linux-x86_64-2.1.1.zip | grep whl
 > `pip install client/oml-2.1.1-...whl` only works after the zip has been unzipped in your current folder. You do not need to do
 > that by hand: the build unzips the file, installs the wheel and checks that `ONNXPipeline` imports.
 
-The zips, wheels and the `client/` folder in `vendor/` are ignored by git, so you cannot commit Oracle's software by accident, and the build uses the zip only in a throwaway
-build stage (it is never part of the final image).
+Git ignores the zips, wheels and the `client/` folder in `vendor/`, so you cannot commit Oracle's software by accident. The
+build uses the zip only in a throwaway build stage; it is never part of the final image.
 
 #### What the Compose file sets up
 
@@ -643,8 +644,9 @@ a `.onnx` model file instead of a `.zip`, and a `load_model.sql` with `DBMS_VECT
 
 #### Step 9. Cross-check against the demo repo (recommended)
 
-Your demo repo already imports this kind of archive successfully. Point its `import-db` step at the `.zip` from the bundle
-(see its README) and confirm it loads and returns an embedding. If it does, the external-data layout is confirmed; if it does
+The [hf-to-onnx-oracle-demo](https://github.com/NoSQLKnowHow/hf-to-onnx-oracle-demo) repository already imports this kind of
+archive successfully. Point its `import-db` step at the `.zip` from the bundle (see its README) and confirm it loads and
+returns an embedding. If it does, the external-data layout is confirmed; if it does
 not, the difference between the two outputs is what to investigate.
 
 #### Step 10. Everyday behaviour
@@ -716,6 +718,9 @@ Problems specific to Podman are listed at the end of [Deploy with Podman](#podma
 
 *The Settings screen. Database import is off on a fresh install. This capture used the placeholder converter, which downloads nothing, so the cache shows 0 B and About says "converter: mock".*
 
+**Settings** in the UI holds the theme, the download cache, an HTTP proxy, an optional Hugging Face token (for gated
+models) and the database import switch. Everything else is set with the environment variables in the table below.
+
 **Storage.** Models downloaded from Hugging Face are kept in `/data/cache/hf`, so converting the same model again
 (for example FP32 and then Int8) skips the download. Settings shows how much space the cache uses and lets you:
 
@@ -739,12 +744,12 @@ the five newest bundles are kept.
 | `ONNX_FORGE_JOB_TIMEOUT` | `1800` | Seconds before a conversion is stopped (minimum 60). Covers the model download too, so raise it for a first download of a large model over a slow connection. |
 | `HTTPS_PROXY` / `NO_PROXY` | unset | Standard proxy variables for Hugging Face traffic (also settable in the UI). |
 
-In the UI, **Settings** holds the theme, a proxy, an optional Hugging Face token (for gated models) and the database import switch.
 
 ### Database import (off by default)
 
-Turn it on in Settings, give it a service alias and user, and mount your wallet read-only
-(`-v ~/wallet:/wallet:ro`, then enter `/wallet`). The database password is typed for each import and is never stored.
+Turn it on in Settings, give it a service alias and user, and mount your wallet read-only (see **Mount a database wallet**
+in the [Docker](#docker-commands-youll-need-later) or [Podman](#podman-commands-youll-need-later) command table), then
+enter `/wallet`. Step 11 walks through it. The database password is typed for each import and is never stored.
 The model is uploaded under a temporary name, checked, then renamed into place; any previous model is kept as a backup.
 This follows the flow in [hf-to-onnx-oracle-demo](https://github.com/NoSQLKnowHow/hf-to-onnx-oracle-demo).
 
@@ -761,24 +766,47 @@ This follows the flow in [hf-to-onnx-oracle-demo](https://github.com/NoSQLKnowHo
 
 ## Develop
 
+You need **Python 3.13** and **Node 22**. Run each block from the repository folder (`ONNX-Forge`).
+
+**Backend:** install, then test and lint.
+
 ```bash
-# backend (Python 3.13)
-cd backend && python -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt   # the Linux lock; on macOS or Windows use requirements-dev.in
+cd backend
+python3.13 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt   # exact, hashed versions for Linux; on macOS or Windows use requirements-dev.in
 pytest && ruff check . && bandit -q -r onnx_forge -c pyproject.toml
+cd ..
+```
 
-# frontend (Node 22)
-cd frontend && npm ci
+**Frontend:** install, then test, lint and build.
+
+```bash
+cd frontend
+npm ci
 npm test && npm run lint && npm run build
-npm run dev          # http://localhost:5173, proxies /api to :7860
+cd ..
+```
 
-# run the whole thing locally with the placeholder converter
-ONNX_FORGE_CONVERTER=mock ONNX_FORGE_DATA_DIR=./data ONNX_FORGE_STATIC_DIR=./frontend/dist \
-  python -m onnx_forge            # run from backend/, as a non-root user
+**Run it locally** with the placeholder converter (no Oracle file needed). Use the backend's virtual environment from
+above, and a normal user: ONNX Forge refuses to run as root.
 
-# container checks (non-root, one port, headers, health)
+```bash
+cd backend
+ONNX_FORGE_CONVERTER=mock ONNX_FORGE_DATA_DIR=./data ONNX_FORGE_STATIC_DIR=../frontend/dist python -m onnx_forge
+```
+
+Open the `http://127.0.0.1:7860/#token=...` link it prints. To work on the UI with live reload, keep that running and start
+the Vite dev server in a second terminal (`cd frontend && npm run dev`). Open `http://localhost:5173/#token=...` with the
+same token; it sends `/api` requests to the backend on port 7860.
+
+**Container checks** (non-root, one port, headers, health). Build the placeholder image first; it needs no Oracle file:
+
+```bash
+docker build --build-arg ONNX_FORGE_CONVERTER=mock -t onnx-forge:local .
 scripts/container-smoke.sh onnx-forge:local
 ```
+
+With Podman, use `podman build ...` and `CONTAINER_RUNTIME=podman scripts/container-smoke.sh onnx-forge:local`.
 
 ### Dependencies
 
