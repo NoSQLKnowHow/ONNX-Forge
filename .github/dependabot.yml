@@ -41,6 +41,11 @@ updates:
       frontend:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # typescript-eslint supports TypeScript below 6.1 only (its peer range is ">=4.8.4 <6.1.0"), so a newer
+      # TypeScript fails `npm ci`. Remove this once typescript-eslint's peer range includes the version you want.
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
 
   - package-ecosystem: github-actions
     directory: /
