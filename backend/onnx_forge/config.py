@@ -60,14 +60,15 @@ class AppConfig:
         extra_hosts = {h.strip().lower() for h in e.get("ONNX_FORGE_ALLOWED_HOSTS", "").split(",") if h.strip()}
         static = e.get("ONNX_FORGE_STATIC_DIR", "").strip()
         return cls(
-            data_dir=Path(e.get("ONNX_FORGE_DATA_DIR", "/data")),
+            # Absolute, because the converter runs in each job's own folder: a relative path would point elsewhere there.
+            data_dir=Path(e.get("ONNX_FORGE_DATA_DIR", "/data")).absolute(),
             host=e.get("ONNX_FORGE_HOST", "127.0.0.1"),  # the image sets 0.0.0.0; the host publishes on loopback only
             port=port,
             token=token,
             token_from_env=from_env,
             allowed_hosts=frozenset({"localhost", "127.0.0.1", "::1"} | extra_hosts),
             converter=converter,
-            static_dir=Path(static) if static else None,
+            static_dir=Path(static).absolute() if static else None,
             log_level=e.get("ONNX_FORGE_LOG_LEVEL", "INFO").upper(),
             job_timeout_s=job_timeout,
             mock_step_delay_s=delay,
