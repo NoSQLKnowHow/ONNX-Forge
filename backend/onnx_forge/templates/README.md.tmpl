@@ -7,7 +7,8 @@ $mock_notice
 | File | What it is |
 |---|---|
 | `$file_name` | The model artifact, exactly as OML4Py produced it. $artifact_note |
-| `load_model.sql` | SQL to load the model into Oracle AI Database. |
+| `load_model_onprem.sql` | The steps below for Oracle AI Database (on-premises), as a SQL script. |
+| `load_model_adb.sql` | The steps below for Autonomous AI Database, as a SQL script. |
 | `manifest.json` | Machine-readable record of the source, settings and checksums. |
 | `README.md` | This file. |
 
@@ -28,7 +29,12 @@ SHA-256 of `$file_name`: `$artifact_sha256`
 | Tokenizer | $tokenizer_text |
 | ONNX opset | 17 (fixed by OML4Py) |
 $custom_code_note
-## Loading it
+## Loading it into Oracle
+
+Pick the part for your database and follow the steps in order. Each part's SQL is also in its own file:
+`load_model_onprem.sql` or `load_model_adb.sql`.
+Replace the `<PLACEHOLDERS>` with your own values first. These steps follow Oracle's documentation but have not yet
+been verified against a live database.
 
 $load_instructions
 

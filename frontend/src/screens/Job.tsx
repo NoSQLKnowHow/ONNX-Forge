@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
-import { Button, Callout, Icon, MetricBand } from "../components/ui";
+import { Button, Callout, Icon, MetricBand, Tabs } from "../components/ui";
 import { api, ApiError, downloadBundle, followEvents } from "../lib/api";
 import { clockTime, countWord, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
+import { LoadGuide } from "../components/LoadGuide";
 import type { DbImportResult, Job, JobEvent, StepStatus } from "../lib/types";
 
 const isActive = (j: Job) => j.status === "queued" || j.status === "running";
@@ -216,6 +217,7 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
 export function Success({ job }: { job: Job }) {
   const { navigate } = useRouter();
   const { session } = useApp();
+  const [tab, setTab] = useState<"db" | "manual">("db");
   const res = job.result!;
   const req = job.request;
   const [dlError, setDlError] = useState<string | null>(null);
@@ -234,14 +236,25 @@ export function Success({ job }: { job: Job }) {
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(res.sql);
+      await navigator.clipboard.writeText(res.sql ?? "");
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
       setDlError("Copying is blocked by the browser. Select the text and copy it by hand.");
     }
   };
-  const segs = useMemo(() => highlightSql(res.sql), [res.sql]);
+  const segs = useMemo(() => highlightSql(res.sql ?? ""), [res.sql]);
+  const fullScript = (
+    <>
+      <div className="section-h">
+        <span>SQL script · load_model.sql</span>
+        <Button variant="ghost" small className="copy-btn" onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
+      </div>
+      <div className="note-block scroll" tabIndex={0} aria-label="load_model.sql contents">
+        {segs.map((s, i) => (s.cls ? <span key={i} className={s.cls}>{s.text}</span> : s.text))}
+      </div>
+    </>
+  );
   const dimsText = res.dimensions ? `${res.dimensions}` : "?";
 
   return (
@@ -249,7 +262,7 @@ export function Success({ job }: { job: Job }) {
       <PageHeader
         crumbs={["History", `${req.target_name} · Complete`]}
         title="Your model is ready for Oracle"
-        sub={`Converted in ${longDuration(secs)}. ${req.external_data ? "It has external data, so load it with the database import below." : "Load it with the generated SQL script."}`}
+        sub={`Converted in ${longDuration(secs)}. $Import it straight into your database below, or download it and follow the manual steps.`}
         actions={<>
           <Button variant="secondary" onClick={() => navigate("/")}>Convert another</Button>
           {job.bundle_deleted
@@ -268,7 +281,7 @@ export function Success({ job }: { job: Job }) {
             <div className="zip-glyph">ZIP</div>
             <div className="dl-main">
               <div className="dl-name">{res.bundle_name}</div>
-              <div className="dl-meta">{formatBytes(res.bundle_bytes)} · 4 files · model file {res.artifact_name} · SHA-256 {res.artifact_sha256.slice(0, 8)}…{res.artifact_sha256.slice(-4)}</div>
+              <div className="dl-meta">{formatBytes(res.bundle_bytes)} · {res.scripts ? 3 + Object.keys(res.scripts).length : 4} files · model file {res.artifact_name} · SHA-256 {res.artifact_sha256.slice(0, 8)}…{res.artifact_sha256.slice(-4)}</div>
             </div>
             <Button variant="primary" icon="download" onClick={download} disabled={job.bundle_deleted}>Download</Button>
           </div>
@@ -287,30 +300,33 @@ export function Success({ job }: { job: Job }) {
 
         <div className="content" style={{ marginBottom: 18 }}>
           <div className="section">
-            <div className="section-h">
-              <span>SQL script · load_model.sql</span>
-              <Button variant="ghost" small className="copy-btn" onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
-            </div>
-            <div className="note-block scroll" tabIndex={0} aria-label="load_model.sql contents">
-              {segs.map((s, i) => (s.cls ? <span key={i} className={s.cls}>{s.text}</span> : s.text))}
-            </div>
-          </div>
-        </div>
-
-        <ImportPanel job={job} />
-
-        <div className="content">
-          <div className="section">
-            <div className="section-h">What's next</div>
-            <div className="steps-list">
-              <div className="step-row"><span className="sn">1</span><span className="sb"><b>Download and extract</b> the zip on a machine that can reach your Oracle database.</span></div>
-              {req.external_data ? (
-                <div className="step-row"><span className="sn">2</span><span className="sb">The model is a <span className="inline-code">.zip</span> with external data. <b>Import it</b> with the database import above, or the <span className="inline-code">import-db</span> step of the demo repo. A plain SQL script cannot load it.</span></div>
+            <div className="section-h">Load it into Oracle</div>
+            <Tabs
+              label="How to load it"
+              idPrefix="load"
+              value={tab}
+              onChange={setTab}
+              options={[{ value: "db", label: "Database import" }, { value: "manual", label: "Manual steps" }]}
+            />
+            <div id="load-panel" role="tabpanel" aria-labelledby={`load-tab-${tab}`}>
+              {tab === "db" ? (
+                <ImportPanel job={job} />
+              ) : res.guide ? (
+                <LoadGuide guide={res.guide} metric={req.distance_metric} scripts={res.scripts} />
               ) : (
-                <div className="step-row"><span className="sn">2</span><span className="sb"><b>On-prem:</b> place the <span className="inline-code">.onnx</span> file in a directory the database can read, then run <span className="inline-code">load_model.sql</span>. <b>ADB:</b> upload it to Object Storage and use the ADB block.</span></div>
+                <>
+                  {fullScript}
+                  <div className="steps-list" style={{ marginTop: 14 }}>
+                    <div className="step-row"><span className="sn">1</span><span className="sb"><b>Download and extract</b> the zip on a machine that can reach your Oracle database.</span></div>
+                    {req.external_data ? (
+                      <div className="step-row"><span className="sn">2</span><span className="sb">The model is a <span className="inline-code">.zip</span> with external data. Use the <b>Database import</b> tab; a plain SQL script cannot load it.</span></div>
+                    ) : (
+                      <div className="step-row"><span className="sn">2</span><span className="sb"><b>On-prem:</b> place the <span className="inline-code">.onnx</span> file in a directory the database can read, then run <span className="inline-code">load_model.sql</span>. <b>ADB:</b> upload it to Object Storage and use the ADB block.</span></div>
+                    )}
+                    <div className="step-row"><span className="sn">3</span><span className="sb"><b>Run the smoke test</b> at the bottom of the script to confirm a {measured ? dimsText : `about ${dimsText}`}-dimension vector comes back.</span></div>
+                  </div>
+                </>
               )}
-              <div className="step-row"><span className="sn">3</span><span className="sb"><b>Run the smoke test</b> at the bottom of the script to confirm a {measured ? dimsText : `about ${dimsText}`}-dimension vector comes back.</span></div>
-              <div className="step-row"><span className="sn">4</span><span className="sb"><b>Use it</b> with <span className="inline-code">VECTOR_EMBEDDING(...)</span> and <span className="inline-code">VECTOR_DISTANCE(..., {req.distance_metric})</span>.</span></div>
             </div>
           </div>
         </div>
@@ -319,81 +335,115 @@ export function Success({ job }: { job: Job }) {
   );
 }
 
-/* ---------------- database import (off by default) ---------------- */
+/* ---------------- database import tab ---------------- */
+/** What the server said when an import failed: a plain sentence, plus the database's own message when there is one. */
+type ImportError = { message: string; technical?: string };
+
 function ImportPanel({ job }: { job: Job }) {
-  const { settings, session, refreshJobs } = useApp();
-  const { navigate } = useRouter();
+  const { settings, session, refreshJobs, refreshSettings } = useApp();
+  const saved = settings.db_import;
+  const [conn, setConn] = useState({ dsn: saved.dsn, user: saved.user, wallet_dir: saved.wallet_dir });
   const [password, setPassword] = useState("");
   const [walletPw, setWalletPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DbImportResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const enabled = session.db_import_enabled && settings.db_import.enabled;
-  const cfg = settings.db_import;
+  const [error, setError] = useState<ImportError | null>(null);
   const blocked = job.mock || job.bundle_deleted;
+  const ready = conn.dsn.trim() !== "" && conn.user.trim() !== "" && password !== "";
 
   const run = async () => {
     setBusy(true);
     setError(null);
     setResult(null);
     try {
+      const next = { dsn: conn.dsn.trim(), user: conn.user.trim(), wallet_dir: conn.wallet_dir.trim() };
+      if (next.dsn !== saved.dsn || next.user !== saved.user || next.wallet_dir !== saved.wallet_dir) {
+        await api.patchSettings({ db_import: next }); // remembered for next time; passwords never are
+        void refreshSettings();
+      }
       setResult(await api.importDb(job.id, password, walletPw || undefined));
       setPassword("");
       setWalletPw("");
       void refreshJobs();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "The import failed.");
+      if (e instanceof ApiError) {
+        const technical = typeof e.details.technical === "string" ? e.details.technical : undefined;
+        setError({ message: e.message, technical });
+      } else {
+        setError({ message: "The import could not start. Reload the page and try again." });
+      }
     } finally {
       setBusy(false);
     }
   };
 
+  const field = (key: keyof typeof conn, label: string, placeholder: string, help: string, opt?: string) => (
+    <div className="field">
+      <div className="field-label">{label}{opt && <> <span className="opt">{opt}</span></>}</div>
+      <div className="field-input">
+        <input aria-label={label} placeholder={placeholder} value={conn[key]} spellCheck={false} autoComplete="off" onChange={(e) => setConn({ ...conn, [key]: e.target.value })} />
+      </div>
+      <div className="field-help">{help}</div>
+    </div>
+  );
+
   return (
-    <div className="content" style={{ marginBottom: 18 }}>
-      <div className="section">
-        <div className="section-h">Database import</div>
-        {!enabled ? (
-          <>
-            <Callout kind="info" title="Database import is off">
-              Turn it on in Settings to upload this model straight into Oracle Autonomous AI Database. It is off by default.
+    <>
+      <p className="guide-intro">
+        Load <span className="inline-code">{job.request.target_name}</span> straight into your database from here. ONNX Forge connects as the user
+        below, loads the model under a temporary name, checks that it returns an embedding, then renames it into place. A model that already has
+        this name is kept as a backup. Works with Oracle AI Database 23ai or 26ai and with Autonomous AI Database. The user needs the{" "}
+        <span className="inline-code">CREATE MINING MODEL</span> privilege (on Autonomous AI Database, the <span className="inline-code">DWROLE</span> role
+        includes it). Passwords are used for this one import and never stored.
+      </p>
+      {blocked && (
+        <Callout kind="warn" title="This bundle can't be imported">
+          {job.mock ? "It came from the placeholder converter, so it isn't a real model. Bundles from real conversions can be imported." : "The bundle is no longer on disk. Convert the model again to import it."}
+        </Callout>
+      )}
+      <div className="field-row">
+        {field("dsn", "Database", "mydb_low or dbhost:1521/FREEPDB1", "A name from your wallet's tnsnames.ora, or a connect string (host:port/service).")}
+        {field("user", "Database user", "VECTOR_APP", "The schema that will own the model.")}
+      </div>
+      {field("wallet_dir", "Wallet folder", "/wallet", "Only if your database needs a wallet. The folder as the container sees it; the README shows how to mount it.", "optional, inside the container")}
+      <div className="field-row">
+        <div className="field">
+          <div className="field-label">Database password</div>
+          <div className="field-input"><input type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+        </div>
+        <div className="field">
+          <div className="field-label">Wallet password <span className="opt">optional</span></div>
+          <div className="field-input"><input type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => setWalletPw(e.target.value)} /></div>
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <Button variant="primary" onClick={run} disabled={busy || blocked || !ready}>{busy ? "Importing…" : "Import into database"}</Button>
+        <a href={`${session.source_url}#step-11-database-import-optional`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12.5 }}>How to set up a wallet</a>
+      </div>
+      <div aria-live="polite" style={{ marginTop: 14 }}>
+        {error && (
+          <div className="import-error">
+            <Callout kind="danger" title="The import didn't work">
+              {error.message}
+              {error.technical && (
+                <details className="details">
+                  <summary>Details</summary>
+                  <pre>{error.technical}</pre>
+                </details>
+              )}
             </Callout>
-            <div style={{ display: "flex", gap: 9 }}>
-              <Button variant="secondary" disabled>Import into database</Button>
-              <Button variant="ghost" onClick={() => navigate("/settings")}>Open Settings</Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="field-help" style={{ marginTop: 0, marginBottom: 12 }}>
-              Imports <span className="inline-code">{job.request.target_name}</span> as <span className="inline-code">{cfg.user || "(user not set)"}</span> via{" "}
-              <span className="inline-code">{cfg.dsn || "(alias not set)"}</span>. The model is staged under a temporary name, checked, then renamed into place. Any previous model is kept as a backup.
-              The password is used for this one request and never stored.
-            </div>
-            {blocked && <Callout kind="warn" title="Not available">{job.mock ? "Mock bundles cannot be imported." : "The bundle is no longer on disk."}</Callout>}
-            {error && <Callout kind="danger" title="Import failed">{error}</Callout>}
-            {result && (
-              <Callout kind="info" title={`Imported as ${result.model_name}`}>
-                {result.dimensions}-dimensional embedding verified.{result.backup_name ? ` Previous model kept as ${result.backup_name}.` : ""}
-                <ul style={{ margin: "6px 0 0 16px" }}>{result.steps.map((s, i) => <li key={i}>{s}</li>)}</ul>
-              </Callout>
-            )}
-            <div className="field-row">
-              <div className="field">
-                <div className="field-label">Database password</div>
-                <div className="field-input"><input type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-              </div>
-              <div className="field">
-                <div className="field-label">Wallet password <span className="opt">optional</span></div>
-                <div className="field-input"><input type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => setWalletPw(e.target.value)} /></div>
-              </div>
-            </div>
-            <Button variant="primary" onClick={run} disabled={busy || blocked || !password || !cfg.dsn || !cfg.user}>{busy ? "Importing…" : "Import into database"}</Button>
-          </>
+          </div>
         )}
-        {job.db_import && !result && (
-          <div className="field-help">Last import attempt: {job.db_import.status}{job.db_import.message ? ` · ${job.db_import.message}` : ""}</div>
+        {result && (
+          <Callout kind="info" title={`Imported as ${result.model_name}`}>
+            {result.dimensions}-dimensional embedding verified.{result.backup_name ? ` Previous model kept as ${result.backup_name}.` : ""}
+            <ul style={{ margin: "6px 0 0 16px" }}>{result.steps.map((step, i) => <li key={i}>{step}</li>)}</ul>
+          </Callout>
         )}
       </div>
-    </div>
+      {job.db_import && !result && !error && (
+        <div className="field-help">Last import attempt: {job.db_import.status}{job.db_import.message ? ` · ${job.db_import.message}` : ""}</div>
+      )}
+    </>
   );
 }

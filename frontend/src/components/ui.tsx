@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from "react";
 import type { CheckStatus, JobStatus, Verdict } from "../lib/types";
 
 /* ---------- icons (paths from the mockup's sprite) ---------- */
@@ -136,6 +136,46 @@ export function Segmented<T extends string>({
           {o.rec && <span className="rec">Rec</span>}
           {o.label}
           {o.sub && <span className="seg-sub">{o.sub}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Tabs with the keyboard behaviour screen readers expect: arrow keys move between tabs, Home and End jump. */
+export function Tabs<T extends string>({
+  value, options, onChange, label, idPrefix,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  label: string;
+  idPrefix: string;
+}) {
+  const move = (e: KeyboardEvent, i: number) => {
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: options.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const o = options[(next + options.length) % options.length];
+    onChange(o.value);
+    document.getElementById(`${idPrefix}-tab-${o.value}`)?.focus();
+  };
+  return (
+    <div className="tabs" role="tablist" aria-label={label}>
+      {options.map((o, i) => (
+        <button
+          key={o.value}
+          id={`${idPrefix}-tab-${o.value}`}
+          type="button"
+          role="tab"
+          aria-selected={value === o.value}
+          aria-controls={`${idPrefix}-panel`}
+          tabIndex={value === o.value ? 0 : -1}
+          className={`tab${value === o.value ? " active" : ""}`}
+          onClick={() => onChange(o.value)}
+          onKeyDown={(e) => move(e, i)}
+        >
+          {o.label}
         </button>
       ))}
     </div>

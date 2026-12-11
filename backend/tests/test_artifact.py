@@ -74,7 +74,7 @@ def test_the_conversion_check_and_the_import_refuse_the_same_archives_with_the_s
     FakeConn.existing, FakeConn.dims = None, 768
     with pytest.raises(DbImportError, match=message):  # an import error, never a raw ValueError/AttributeError
         import_to_database(
-            cfg={"dsn": "db_low", "user": "DEMO", "wallet_dir": "/wallet"},
+            cfg={"dsn": "db_low", "user": "DEMO", "wallet_dir": str(tmp_path)},
             password="pw",  # pragma: allowlist secret
             wallet_password=None,
             bundle_zip=bundle_zip, artifact_name="BGE_BASE.zip", target_name="BGE_BASE", expected_dims=768,

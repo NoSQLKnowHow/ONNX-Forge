@@ -12,7 +12,7 @@ from .conftest import REPOS, FakeHF, convert_body, wait_for
 def test_session_reports_mock(client):
     s = client.get("/api/session").json()
     assert s["mock"] is True
-    assert s["db_import_enabled"] is False  # owner decision D10: off by default
+    assert "db_import_enabled" not in s  # no on/off switch: nothing runs until someone presses Import
 
 
 def test_session_reports_the_bundle_retention_count(client):
@@ -37,7 +37,8 @@ def test_settings_validation(client):
     assert client.patch("/api/settings", json={"proxy_url": "ftp://x"}).status_code == 422
     assert client.patch("/api/settings", json={"proxy_url": "javascript:alert(1)"}).status_code == 422
     assert client.patch("/api/settings", json={"hf_token": "has space"}).status_code == 422
-    assert client.patch("/api/settings", json={"db_import": {"enabled": "yes"}}).status_code == 422
+    assert client.patch("/api/settings", json={"db_import": {"dsn": "a\nb"}}).status_code == 422
+    assert client.patch("/api/settings", json={"db_import": "x"}).status_code == 422
     assert client.patch("/api/settings", json={"bogus": 1}).status_code == 422
 
 
@@ -179,7 +180,13 @@ def test_full_conversion_lifecycle(client, config):
     assert d.status_code == 200
     assert "attachment" in d.headers["content-disposition"]
     with zipfile.ZipFile(BytesIO(d.content)) as z:
-        assert sorted(z.namelist()) == ["BGE_BASE.zip", "README.md", "load_model.sql", "manifest.json"]
+        assert sorted(z.namelist()) == [
+            "BGE_BASE.zip",
+            "README.md",
+            "load_model_adb.sql",
+            "load_model_onprem.sql",
+            "manifest.json",
+        ]
         manifest = json.loads(z.read("manifest.json"))
         inner = zipfile.ZipFile(BytesIO(z.read("BGE_BASE.zip")))  # the artifact is untouched, still a zip
         assert any(n.endswith("_external_data.json") for n in inner.namelist())
@@ -472,18 +479,18 @@ def test_restart_marks_interrupted_jobs_failed(tmp_path):
     assert job["steps"][1]["ended_at"] == job["finished_at"]
 
 
-def test_db_import_is_disabled_by_default(client):
+def test_db_import_needs_no_switch(client):
     job = client.post("/api/conversions", json=convert_body()).json()
     wait_for(client, job["id"], {"completed"})
     r = client.post(f"/api/conversions/{job['id']}/import", json={"password": "x"})
-    assert r.status_code == 403
-    assert r.json()["error"]["code"] == "db_import_disabled"
+    assert r.json()["error"]["code"] == "mock_job"  # past any on/off check, stopped only because the bundle is a mock
+    assert "enabled" not in client.get("/api/settings").json()["db_import"]
 
 
 def test_db_import_refuses_mock_bundles(client):
     job = client.post("/api/conversions", json=convert_body()).json()
     wait_for(client, job["id"], {"completed"})
-    client.patch("/api/settings", json={"db_import": {"enabled": True, "dsn": "x_low", "user": "DEMO"}})
+    client.patch("/api/settings", json={"db_import": {"dsn": "x_low", "user": "DEMO"}})
     r = client.post(f"/api/conversions/{job['id']}/import", json={"password": "x"})
     assert r.status_code == 409
     assert r.json()["error"]["code"] == "mock_job"

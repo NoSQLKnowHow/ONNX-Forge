@@ -1,0 +1,125 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppCtx, type AppState } from "../app-context";
+import { configureApi } from "../lib/api";
+import { RouterProvider } from "../lib/router";
+import type { Job } from "../lib/types";
+import { Success } from "./Job";
+import { apiError, job as makeJob, json, mockApi, session, settings, TOKEN } from "../test-utils";
+
+const SAVED = { dsn: "mydb_low", user: "VECTOR_APP", wallet_dir: "/wallet" };
+
+function realJob(over: Partial<Job> = {}): Job {
+  const base = makeJob({ status: "completed", mock: false });
+  return {
+    ...base,
+    result: {
+      bundle_name: "M_1.zip", bundle_bytes: 10, bundle_sha256: "b".repeat(64), artifact_name: "M.onnx", artifact_bytes: 9,
+      artifact_sha256: "c".repeat(64), dimensions: 768, dimensions_source: "smoke_test", smoke: { status: "passed", dimensions: 768, norm: 1, latency_ms: 5 },
+      sql: "SELECT 1 FROM dual;",
+    },
+    ...over,
+  };
+}
+
+function renderSuccess(j: Job, refreshSettings = vi.fn(async () => {})) {
+  const state: AppState = {
+    session: session({ mock: false }), settings: settings({ db_import: SAVED }), jobs: [], theme: "light", report: null, setReport: () => {},
+    refreshJobs: async () => {}, refreshSettings, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},
+  };
+  render(
+    <RouterProvider>
+      <AppCtx.Provider value={state}>
+        <Success job={j} />
+      </AppCtx.Provider>
+    </RouterProvider>,
+  );
+  return refreshSettings;
+}
+
+const importButton = () => screen.getByRole("button", { name: "Import into database" });
+
+beforeEach(() => configureApi(TOKEN, () => {}));
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Load it into Oracle: tabs", () => {
+  it("opens on Database import and switches to the manual steps, also with the arrow keys", () => {
+    mockApi({});
+    renderSuccess(realJob());
+    const tabs = screen.getByRole("tablist", { name: "How to load it" });
+    expect(within(tabs).getByRole("tab", { name: "Database import" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Database")).toHaveValue("mydb_low"); // the saved connection is filled in
+    fireEvent.click(within(tabs).getByRole("tab", { name: "Manual steps" }));
+    expect(screen.queryByLabelText("Database")).toBeNull();
+    expect(screen.getByLabelText("load_model.sql contents")).toBeInTheDocument(); // an older result: its single script
+    fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Manual steps" }), { key: "ArrowLeft" });
+    expect(within(tabs).getByRole("tab", { name: "Database import" })).toHaveAttribute("aria-selected", "true");
+    expect(within(tabs).getByRole("tab", { name: "Database import" })).toHaveFocus();
+  });
+});
+
+describe("Database import tab", () => {
+  it("imports with the saved connection without saving it again", async () => {
+    const fetchMock = mockApi({
+      "POST /api/conversions/": json({ ok: true, model_name: "M", backup_name: null, dimensions: 768, steps: ["Connected to the database."] }),
+    });
+    renderSuccess(realJob());
+    expect(importButton()).toBeDisabled(); // no password yet
+    fireEvent.change(screen.getByLabelText("Database password"), { target: { value: "pw" } });
+    fireEvent.click(importButton());
+    expect(await screen.findByText("Imported as M")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([, init]) => (init as RequestInit).method)).toEqual(["POST"]);
+    expect(screen.getByLabelText("Database password")).toHaveValue(""); // never kept
+  });
+
+  it("remembers a changed connection before importing, but never the passwords", async () => {
+    const fetchMock = mockApi({
+      "PATCH /api/settings": json(settings({ db_import: { ...SAVED, dsn: "db2:1521/FREEPDB1" } })),
+      "POST /api/conversions/": json({ ok: true, model_name: "M", backup_name: "OLD", dimensions: 768, steps: [] }),
+    });
+    const refresh = renderSuccess(realJob());
+    fireEvent.change(screen.getByLabelText("Database"), { target: { value: " db2:1521/FREEPDB1 " } });
+    fireEvent.change(screen.getByLabelText("Database password"), { target: { value: "pw" } });
+    fireEvent.change(screen.getByLabelText("Wallet password"), { target: { value: "wpw" } });
+    fireEvent.click(importButton());
+    expect(await screen.findByText("Imported as M")).toBeInTheDocument();
+    const [patch, post] = fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+    expect(patch).toEqual({ db_import: { dsn: "db2:1521/FREEPDB1", user: "VECTOR_APP", wallet_dir: "/wallet" } });
+    expect(post).toEqual({ password: "pw", wallet_password: "wpw" }); // pragma: allowlist secret
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("shows the plain-English reason, with Oracle's own message folded under Details", async () => {
+    mockApi({
+      "POST /api/conversions/": json({
+        error: { code: "database_error", message: "The database did not accept the user name or password for VECTOR_APP.", details: { technical: "DatabaseError: ORA-01017: invalid credential" } },
+      }, 502),
+    });
+    renderSuccess(realJob());
+    fireEvent.change(screen.getByLabelText("Database password"), { target: { value: "wrong" } });
+    fireEvent.click(importButton());
+    expect(await screen.findByText("The import didn't work")).toBeInTheDocument();
+    expect(screen.getByText(/did not accept the user name or password/)).toBeInTheDocument();
+    const details = screen.getByText("Details").closest("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByText("DatabaseError: ORA-01017: invalid credential")).toBeInTheDocument();
+    await waitFor(() => expect(importButton()).toBeEnabled()); // try again straight away
+  });
+
+  it("shows an error without Details when there is no database message", async () => {
+    mockApi({ "POST /api/conversions/": apiError(400, "db_import_failed", "There is no folder /wallet inside the container.") });
+    renderSuccess(realJob());
+    fireEvent.change(screen.getByLabelText("Database password"), { target: { value: "pw" } });
+    fireEvent.click(importButton());
+    expect(await screen.findByText(/There is no folder \/wallet/)).toBeInTheDocument();
+    expect(screen.queryByText("Details")).toBeNull();
+  });
+
+  it("explains why a placeholder bundle cannot be imported", () => {
+    mockApi({});
+    renderSuccess(realJob({ mock: true }));
+    expect(screen.getByText("This bundle can't be imported")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Database password"), { target: { value: "pw" } });
+    expect(importButton()).toBeDisabled();
+  });
+});

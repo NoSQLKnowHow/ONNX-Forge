@@ -35,11 +35,11 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D7 | One long-lived branch (`claude/funny-tesla-xdy9dk`) with one PR against `main`, updated on every push. | [Decision] |
 | D8 | Oracle logo on the page and as the favicon. Palette is the mockup's Redwood palette. Footer keeps the "© 2026 Oracle." text. | [Decision] |
 | D9 | Telemetry is disabled by default. **Superseded by D21.** | [Superseded] |
-| D10 | Database import is part of v1 and is **disabled by default**. (Supersedes the earlier "v1.1" decision.) | [Decision] |
+| D10 | Database import is part of v1. It no longer has an on/off switch (owner decision, issue #86): nothing connects until the user presses Import. | [Decision] |
 | D11 | The External data setting (`use_external_data`) defaults to **true**, matching the demo's `config.toml`. It is user-changeable on the Configure screen. | [Decision] |
 | D12 | The model artifact is kept exactly as OML4Py creates it (`.onnx` or `.zip`). It is never unpacked or re-zipped. | [Decision] |
 | D13 | The extra conversion options from the demo's `config.toml` are exposed as listed in section 6.2: distance metric, lowercase and languages under Advanced, dimensions auto-detected and read-only, smoke-test text editable. | [Decision] |
-| D15 | Database import is turned on with a **Settings toggle**, off on a fresh install. Turning it on reveals the connection fields. The DB password is typed per import and never stored. | [Decision] |
+| D15 | **Superseded (issue #86).** The connection fields live in the result screen's Database import tab, which opens first; they are remembered, the passwords are typed per import and never stored. | [Superseded] |
 | D16 | App-level controls are kept: a random access token required for every API call and the progress stream, Origin/Host checks on state-changing requests, strict security headers and a Content Security Policy. | [Decision] |
 | D17 | Models that need custom code (`trust_remote_code`) are allowed only through an explicit per-job opt-in checkbox. (The owner chose this over the recommendation to block them. Residual risk is described in section 5.5.) | [Decision] |
 | D18 | Cut for v1: first-run wizard, mirror mode, air-gapped mode, retention setting in the UI (fixed at the last 5 bundles), editable allow/deny lists. Dark mode and a small Settings page (HF token, proxy, theme, and the toggles above) stay. | [Decision] |
@@ -176,16 +176,25 @@ Quantized output differed from the reference embeddings in the demo's one tested
 Zip file `<TARGET>_<timestamp>.zip` containing:
 
 - **The model artifact, exactly as OML4Py produced it.** [Decision D12] Either `<TARGET>.onnx` (single file) or `<TARGET>.zip` (external data). It is not unpacked or re-zipped, so the database importer can consume the same bytes the demo's importer reads, and the SHA-256 in the manifest matches the artifact.
-- `load_model.sql`
+- `load_model_onprem.sql` and `load_model_adb.sql` (one script per target)
 - `README.md`
 - `manifest.json` (source model id and revision, parameters including the external-data choice, artifact file name, dimensions, size, SHA-256, tool version)
 
 The outer bundle is therefore a zip that contains an inner zip whenever external data is on, which is the default. The **download is always the outer `.zip`**, whichever model file is inside; the Configure screen's Output model file field names the inner model file and a hint line names the bundle (D25).
 
-**SQL depends on the artifact.**
+**Load instructions (issue #86).** One generator (`backend/onnx_forge/guide.py`) builds numbered steps for two targets, and the result screen, the bundle `README.md` and the two scripts all come from it. The schema must already exist; the
+steps never create it.
 
-- **Single `.onnx`:** `load_model.sql` uses the on-prem path (directory object, `DBMS_VECTOR.LOAD_ONNX_MODEL`, smoke test `VECTOR_EMBEDDING`). [Oracle docs] An ADB variant uses object storage. Oracle's docs say `LOAD_ONNX_MODEL` is needed only after `export2file`. [Oracle docs]
-- **External-data `.zip`:** the demo loads this with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, passing the graph, the external-data JSON and the data files as BLOBs through PL/SQL. [Demo] That cannot be expressed as a plain SQL script. Whether `LOAD_ONNX_MODEL` accepts the zip from a directory object is **[Unverified]**. **[Proposal]** The bundle README explains the zip case and points to the app's database import (section 10) as the supported route, and the generated SQL covers only what has been verified.
+
+- **Oracle AI Database (on-premises, 23ai or 26ai):** unpack; copy the model files to a server folder; as a DBA, check the release and grant `DB_DEVELOPER_ROLE` and `CREATE MINING MODEL` and create a directory object with READ for the schema; load with `DBMS_VECTOR.LOAD_ONNX_MODEL`; test; delete the copies; optionally grant other schemas access. [Oracle docs]
+- **Autonomous AI Database:** unpack; upload the files to Object Storage; as ADMIN, grant `DWROLE` (it includes `CREATE MINING MODEL`, READ/WRITE on `DATA_PUMP_DIR` and EXECUTE on `DBMS_CLOUD`); create a `DBMS_CLOUD` credential; copy the files into `DATA_PUMP_DIR` with `DBMS_CLOUD.GET_OBJECT`; load with `LOAD_ONNX_MODEL`; test; delete the copies with `DBMS_CLOUD.DELETE_FILE`; optionally grant other schemas access. [Oracle docs]
+- **External data** is loaded by `LOAD_ONNX_MODEL` when the external-data JSON and data files sit in the same directory as the `.onnx` file. [Oracle docs, 26ai] The generated call passes `external_data_file_name` with the JSON's real name from the archive, so it does not rely on Oracle's naming convention. External data stays the default: it is what lets the database share the
+model's load. **[Unverified]**: which 23ai release update first accepts `external_data_file_name`; the load step tells 23ai users
+to apply a newer update or convert with External data off if the call fails with PLS-00306.
+- **Cleanup** deletes the copied files after the test passes and runs the dimension check again, which confirms the model no
+longer needs them. **[Unverified]** that it doesn't; Oracle's documentation doesn't say either way.
+- **Other schemas** get `GRANT SELECT ON MINING MODEL` and then name the model with the owner's schema in front. [Oracle docs: GRANT]
+- **The test** lists the model in `user_mining_models`, checks the dimension count with `VECTOR_DIMENSION_COUNT`, and checks that "a cat" is closer to "a kitten" than to "a tax return" with the conversion's distance metric.
 
 The SQL is **[Unverified]** against a live database and is labeled as such in the bundle README until the owner tests it.
 
@@ -200,7 +209,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Progress | Operational view | Steps, log tail, Cancel. |
 | Success | Brief | Download, verification band (smoke test result, dimensions, output norm with an honest note, D26), SQL preview, next steps, and a database import action (disabled by default). |
 | History | Dashboard | Past jobs, status, download, log. Retention fixed at 5 bundles. |
-| Settings | Form | HF token, proxy, theme, storage (download cache size, limit and a Clear button), database import (off by default, plus connection details when on). |
+| Settings | Form | HF token, proxy, theme, storage (download cache size, limit and a Clear button). |
 
 - On the Model screen's report, checks that block or warn are drawn as boxed rows (red with a "Blocks conversion" tag, yellow with a "Warning" tag), listed before the checks that passed, so the reason a model is not eligible cannot be missed. The tag text means colour is not the only cue. (Owner request after `Qwen/Qwen3-Embedding-8B` came back Not eligible with an easily missed reason: its tokenizer class `Qwen2Tokenizer` is not in any family Oracle documents.)
 - Light theme default, dark toggle, as in the mockup. Tokens are the mockup's CSS variables, ported directly.
@@ -228,9 +237,10 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - Outbound HTTP only to Hugging Face and the configured proxy. No URL fields that accept arbitrary hosts.
 - The converter executes custom model code only with the per-job opt-in, under the containment in section 5.5.
 
-## 10. Database import (v1, disabled by default) [Decision D10]
+## 10. Database import (v1) [Decision D10]
 
-- **Default:** off. While off, the "Import to database" action on Success and History is visible but disabled with an explanation, and the import API returns a clear "disabled" error. It is enabled with a Settings toggle. [Decision D15]
+- **Where:** the result screen's **Load it into Oracle** section has two tabs, **Database import** (first) and **Manual steps**. The import tab holds the connection fields (database alias or connect string, user, optional wallet folder), the passwords and the Import button. The connection is saved in settings when it changes; passwords never are. There is no on/off switch: nothing connects until the user presses Import. [Decision, issue #86]
+- **Errors in plain English:** the server turns database and driver errors into one sentence that says what went wrong and what to do (`backend/onnx_forge/db_errors.py`: wrong password, locked or expired account, unknown alias or service, unreachable host, refused by an access list, wallet problems, missing privilege or quota, out of memory, a release without ONNX or external-data support). The raw driver message is returned separately and shown folded under **Details**. Errors with no rule say so and name the error code.
 - **Flow, as proven in the demo:** read the saved artifact (`.onnx` or the external-data `.zip`), upload its graph and data files as BLOBs, import under a temporary staging name with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, check the embedding dimension with `VECTOR_EMBEDDING`, then rename the model into place and keep any previous model under a printed backup name. [Demo] The importer accepts the artifact exactly as created. [Decision D12]
 - **Caveats the demo itself records:** the direct BLOB import and replacement path "must be tested in the target database". SHA-256 values identify the uploaded bytes, not a database readback. Do not use it for models managed by `DBMS_VECTOR_DATABASE`. Replacing a model does not regenerate stored embeddings. A failed validation can leave a temporary model behind. The database user needs `CREATE MINING MODEL`. [Demo]
 - **Connection:** `oracledb`, wallet directory and TNS alias, with the wallet mounted into the container read-only. The database password is typed per import, sent over the existing channel, held in memory only for that call, and never stored or logged. [Demo for wallet and prompt-at-runtime; the rest is a Proposal]
@@ -285,15 +295,15 @@ C. **Partly resolved:** it installs cleanly next to Oracle's pinned libraries an
 
 - `docker compose up --build` (or `podman-compose`, or `docker build` / `podman build`) from a clone succeeds once Oracle's client zip is in `vendor/` (no Oracle registry login), and the container starts with the UI reachable on `127.0.0.1:7860` using the printed token.
 - A model with an unsupported tokenizer shows Not eligible with the reason, and Configure cannot be reached.
-- A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains the model artifact (`.onnx` or `.zip`, matching the External data setting) plus `load_model.sql`, `README.md` and `manifest.json`. Both settings are tested. The Configure screen's Output model file field shows `.zip` or `.onnx` to match the External data choice, and the default target name uses only the part of the model id after the slash (D24, D25).
+- A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains the model artifact (`.onnx` or `.zip`, matching the External data setting) plus `load_model_onprem.sql`, `load_model_adb.sql`, `README.md` and `manifest.json`. Both settings are tested. The Configure screen's Output model file field shows `.zip` or `.onnx` to match the External data choice, and the default target name uses only the part of the model id after the slash (D24, D25).
 - The success screen says "L2 verified" only when the measured output norm is about 1 and normalization was on; otherwise it shows what was measured, and the log carries a WARN (D26).
 - Cancel stops a running conversion within a few seconds and leaves no partial output.
 - A second concurrent conversion returns 409.
 - A model that needs custom code cannot be converted unless the opt-in is ticked, and the opt-in is recorded in the job and manifest.
 - History shows completed, failed and cancelled jobs, and keeps at most 5 bundles.
-- The app contains no telemetry: no setting for it, and no outbound call other than to Hugging Face, the configured proxy, and (when database import is enabled) the configured database.
+- The app contains no telemetry: no setting for it, and no outbound call other than to Hugging Face, the configured proxy, and (when someone presses Import) the database they entered.
 - Inside the running container, exactly one port is listening (7860), and the process user id is not 0. Starting the app as root makes it exit with a clear error.
-- Database import is disabled on a fresh install: the UI action is disabled and the API refuses with a "disabled" error. When enabled and given valid details, it imports the artifact under a staging name, validates the embedding dimension, and renames it into place. (Owner-verified, since it needs a database.)
+- Database import needs no switch: given valid details, it imports the artifact under a staging name, validates the embedding dimension, and renames it into place. (Owner-verified, since it needs a database.)
 - Security checks in section 9.1 pass in CI with no high or critical findings.
 - The bundle loads into Oracle AI Database via the generated SQL and returns an embedding of the expected dimension. (Owner-verified, since it needs a database.)
 

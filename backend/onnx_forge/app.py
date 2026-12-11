@@ -20,6 +20,7 @@ from starlette.staticfiles import StaticFiles
 from . import SOURCE_URL, __version__
 from .checked_store import CheckedModels
 from .config import RETENTION_COUNT, AppConfig
+from .db_errors import explain as explain_db_error
 from .eligibility import HFLike, TokenizerRules, evaluate
 from .errors import ApiError, install_error_handlers
 from .hf import HFClient, HFError
@@ -105,14 +106,12 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
     # ---------- protected ----------
     @api.get("/session")
     async def session() -> dict[str, Any]:
-        s = settings.raw()
         return {
             "ok": True,
             "version": __version__,
             "converter": config.converter,
             "mock": config.converter == "mock",
             "preconfigured_known": preconfigured.models is not None,
-            "db_import_enabled": bool(s["db_import"]["enabled"]),
             "source_url": SOURCE_URL,
             "running_job": jobs.running_id(),
             "retention_count": RETENTION_COUNT,
@@ -277,8 +276,6 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
     async def import_db(job_id: str, body: ImportRequest) -> dict[str, Any]:
         jobs.job_dir(job_id)
         cfg = settings.raw()["db_import"]
-        if not cfg["enabled"]:
-            raise ApiError(403, "db_import_disabled", "Database import is turned off. Enable it in Settings.")
         job = jobs.get(job_id)
         if job["mock"]:
             raise ApiError(409, "mock_job", "This bundle came from the mock converter and cannot be imported.")
@@ -299,10 +296,10 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
                 message = str(exc)
                 jobs.record_db_import(job_id, {"status": "failed", "at": now_iso(), "message": message})
                 raise ApiError(400, "db_import_failed", message) from exc
-            except Exception as exc:  # noqa: BLE001 - driver errors vary; report type and a short message only
-                message = f"{type(exc).__name__}: {str(exc)[:240]}"
+            except Exception as exc:  # noqa: BLE001 - driver errors vary; explain them, keep the raw text as details
+                message, technical = explain_db_error(exc, user=cfg.get("user", ""), dsn=cfg.get("dsn", ""))
                 jobs.record_db_import(job_id, {"status": "failed", "at": now_iso(), "message": message})
-                raise ApiError(502, "database_error", message) from exc
+                raise ApiError(502, "database_error", message, {"technical": technical}) from exc
         jobs.record_db_import(job_id, {"status": "completed", "at": now_iso(), **done})
         return {"ok": True, **done}
 

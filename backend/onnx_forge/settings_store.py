@@ -19,7 +19,7 @@ def default_settings() -> dict[str, Any]:
         "hf_token": "",  # nosec B105 - empty means "no token set"
         "proxy_url": "",
         "cache_limit_gb": DEFAULT_CACHE_LIMIT_GB,  # 0 means no limit
-        "db_import": {"enabled": False, "dsn": "", "user": "", "wallet_dir": ""},
+        "db_import": {"dsn": "", "user": "", "wallet_dir": ""},
     }
 
 
@@ -68,7 +68,7 @@ class SettingsService:
             "cache_limit_gb": s["cache_limit_gb"],
             "hf_token_set": bool(token),
             "hf_token_hint": f"…{token[-4:]}" if len(token) >= 8 else ("set" if token else ""),
-            "db_import": dict(s["db_import"]),
+            "db_import": {k: s["db_import"].get(k, "") for k in ("dsn", "user", "wallet_dir")},  # drops the old "enabled"
         }
 
     def update(self, patch: dict[str, Any]) -> dict[str, Any]:
@@ -102,14 +102,11 @@ def _merge_db_import(current: dict[str, Any], patch: Any) -> dict[str, Any]:
     if not isinstance(patch, dict):
         raise SettingsError("db_import must be an object")
     out = dict(current)
-    if "enabled" in patch:
-        if not isinstance(patch["enabled"], bool):
-            raise SettingsError("db_import.enabled must be true or false")
-        out["enabled"] = patch["enabled"]
+    names = {"dsn": "The database name or connect string", "user": "The database user", "wallet_dir": "The wallet folder"}
     for key, limit in (("dsn", 128), ("user", 128), ("wallet_dir", 300)):
         if key in patch:
             val = str(patch[key]).strip()
             if len(val) > limit or any(ord(c) < 32 for c in val):
-                raise SettingsError(f"db_import.{key} is not valid")
+                raise SettingsError(f"{names[key]} is longer than {limit} characters or contains a line break.")
             out[key] = val
     return out

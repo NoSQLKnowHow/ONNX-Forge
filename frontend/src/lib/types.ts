@@ -64,7 +64,6 @@ export interface Session {
   converter: "oml" | "mock";
   mock: boolean;
   preconfigured_known: boolean;
-  db_import_enabled: boolean;
   source_url: string;
   running_job: string | null;
   retention_count: number; // bundles kept on disk
@@ -77,7 +76,8 @@ export interface Settings {
   hf_token_hint: string;
   /** Download cache limit in GB (1024-based, like formatBytes). 0 means no limit. */
   cache_limit_gb: number;
-  db_import: { enabled: boolean; dsn: string; user: string; wallet_dir: string };
+  /** The connection last used by the result screen's Database import tab. Passwords are never stored. */
+  db_import: { dsn: string; user: string; wallet_dir: string };
 }
 
 export interface CacheUsage {
@@ -130,7 +130,28 @@ export interface JobResult {
   dimensions: number | null;
   dimensions_source: string;
   smoke: Smoke;
-  sql: string;
+  /** The single load_model.sql of conversions made before the guide existed. */
+  sql?: string;
+  /** One SQL script per guide target, keyed by file name (load_model_onprem.sql, load_model_adb.sql). */
+  scripts?: Record<string, string>;
+  /** Step-by-step load instructions. Missing on conversions made before the guide existed. */
+  guide?: LoadGuide;
+}
+
+export interface GuideStep {
+  title: string;
+  who: string;
+  text: string;
+  code: string;
+  lang: "sql" | "shell" | "";
+  links: { label: string; url: string }[];
+}
+
+export interface LoadGuide {
+  /** `script` names the target's SQL file in the bundle (absent in the first version of the guide). */
+  targets: { id: string; label: string; detail: string; script?: string; steps: GuideStep[] }[];
+  /** Values the user can type once; each replaces its token in the steps of the targets it lists. */
+  fields: { token: string; label: string; targets: string[] }[];
 }
 
 /** What POST /api/conversions/{id}/import returns when the import worked. */

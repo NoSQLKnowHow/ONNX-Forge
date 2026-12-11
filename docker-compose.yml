@@ -16,7 +16,7 @@ services:
       - "127.0.0.1:7860:7860"
     volumes:
       - onnx-forge-data:/data
-      # Optional, only for database import. Mount a wallet read-only, then enter "/wallet" in Settings.
+      # Optional, only for database import. Mount a wallet read-only, then enter "/wallet" in the Database import tab.
       # On Podman with SELinux (Oracle Linux, Fedora, RHEL) add :Z, for example ./wallet:/wallet:ro,Z
       # - ./wallet:/wallet:ro
     environment:

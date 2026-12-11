@@ -43,30 +43,46 @@ def test_bundle_single_onnx(tmp_path):
     out = tmp_path / "out" / "b.zip"
     info = bundle.build_bundle(make_job(False), art, {"smoke": {"status": "passed", "dimensions": 768, "norm": 1.0}}, out)
     with zipfile.ZipFile(out) as z:
-        assert sorted(z.namelist()) == ["BGE_BASE.onnx", "README.md", "load_model.sql", "manifest.json"]
+        assert sorted(z.namelist()) == [
+            "BGE_BASE.onnx",
+            "README.md",
+            "load_model_adb.sql",
+            "load_model_onprem.sql",
+            "manifest.json",
+        ]
         assert z.read("BGE_BASE.onnx") == b"onnxbytes"  # untouched
-        sql = z.read("load_model.sql").decode()
+        sql = z.read("load_model_onprem.sql").decode() + z.read("load_model_adb.sql").decode()
         man = json.loads(z.read("manifest.json"))
-    assert "LOAD_ONNX_MODEL" in sql and "BGE_BASE.onnx" in sql and "768 dimensions" in sql
+    assert "LOAD_ONNX_MODEL" in sql and "BGE_BASE.onnx" in sql and "returns 768 dimensions" in sql
+    assert "external_data_file_name" not in sql and "unzip BGE_BASE.onnx" not in sql  # a single file has neither
     assert "$" not in sql.replace("$#", "")  # no unsubstituted placeholders
     assert man["output"]["dimensions_source"] == "smoke_test"
     assert man["artifact"]["sha256"] == info["artifact_sha256"] == bundle.sha256_file(art)
     assert info["bundle_sha256"] == bundle.sha256_file(out)
 
 
-def test_bundle_external_data_points_to_importer_not_load_onnx_model(tmp_path):
+def test_bundle_external_data_loads_with_the_exact_file_names(tmp_path):
     art = tmp_path / "BGE_BASE.zip"
-    make_zip_artifact(art)
-    out = tmp_path / "b.zip"
-    bundle.build_bundle(make_job(True), art, {"smoke": {"status": "skipped"}}, out)
+    make_zip_artifact(art, names=("M_0.data", "M_1.data"))
+    out = tmp_path / "BGE_BASE_20261211-163355.zip"
+    info = bundle.build_bundle(make_job(True), art, {"smoke": {"status": "skipped"}}, out)
     with zipfile.ZipFile(out) as z:
-        sql = z.read("load_model.sql").decode()
+        onprem, adb = z.read("load_model_onprem.sql").decode(), z.read("load_model_adb.sql").decode()
         readme = z.read("README.md").decode()
-    assert "EXTERNAL DATA" in sql
-    assert "hf-to-onnx-oracle-demo" in sql
-    assert "DBMS_VECTOR.LOAD_ONNX_MODEL(" not in sql  # unverified for this layout, so not generated
-    assert "about 768" in readme  # estimate, not measured, and it says so
+    sql = onprem + adb
+    for text in (sql, readme):
+        assert "external_data_file_name => 'M_external_data.json'" in text  # named explicitly, not guessed
+        assert "file_name  => 'M.onnx'" in text and "model_name => 'BGE_BASE'" in text
+        assert "M_0.data" in text and "M_1.data" in text  # every data file is copied or uploaded
+        assert "unzip BGE_BASE.zip" in text  # the model's own zip is unpacked
+    assert onprem.count("DBMS_VECTOR.LOAD_ONNX_MODEL(") == adb.count("DBMS_VECTOR.LOAD_ONNX_MODEL(") == 1
+    assert "DIRECTORY ONNX_MODELS" in onprem and "DATA_PUMP_DIR" not in onprem  # each file holds only its own target
+    assert "DATA_PUMP_DIR" in adb and "DIRECTORY ONNX_MODELS" not in adb
+    assert info["scripts"] == {"load_model_onprem.sql": onprem, "load_model_adb.sql": adb}
+    assert "returns the expected number of dimensions" in sql  # only an estimate, so no number is promised
+    assert "$" not in sql.replace("$#", "")  # no unsubstituted template placeholders
     assert "not endorsed by Oracle" in readme
+    assert [t["id"] for t in info["guide"]["targets"]] == ["onprem", "adb"]
 
 
 def test_bundle_mock_is_labeled(tmp_path):
@@ -247,7 +263,7 @@ def run_import(tmp_path, artifact_name, existing=None, dims=768, expected=768, c
             make_zip_artifact(tmp_path / "inner.zip")
             z.write(tmp_path / "inner.zip", artifact_name)
     return import_to_database(
-        cfg=cfg or {"dsn": "db_low", "user": "DEMO", "wallet_dir": "/wallet"},
+        cfg=cfg or {"dsn": "db_low", "user": "DEMO", "wallet_dir": str(tmp_path)},
         password="pw",  # pragma: allowlist secret
         wallet_password=None,
         bundle_zip=bundle_zip, artifact_name=artifact_name, target_name="BGE_BASE", expected_dims=expected,
@@ -267,7 +283,7 @@ def test_import_single_onnx_uses_staging_then_rename(tmp_path):
     assert out["dimensions"] == 768 and out["backup_name"] is None
     assert FakeConn.current.closed
     assert FakeConn.current.kwargs["password"] == "pw"  # pragma: allowlist secret
-    assert FakeConn.current.kwargs["config_dir"] == "/wallet"
+    assert FakeConn.current.kwargs["config_dir"] == str(tmp_path)
 
 
 def test_import_external_data_zip_passes_groups(tmp_path):
@@ -306,8 +322,10 @@ def test_import_never_interpolates_user_values_into_sql(tmp_path):
 def test_import_validates_inputs(tmp_path):
     with pytest.raises(DbImportError):
         run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "", "user": ""})
-    with pytest.raises(DbImportError, match="absolute"):
+    with pytest.raises(DbImportError, match="full path"):
         run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "x", "user": "y", "wallet_dir": "relative/path"})
+    with pytest.raises(DbImportError, match="There is no folder /no/such/wallet inside the container"):
+        run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "x", "user": "y", "wallet_dir": "/no/such/wallet"})
     with pytest.raises(DbImportError):
         import_to_database(
             cfg={"dsn": "x", "user": "y"}, password="p", wallet_password=None, bundle_zip=tmp_path / "b.zip",

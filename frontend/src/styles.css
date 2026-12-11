@@ -1027,3 +1027,31 @@ details.disclosure .disc-body { margin-top: 14px; }
 .rail .brand .wordmark { white-space: nowrap; }
 .rail .brand .tag { flex-shrink: 0; white-space: nowrap; }
 .record .r-right { flex-direction: row; align-items: center; gap: 8px; }
+
+/* load-into-Oracle guide on the result screen */
+.guide-intro, .guide-note { font-size: 12.5px; color: var(--muted); line-height: 1.55; margin: 0 0 14px; }
+.guide-note { margin: 14px 0 0; }
+.guide-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 14px; margin-top: 14px; }
+.guide-steps { list-style: none; margin: 4px 0 0; padding: 0; }
+.guide-step { display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.guide-step:last-child { border-bottom: 0; }
+.guide-step .sn { width: 22px; height: 22px; border-radius: 50%; background: var(--surface-soft); border: 1px solid var(--border); display: grid; place-items: center; font-family: var(--mono); font-size: 11px; color: var(--text); }
+.guide-body { min-width: 0; }
+.guide-body p { font-size: 12.5px; color: var(--text); line-height: 1.55; margin: 4px 0 8px; }
+.guide-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+.guide-who { font-size: 11px; font-weight: 500; color: var(--muted); background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+.guide-code { position: relative; }
+.guide-code .copy-btn { position: absolute; top: 4px; right: 4px; }
+.guide-code .note-block { padding-right: 64px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.guide-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; }
+.full-script summary { cursor: pointer; font-size: 12.5px; color: var(--text); }
+.full-script[open] summary { margin-bottom: 10px; }
+.guide-note + .full-script { margin-top: 14px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 2px 0 16px; }
+.tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 14px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--teal); border-bottom-color: var(--teal); font-weight: 600; }
+.tab:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; border-radius: 4px 4px 0 0; }
+.import-error .details { margin-top: 8px; }
+.import-error .details summary { cursor: pointer; font-size: 12px; }
+.import-error .details pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 11.5px; }
