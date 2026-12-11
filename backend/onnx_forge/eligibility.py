@@ -107,9 +107,9 @@ def custom_code_files(model_id: str, revision: str, *configs: dict[str, Any]) ->
     """The Python files a model's auto_map would load, each with the model it comes from.
 
     An entry is "module.Class" (a file in this model) or "other/model--module.Class" (a file in
-    another model). Neither is pinned during conversion: OML4Py downloads the model itself at its
-    latest version, and transformers fetches another model's code at that model's latest version.
-    A file in this model links to the revision that was checked; one in another model links to main.
+    a separate repository). Neither is pinned during conversion: OML4Py downloads the model itself at its
+    latest version, and transformers fetches a separate repository's code at that repository's latest version.
+    A file in this model links to the revision that was checked; one in a separate repository links to main.
     """
     files: dict[tuple[str, str], dict[str, Any]] = {}
     for cfg in configs:
@@ -292,7 +292,11 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
             "The conversion fetches the code at its latest version, so review it right before you convert."
         )
         if others:
-            detail += f" Some of it comes from another model ({', '.join(others)}), not from this one."
+            detail += (
+                f" {'All' if all(not f['this_model'] for f in code_files) else 'Some'} of it comes from"
+                f" a separate Hugging Face repository ({', '.join(others)}). "
+                "You don't convert that one: the conversion only downloads its code."
+            )
         checks.append(_check("custom_code", "Needs custom model code", "warn", detail))
     else:
         checks.append(_check("custom_code", "No custom code", "pass", "Loads with standard library code."))

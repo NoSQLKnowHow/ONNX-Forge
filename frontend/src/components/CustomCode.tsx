@@ -57,7 +57,14 @@ export function CustomCodeFiles({ files }: { files: CodeFile[] }) {
         <li key={`${f.model}/${f.file}`} className={f.this_model ? "" : "unpinned"}>
           <a href={f.url} target="_blank" rel="noopener noreferrer"><code>{f.file}</code></a>{" "}
           <span className="muted">
-            from {f.this_model ? <>this model, as checked (revision <code>{f.revision.slice(0, 10)}</code>)</> : <><b>another model</b>, <code>{f.model}</code></>}
+            from{" "}
+            {f.this_model ? (
+              <>this model, as checked (revision <code>{f.revision.slice(0, 10)}</code>)</>
+            ) : (
+              <>
+                <b>a separate repository</b>, <code>{f.model}</code>
+              </>
+            )}
           </span>
           <div className="cf-what">
             Defines {f.roles.join("; ")}
@@ -71,8 +78,8 @@ export function CustomCodeFiles({ files }: { files: CodeFile[] }) {
             </div>
           ) : (
             <div className="cf-warn">
-              Comes from a different model, fetched at its <b>latest version</b> when you convert, so it can change after you review it. Review it
-              right before you start.
+              Comes from a separate Hugging Face repository. You don't convert that one; the conversion only downloads this code file from it, at
+              its <b>latest version</b>, so it can change after you review it. Review it right before you start.
             </div>
           )}
         </li>
