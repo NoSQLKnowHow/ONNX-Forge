@@ -35,11 +35,11 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D7 | One long-lived branch (`claude/funny-tesla-xdy9dk`) with one PR against `main`, updated on every push. | [Decision] |
 | D8 | Oracle logo on the page and as the favicon. Palette is the mockup's Redwood palette. Footer keeps the "© 2026 Oracle." text. | [Decision] |
 | D9 | Telemetry is disabled by default. **Superseded by D21.** | [Superseded] |
-| D10 | Database import is part of v1 and is **disabled by default**. (Supersedes the earlier "v1.1" decision.) | [Decision] |
+| D10 | Database import is part of v1. It no longer has an on/off switch (owner decision, issue #86): nothing connects until the user presses Import. | [Decision] |
 | D11 | The External data setting (`use_external_data`) defaults to **true**, matching the demo's `config.toml`. It is user-changeable on the Configure screen. | [Decision] |
 | D12 | The model artifact is kept exactly as OML4Py creates it (`.onnx` or `.zip`). It is never unpacked or re-zipped. | [Decision] |
 | D13 | The extra conversion options from the demo's `config.toml` are exposed as listed in section 6.2: distance metric, lowercase and languages under Advanced, dimensions auto-detected and read-only, smoke-test text editable. | [Decision] |
-| D15 | Database import is turned on with a **Settings toggle**, off on a fresh install. Turning it on reveals the connection fields. The DB password is typed per import and never stored. | [Decision] |
+| D15 | **Superseded (issue #86).** The connection fields live in the result screen's Database import tab, which opens first; they are remembered, the passwords are typed per import and never stored. | [Superseded] |
 | D16 | App-level controls are kept: a random access token required for every API call and the progress stream, Origin/Host checks on state-changing requests, strict security headers and a Content Security Policy. | [Decision] |
 | D17 | Models that need custom code (`trust_remote_code`) are allowed only through an explicit per-job opt-in checkbox. (The owner chose this over the recommendation to block them. Residual risk is described in section 5.5.) | [Decision] |
 | D18 | Cut for v1: first-run wizard, mirror mode, air-gapped mode, retention setting in the UI (fixed at the last 5 bundles), editable allow/deny lists. Dark mode and a small Settings page (HF token, proxy, theme, and the toggles above) stay. | [Decision] |
@@ -208,7 +208,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Progress | Operational view | Steps, log tail, Cancel. |
 | Success | Brief | Download, verification band (smoke test result, dimensions, output norm with an honest note, D26), SQL preview, next steps, and a database import action (disabled by default). |
 | History | Dashboard | Past jobs, status, download, log. Retention fixed at 5 bundles. |
-| Settings | Form | HF token, proxy, theme, storage (download cache size, limit and a Clear button), database import (off by default, plus connection details when on). |
+| Settings | Form | HF token, proxy, theme, storage (download cache size, limit and a Clear button). |
 
 - On the Model screen's report, checks that block or warn are drawn as boxed rows (red with a "Blocks conversion" tag, yellow with a "Warning" tag), listed before the checks that passed, so the reason a model is not eligible cannot be missed. The tag text means colour is not the only cue. (Owner request after `Qwen/Qwen3-Embedding-8B` came back Not eligible with an easily missed reason: its tokenizer class `Qwen2Tokenizer` is not in any family Oracle documents.)
 - Light theme default, dark toggle, as in the mockup. Tokens are the mockup's CSS variables, ported directly.
@@ -236,9 +236,10 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 - Outbound HTTP only to Hugging Face and the configured proxy. No URL fields that accept arbitrary hosts.
 - The converter executes custom model code only with the per-job opt-in, under the containment in section 5.5.
 
-## 10. Database import (v1, disabled by default) [Decision D10]
+## 10. Database import (v1) [Decision D10]
 
-- **Default:** off. While off, the "Import to database" action on Success and History is visible but disabled with an explanation, and the import API returns a clear "disabled" error. It is enabled with a Settings toggle. [Decision D15]
+- **Where:** the result screen's **Load it into Oracle** section has two tabs, **Database import** (first) and **Manual steps**. The import tab holds the connection fields (database alias or connect string, user, optional wallet folder), the passwords and the Import button. The connection is saved in settings when it changes; passwords never are. There is no on/off switch: nothing connects until the user presses Import. [Decision, issue #86]
+- **Errors in plain English:** the server turns database and driver errors into one sentence that says what went wrong and what to do (`backend/onnx_forge/db_errors.py`: wrong password, locked or expired account, unknown alias or service, unreachable host, refused by an access list, wallet problems, missing privilege or quota, out of memory, a release without ONNX or external-data support). The raw driver message is returned separately and shown folded under **Details**. Errors with no rule say so and name the error code.
 - **Flow, as proven in the demo:** read the saved artifact (`.onnx` or the external-data `.zip`), upload its graph and data files as BLOBs, import under a temporary staging name with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, check the embedding dimension with `VECTOR_EMBEDDING`, then rename the model into place and keep any previous model under a printed backup name. [Demo] The importer accepts the artifact exactly as created. [Decision D12]
 - **Caveats the demo itself records:** the direct BLOB import and replacement path "must be tested in the target database". SHA-256 values identify the uploaded bytes, not a database readback. Do not use it for models managed by `DBMS_VECTOR_DATABASE`. Replacing a model does not regenerate stored embeddings. A failed validation can leave a temporary model behind. The database user needs `CREATE MINING MODEL`. [Demo]
 - **Connection:** `oracledb`, wallet directory and TNS alias, with the wallet mounted into the container read-only. The database password is typed per import, sent over the existing channel, held in memory only for that call, and never stored or logged. [Demo for wallet and prompt-at-runtime; the rest is a Proposal]
@@ -299,9 +300,9 @@ C. **Partly resolved:** it installs cleanly next to Oracle's pinned libraries an
 - A second concurrent conversion returns 409.
 - A model that needs custom code cannot be converted unless the opt-in is ticked, and the opt-in is recorded in the job and manifest.
 - History shows completed, failed and cancelled jobs, and keeps at most 5 bundles.
-- The app contains no telemetry: no setting for it, and no outbound call other than to Hugging Face, the configured proxy, and (when database import is enabled) the configured database.
+- The app contains no telemetry: no setting for it, and no outbound call other than to Hugging Face, the configured proxy, and (when someone presses Import) the database they entered.
 - Inside the running container, exactly one port is listening (7860), and the process user id is not 0. Starting the app as root makes it exit with a clear error.
-- Database import is disabled on a fresh install: the UI action is disabled and the API refuses with a "disabled" error. When enabled and given valid details, it imports the artifact under a staging name, validates the embedding dimension, and renames it into place. (Owner-verified, since it needs a database.)
+- Database import needs no switch: given valid details, it imports the artifact under a staging name, validates the embedding dimension, and renames it into place. (Owner-verified, since it needs a database.)
 - Security checks in section 9.1 pass in CI with no high or critical findings.
 - The bundle loads into Oracle AI Database via the generated SQL and returns an embedding of the expected dimension. (Owner-verified, since it needs a database.)
 

@@ -11,12 +11,12 @@ export const TOKEN = "t".repeat(40);
 
 export const session = (over: Partial<Session> = {}): Session => ({
   ok: true, version: "0.1.0", converter: "mock", mock: true, preconfigured_known: false,
-  db_import_enabled: false, source_url: "https://example.invalid", running_job: null, retention_count: 5, ...over,
+ source_url: "https://example.invalid", running_job: null, retention_count: 5, ...over,
 });
 
 export const settings = (over: Partial<Settings> = {}): Settings => ({
   theme: "light", proxy_url: "", hf_token_set: false, hf_token_hint: "", cache_limit_gb: 10,
-  db_import: { enabled: false, dsn: "", user: "", wallet_dir: "" }, ...over,
+  db_import: { dsn: "", user: "", wallet_dir: "" }, ...over,
 });
 
 export const report = (over: Partial<Report> = {}): Report => ({

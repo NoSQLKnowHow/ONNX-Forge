@@ -7,11 +7,11 @@ import { SettingsScreen } from "./Settings";
 
 const session = {
   ok: true, version: "0.1.0", converter: "mock", mock: true, preconfigured_known: false,
-  db_import_enabled: false, source_url: "https://example.invalid", running_job: null,
+ source_url: "https://example.invalid", running_job: null,
 } as Session;
 const settings: Settings = {
   theme: "light", proxy_url: "", hf_token_set: false, hf_token_hint: "", cache_limit_gb: 10,
-  db_import: { enabled: false, dsn: "", user: "", wallet_dir: "" },
+  db_import: { dsn: "", user: "", wallet_dir: "" },
 };
 const state: AppState = {
   session, settings, jobs: [], theme: "light", report: null, setReport: () => {},
@@ -68,9 +68,9 @@ describe("Settings breadcrumb and section nav (issue #45)", () => {
     report({ general: false, storage: true });
     expect(crumb()).toBe("Storage");
     expect(current()).toBe("Storage");
-    report({ storage: false, database: true });
-    expect(crumb()).toBe("Database import");
-    expect(current()).toBe("Database import");
+    report({ storage: false, huggingface: true });
+    expect(crumb()).toBe("Hugging Face");
+    expect(current()).toBe("Hugging Face");
   });
 
   it("keeps the topmost section when a later batch reports only one further down", () => {
@@ -104,19 +104,19 @@ describe("Settings breadcrumb and section nav (issue #45)", () => {
   });
 
   it("keeps a clicked section while the scroll it started settles", () => {
-    // The bug: clicking Database import from the top scrolled to the bottom of the page, and the
+    // The bug: clicking Hugging Face from the top scrolled to the bottom of the page, and the
     // observer then highlighted whichever section sat in the band (Network) instead.
     vi.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Database import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hugging Face" }));
     report({ general: false, network: true });
     scrollTo(1200);
     vi.advanceTimersByTime(100);
     scrollTo(1200);
     vi.advanceTimersByTime(100);
-    expect(crumb()).toBe("Database import");
-    expect(current()).toBe("Database import");
+    expect(crumb()).toBe("Hugging Face");
+    expect(current()).toBe("Hugging Face");
     act(() => vi.advanceTimersByTime(100)); // settled: no scroll for 150 ms
-    expect(current()).toBe("Database import");
+    expect(current()).toBe("Hugging Face");
     scrollTo(900); // the user scrolls again
     expect(current()).toBe("Network");
   });

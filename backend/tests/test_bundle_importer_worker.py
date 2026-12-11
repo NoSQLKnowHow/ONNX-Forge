@@ -263,7 +263,7 @@ def run_import(tmp_path, artifact_name, existing=None, dims=768, expected=768, c
             make_zip_artifact(tmp_path / "inner.zip")
             z.write(tmp_path / "inner.zip", artifact_name)
     return import_to_database(
-        cfg=cfg or {"dsn": "db_low", "user": "DEMO", "wallet_dir": "/wallet"},
+        cfg=cfg or {"dsn": "db_low", "user": "DEMO", "wallet_dir": str(tmp_path)},
         password="pw",  # pragma: allowlist secret
         wallet_password=None,
         bundle_zip=bundle_zip, artifact_name=artifact_name, target_name="BGE_BASE", expected_dims=expected,
@@ -283,7 +283,7 @@ def test_import_single_onnx_uses_staging_then_rename(tmp_path):
     assert out["dimensions"] == 768 and out["backup_name"] is None
     assert FakeConn.current.closed
     assert FakeConn.current.kwargs["password"] == "pw"  # pragma: allowlist secret
-    assert FakeConn.current.kwargs["config_dir"] == "/wallet"
+    assert FakeConn.current.kwargs["config_dir"] == str(tmp_path)
 
 
 def test_import_external_data_zip_passes_groups(tmp_path):
@@ -322,8 +322,10 @@ def test_import_never_interpolates_user_values_into_sql(tmp_path):
 def test_import_validates_inputs(tmp_path):
     with pytest.raises(DbImportError):
         run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "", "user": ""})
-    with pytest.raises(DbImportError, match="absolute"):
+    with pytest.raises(DbImportError, match="full path"):
         run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "x", "user": "y", "wallet_dir": "relative/path"})
+    with pytest.raises(DbImportError, match="There is no folder /no/such/wallet inside the container"):
+        run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "x", "user": "y", "wallet_dir": "/no/such/wallet"})
     with pytest.raises(DbImportError):
         import_to_database(
             cfg={"dsn": "x", "user": "y"}, password="p", wallet_password=None, bundle_zip=tmp_path / "b.zip",

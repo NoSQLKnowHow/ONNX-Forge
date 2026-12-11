@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
-import { Button, Callout, DocLink, Help, OracleO, Segmented, Toggle } from "../components/ui";
+import { Button, Callout, Help, OracleO, Segmented } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
 import { countWord, formatBytes } from "../lib/format";
@@ -12,7 +12,6 @@ const SECTIONS = [
   ["storage", "Storage"],
   ["network", "Network"],
   ["huggingface", "Hugging Face"],
-  ["database", "Database import"],
   ["about", "About"],
 ] as const;
 
@@ -28,7 +27,6 @@ export function SettingsScreen() {
   const [msg, setMsg] = useState<{ kind: "info" | "danger"; title: string; text: string } | null>(null);
   const [proxy, setProxy] = useState(settings.proxy_url);
   const [token, setToken] = useState("");
-  const [db, setDb] = useState({ dsn: settings.db_import.dsn, user: settings.db_import.user, wallet_dir: settings.db_import.wallet_dir });
   const clickHold = useRef<number | undefined>(undefined);
   const [usage, setUsage] = useState<CacheUsage | null>(null);
   const [limit, setLimit] = useState(String(settings.cache_limit_gb));
@@ -121,7 +119,7 @@ export function SettingsScreen() {
 
   return (
     <Shell active="settings">
-      <PageHeader crumbs={["Settings", SECTIONS.find(([id]) => id === active)?.[1] ?? "General"]} title="Settings" sub="Appearance, network, access to Hugging Face and the optional database import. Nothing here is sent anywhere except Hugging Face and your own database." />
+      <PageHeader crumbs={["Settings", SECTIONS.find(([id]) => id === active)?.[1] ?? "General"]} title="Settings" sub="Appearance, the download cache, network and access to Hugging Face. Nothing here is sent anywhere except Hugging Face." />
       <div className="workspace medium">
         {msg && <Callout kind={msg.kind} title={msg.title}>{msg.text}</Callout>}
         <div className="settings-grid">
@@ -224,48 +222,6 @@ export function SettingsScreen() {
                   {settings.hf_token_set ? <>A token is stored. <button type="button" className="chip" onClick={() => save({ hf_token: "" }, "Token removed.")}>Remove it</button></> : "No token stored."}
                 </div>
               </div>
-            </div>
-
-            <div className="section" id="sec-database">
-              <div className="section-h">Database import</div>
-              <div className="field">
-                <div className="toggle-field">
-                  <div>
-                    <div className="tf-t">
-                      <Help label="Allow importing into Oracle Autonomous AI Database">
-                        <p>Adds an <b>Import into database</b> action to finished conversions. It stages the model under a temporary name, checks it, then renames it into place and keeps a backup of any previous model.</p>
-                        <p>Off by default. The database password is typed for each import and is never stored.</p>
-                        <DocLink href={docs.DOCS_ONNX_PIPELINE_26}>ONNX Pipeline Models</DocLink>
-                      </Help>
-                    </div>
-                    <div className="tf-d">Off by default. Needs a wallet mounted into the container and a database user with CREATE MINING MODEL.</div>
-                  </div>
-                  <Toggle on={settings.db_import.enabled} onChange={(v) => save({ db_import: { enabled: v } }, v ? "Database import is on." : "Database import is off.")} label="Allow database import" />
-                </div>
-              </div>
-              {settings.db_import.enabled && (
-                <div style={{ marginTop: 16 }}>
-                  <div className="field-row">
-                    <div className="field">
-                      <div className="field-label">Service alias</div>
-                      <div className="field-input"><input aria-label="Service alias" placeholder="mydb_low" value={db.dsn} onChange={(e) => setDb({ ...db, dsn: e.target.value })} spellCheck={false} /></div>
-                      <div className="field-help">A name from the wallet's tnsnames.ora.</div>
-                    </div>
-                    <div className="field">
-                      <div className="field-label">Database user</div>
-                      <div className="field-input"><input aria-label="Database user" placeholder="EMBEDDING_DEMO" value={db.user} onChange={(e) => setDb({ ...db, user: e.target.value })} spellCheck={false} /></div>
-                    </div>
-                  </div>
-                  <div className="field">
-                    <div className="field-label">Wallet directory <span className="opt">inside the container</span></div>
-                    <div className="field-input with-action">
-                      <input aria-label="Wallet directory" placeholder="/wallet" value={db.wallet_dir} onChange={(e) => setDb({ ...db, wallet_dir: e.target.value })} spellCheck={false} />
-                      <Button small variant="primary" onClick={() => save({ db_import: db }, "Database connection saved.")}>Save</Button>
-                    </div>
-                    <div className="field-help">An absolute path. Mount the wallet read-only, for example <span className="inline-code">-v ~/wallet:/wallet:ro</span>.</div>
-                  </div>
-                </div>
-              )}
             </div>
 
             <div className="section" id="sec-about">

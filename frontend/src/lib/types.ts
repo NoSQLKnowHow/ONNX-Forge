@@ -46,7 +46,6 @@ export interface Session {
   converter: "oml" | "mock";
   mock: boolean;
   preconfigured_known: boolean;
-  db_import_enabled: boolean;
   source_url: string;
   running_job: string | null;
   retention_count: number; // bundles kept on disk
@@ -59,7 +58,8 @@ export interface Settings {
   hf_token_hint: string;
   /** Download cache limit in GB (1024-based, like formatBytes). 0 means no limit. */
   cache_limit_gb: number;
-  db_import: { enabled: boolean; dsn: string; user: string; wallet_dir: string };
+  /** The connection last used by the result screen's Database import tab. Passwords are never stored. */
+  db_import: { dsn: string; user: string; wallet_dir: string };
 }
 
 export interface CacheUsage {

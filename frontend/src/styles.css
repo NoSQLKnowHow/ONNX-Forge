@@ -1013,3 +1013,11 @@ details.disclosure .disc-body { margin-top: 14px; }
 .full-script summary { cursor: pointer; font-size: 12.5px; color: var(--text); }
 .full-script[open] summary { margin-bottom: 10px; }
 .guide-note + .full-script { margin-top: 14px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 2px 0 16px; }
+.tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 14px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--teal); border-bottom-color: var(--teal); font-weight: 600; }
+.tab:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; border-radius: 4px 4px 0 0; }
+.import-error .details { margin-top: 8px; }
+.import-error .details summary { cursor: pointer; font-size: 12px; }
+.import-error .details pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 11.5px; }

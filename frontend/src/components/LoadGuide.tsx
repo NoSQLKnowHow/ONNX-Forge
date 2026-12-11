@@ -67,48 +67,45 @@ export function LoadGuide({ guide, metric, scripts = {} }: { guide: Guide; metri
   const script = current.script && scripts[current.script] !== undefined ? { name: current.script, text: fill(scripts[current.script]) } : null;
 
   return (
-    <div className="content" style={{ marginBottom: 18 }}>
-      <div className="section">
-        <div className="section-h">Load it into Oracle</div>
-        <p className="guide-intro">
-          Follow these steps in order. Type your own values below and the commands fill themselves in. Everything here is also in
-          the bundle's <span className="inline-code">README.md</span>, and each database's SQL in its own <span className="inline-code">.sql</span> file.
-        </p>
-        <Segmented
-          label="Your database"
-          value={current.id}
-          options={guide.targets.map((t) => ({ value: t.id, label: t.label, sub: t.detail }))}
-          onChange={setTarget}
-        />
-        <div className="guide-fields">
-          {fields.map((f) => {
-            const v = values[f.token] ?? "";
-            const bad = v.trim() !== "" && !VALID[f.token]?.test(v.trim());
-            return (
-              <label key={f.token} className="field">
-                <div className="field-label">{f.label}</div>
-                <div className={`field-input${bad ? " invalid" : ""}`}>
-                  <input value={v} placeholder={f.token} spellCheck={false} onChange={(e) => setValues({ ...values, [f.token]: e.target.value })} />
-                </div>
-              </label>
-            );
-          })}
-        </div>
-        <ol className="guide-steps">
-          {steps.map((s, i) => <Step key={`${current.id}-${i}`} n={i + 1} step={s} />)}
-        </ol>
-        <p className="guide-note">
-          Then use it in your own SQL with <span className="inline-code">VECTOR_EMBEDDING(...)</span> and{" "}
-          <span className="inline-code">VECTOR_DISTANCE(..., {metric})</span>. These steps follow Oracle's documentation but have not yet been
-          run against a live database; tell us if one fails.
-        </p>
-        {script && (
-          <details className="full-script">
-            <summary>Show the full script (<span className="inline-code">{script.name}</span>, also in the zip)</summary>
-            <CodeBlock code={script.text} lang="sql" label={`${script.name} contents`} scroll />
-          </details>
-        )}
-      </div>
+    <>
+    <p className="guide-intro">
+      Follow these steps in order. Type your own values below and the commands fill themselves in. Everything here is also in
+      the bundle's <span className="inline-code">README.md</span>, and each database's SQL in its own <span className="inline-code">.sql</span> file.
+    </p>
+    <Segmented
+      label="Your database"
+      value={current.id}
+      options={guide.targets.map((t) => ({ value: t.id, label: t.label, sub: t.detail }))}
+      onChange={setTarget}
+    />
+    <div className="guide-fields">
+      {fields.map((f) => {
+        const v = values[f.token] ?? "";
+        const bad = v.trim() !== "" && !VALID[f.token]?.test(v.trim());
+        return (
+          <label key={f.token} className="field">
+            <div className="field-label">{f.label}</div>
+            <div className={`field-input${bad ? " invalid" : ""}`}>
+              <input value={v} placeholder={f.token} spellCheck={false} onChange={(e) => setValues({ ...values, [f.token]: e.target.value })} />
+            </div>
+          </label>
+        );
+      })}
     </div>
+    <ol className="guide-steps">
+      {steps.map((s, i) => <Step key={`${current.id}-${i}`} n={i + 1} step={s} />)}
+    </ol>
+    <p className="guide-note">
+      Then use it in your own SQL with <span className="inline-code">VECTOR_EMBEDDING(...)</span> and{" "}
+      <span className="inline-code">VECTOR_DISTANCE(..., {metric})</span>. These steps follow Oracle's documentation but have not yet been
+      run against a live database; tell us if one fails.
+    </p>
+    {script && (
+      <details className="full-script">
+        <summary>Show the full script (<span className="inline-code">{script.name}</span>, also in the zip)</summary>
+        <CodeBlock code={script.text} lang="sql" label={`${script.name} contents`} scroll />
+      </details>
+    )}
+    </>
   );
 }

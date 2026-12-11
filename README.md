@@ -9,7 +9,7 @@ OML4Py ONNX pipeline. A React web app in one container, with a JSON API behind i
 3. Configure and convert it with OML4Py. The OML4Py `.onnx` (or `.zip` with external data) is kept exactly as created.
 4. Download a bundle: the model file, step-by-step load instructions (`README.md`, plus `load_model_onprem.sql` and
    `load_model_adb.sql`) and `manifest.json`.
-5. Optionally import it straight into Oracle Autonomous AI Database. This is **off by default**.
+5. Load it into Oracle: import it straight from the result screen, or follow the step-by-step manual instructions.
 
 ![The Models screen: BAAI/bge-base-en-v1.5 checked and shown as Eligible with a size advisory, with the full list of checks on the right](docs/images/01-models-eligible.png)
 
@@ -156,7 +156,7 @@ services:
       - "127.0.0.1:7860:7860"
     volumes:
       - onnx-forge-data:/data
-      # Optional, only for database import. Mount a wallet read-only, then enter "/wallet" in Settings.
+      # Optional, only for database import. Mount a wallet read-only, then enter "/wallet" in the Database import tab.
       # On Podman with SELinux (Oracle Linux, Fedora, RHEL) add :Z, for example ./wallet:/wallet:ro,Z
       # - ./wallet:/wallet:ro
     environment:
@@ -679,14 +679,20 @@ not, the difference between the two outputs is what to investigate.
 | Convert six models in total | Only the five newest bundles stay on disk; the oldest row shows **Evicted** but keeps its log. |
 | Settings, press **Dark** | The whole interface switches and the choice survives a reload. |
 
-#### Step 11. Database import (optional, off by default)
+#### Step 11. Database import (optional)
 
-1. Mount your wallet read-only: see **Mount a database wallet** in your command table.
-2. In **Settings, Database import**, switch it on and enter the service alias from the wallet's `tnsnames.ora`, the database
-   user, and `/wallet`. Press **Save**.
-3. Open a finished conversion. In **Database import**, enter the database password and press **Import into database**.
+1. If your database needs a wallet (Autonomous AI Database with mutual TLS), mount it read-only: see **Mount a database
+   wallet** in your command table. Databases reached with a plain connect string need no wallet.
+2. Open a finished conversion. **Load it into Oracle** opens on the **Database import** tab.
+3. Fill in **Database** (a name from the wallet's `tnsnames.ora`, such as `mydb_low`, or a connect string such as
+   `dbhost:1521/FREEPDB1`), **Database user**, and **Wallet folder** (`/wallet`, or empty without a wallet). ONNX Forge
+   remembers these for next time.
+4. Type the database password (and the wallet password, if your wallet has one) and press **Import into database**.
 
-Expected: the log lists the upload, a staged import, a successful embedding check, and the rename. The model then appears in
+If something goes wrong, the tab says what happened in plain English and what to do, for example "The database did not
+accept the user name or password". Oracle's own message (with its `ORA-` or `DPY-` code) is folded under **Details**.
+
+Expected: the result lists the upload, a staged import, a successful embedding check, and the rename. The model then appears in
 `USER_MINING_MODELS` with algorithm `ONNX`, and `VECTOR_EMBEDDING(<name> USING 'hello' AS data)` returns a vector.
 If you import over an existing model, the old one is kept under an `ONNX_BACKUP_...` name. This path is a port of the demo's
 `import-db` and has not been run against a real database yet.
@@ -730,12 +736,12 @@ Problems specific to Podman are listed at the end of [Deploy with Podman](#podma
 
 ## Settings
 
-![The Settings screen: theme, the download cache limit of 10 GB with the cache size and a Clear download cache button, HTTP proxy, Hugging Face access token, the database import switch, which is off, and About](docs/images/07-settings.png)
+![The Settings screen: theme, the download cache limit of 10 GB with the cache size and a Clear download cache button, HTTP proxy, Hugging Face access token, and About](docs/images/07-settings.png)
 
-*The Settings screen. Database import is off on a fresh install. This capture used the placeholder converter, which downloads nothing, so the cache shows 0 B and About says "converter: mock".*
+*The Settings screen. This capture used the placeholder converter, which downloads nothing, so the cache shows 0 B and About says "converter: mock".*
 
-**Settings** in the UI holds the theme, the download cache, an HTTP proxy, an optional Hugging Face token (for gated
-models) and the database import switch. Everything else is set with the environment variables in the table below.
+**Settings** in the UI holds the theme, the download cache, an HTTP proxy and an optional Hugging Face token (for gated
+models). The database connection is entered in the result screen's **Database import** tab. Everything else is set with the environment variables in the table below.
 
 **Storage.** Models downloaded from Hugging Face are kept in `/data/cache/hf`, so converting the same model again
 (for example FP32 and then Int8) skips the download. Settings shows how much space the cache uses and lets you:
@@ -761,11 +767,14 @@ the five newest bundles are kept.
 | `HTTPS_PROXY` / `NO_PROXY` | unset | Standard proxy variables for Hugging Face traffic (also settable in the UI). |
 
 
-### Database import (off by default)
+### Database import
 
-Turn it on in Settings, give it a service alias and user, and mount your wallet read-only (see **Mount a database wallet**
-in the [Docker](#docker-commands-youll-need-later) or [Podman](#podman-commands-youll-need-later) command table), then
-enter `/wallet`. Step 11 walks through it. The database password is typed for each import and is never stored.
+On a finished conversion, **Load it into Oracle** has two tabs: **Database import**, which loads the model for you, and
+**Manual steps**, which you follow yourself. For the import, enter the database (a wallet name or a connect string), the user
+and, if needed, the wallet folder; mount the wallet read-only first (see **Mount a database wallet** in the
+[Docker](#docker-commands-youll-need-later) or [Podman](#podman-commands-youll-need-later) command table). Step 11 walks
+through it. The connection is remembered; the passwords are typed for each import and never stored. Nothing connects to a
+database until you press **Import into database**.
 The model is uploaded under a temporary name, checked, then renamed into place; any previous model is kept as a backup.
 This follows the flow in [hf-to-onnx-oracle-demo](https://github.com/NoSQLKnowHow/hf-to-onnx-oracle-demo).
 

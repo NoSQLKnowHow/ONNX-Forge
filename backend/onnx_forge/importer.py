@@ -1,4 +1,4 @@
-"""Database import (spec section 10). Disabled by default; enabled with a Settings toggle.
+"""Database import (spec section 10): the "Database import" tab of the result screen.
 
 Flow proven in the demo repo (embedding_model_demo.py import-db): upload the saved artifact as BLOBs,
 import under a temporary staging name, check the embedding, then rename into place and keep a backup of
@@ -127,12 +127,17 @@ def import_to_database(
 ) -> dict[str, Any]:
     target = _ident(target_name)
     if not cfg.get("dsn") or not cfg.get("user"):
-        raise DbImportError("Set the database alias and user in Settings first.")
+        raise DbImportError("Fill in the database (a wallet name or a connect string) and the database user first.")
     kwargs: dict[str, Any] = {"user": cfg["user"], "password": password, "dsn": cfg["dsn"]}
     wallet = (cfg.get("wallet_dir") or "").strip()
     if wallet:
         if not Path(wallet).is_absolute():
-            raise DbImportError("The wallet directory must be an absolute path inside the container.")
+            raise DbImportError("The wallet folder must be a full path inside the container, such as /wallet.")
+        if not Path(wallet).is_dir():
+            raise DbImportError(
+                f"There is no folder {wallet} inside the container. Mount your wallet there (see the README's "
+                "database import step), or leave the wallet folder empty if your database does not need one."
+            )
         kwargs.update(config_dir=wallet, wallet_location=wallet)
         if wallet_password:
             kwargs["wallet_password"] = wallet_password
