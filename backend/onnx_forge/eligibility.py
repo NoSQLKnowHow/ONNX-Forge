@@ -3,11 +3,14 @@
 Gate (owner decision D4): the tokenizer must be positively identified as one of the families
 Oracle documents as supported. Unknown means not eligible, and there is no override.
 Oracle's documentation, recorded in data/supported_tokenizers.json, has the final say.
+The model's architecture must also be one the transformers pinned by Oracle's OML4Py client can build
+(data/transformers_model_types.json), unless the model's own code supplies it.
 """
 
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import re
 from dataclasses import dataclass
@@ -75,6 +78,76 @@ class TokenizerRules:
             source_quote=raw["source"]["quote"],
             last_verified=raw["source"]["last_verified"],
         )
+
+
+@dataclass(frozen=True)
+class ModelTypes:
+    """The model types (config.json model_type) the transformers pinned by Oracle's OML4Py client can load.
+
+    Generated from that transformers version by scripts/refresh-model-types.py.
+    """
+
+    transformers_version: str
+    model_types: frozenset[str]
+
+    @classmethod
+    @functools.cache
+    def load(cls) -> ModelTypes:
+        raw = json.loads(resources.files("onnx_forge").joinpath("data/transformers_model_types.json").read_text("utf-8"))
+        types = raw["model_types"]
+        if not isinstance(raw["transformers_version"], str) or not types or not all(isinstance(t, str) for t in types):
+            raise ValueError("data/transformers_model_types.json is malformed; regenerate it with scripts/refresh-model-types.py")
+        return cls(transformers_version=raw["transformers_version"], model_types=frozenset(types))
+
+
+def _version_tuple(value: Any) -> tuple[int, ...] | None:
+    """(5, 23, 0) from "5.23.0" or "5.0.0.dev0"; None for anything that does not start like a version."""
+    match = re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", value) if isinstance(value, str) else None
+    return tuple(int(part or 0) for part in match.groups()) if match else None
+
+
+def architecture_check(config: dict[str, Any], known: ModelTypes) -> dict[str, str] | None:
+    """Whether the converter's transformers can build this model's architecture; None if config.json names none.
+
+    transformers looks the model_type up in its own list unless config.json's auto_map supplies a configuration
+    class (AutoConfig). Only then can custom code stand in for an architecture transformers doesn't have, so only
+    then does an unknown type pass here (the custom-code check still asks for the opt-in).
+    """
+    model_type = config.get("model_type")
+    if not isinstance(model_type, str) or not model_type:
+        return None
+    pinned = known.transformers_version
+    if model_type in known.model_types:
+        return _check(
+            "architecture",
+            "Architecture supported",
+            "pass",
+            f"Model type {model_type} is built into transformers {pinned}, the version Oracle's OML4Py client uses.",
+        )
+    auto_map = config.get("auto_map")
+    if isinstance(auto_map, dict) and auto_map.get("AutoConfig"):
+        return _check(
+            "architecture",
+            "Architecture comes from the model's own code",
+            "pass",
+            f"Model type {model_type} is not built into transformers {pinned}, the version Oracle's OML4Py client uses. "
+            "The model's own code supplies it (see the custom code check).",
+        )
+    saved_with = config.get("transformers_version")
+    newer = _version_tuple(saved_with)
+    hint = (
+        f" The model was saved with transformers {saved_with}."
+        if newer and (pinned_version := _version_tuple(pinned)) and newer > pinned_version
+        else ""
+    )
+    return _check(
+        "architecture",
+        "Architecture needs a newer transformers",
+        "block",
+        f"This model's architecture ({model_type}) needs a newer transformers than the {pinned} that Oracle's OML4Py "
+        f"client uses, so the conversion would fail.{hint} "
+        "Try another model, or wait for an OML4Py release with a newer transformers.",
+    )
 
 
 # Oracle's page that says "For models larger than 400MB, Oracle recommends quantization." (checked 2026-12-02)
@@ -217,7 +290,7 @@ async def _fetch_configs(hf: HFLike, model_id: str, revision: str, names: set[st
     return results  # type: ignore[return-value]  # no exceptions left
 
 
-async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str, Any]:
+async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules, model_types: ModelTypes | None = None) -> dict[str, Any]:
     info = await hf.model_info(model_id)
     revision = info.get("sha")
     if not isinstance(revision, str) or not REVISION_RE.fullmatch(revision):
@@ -262,7 +335,12 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
     else:
         checks.append(_check("tokenizer_files", "Tokenizer files missing", "block", "No tokenizer vocabulary files were found."))
 
-    # 3. Custom code.
+    # 3. The converter's transformers knows the architecture (or the model's own code supplies it).
+    architecture = architecture_check(config, model_types or ModelTypes.load())
+    if architecture:
+        checks.append(architecture)
+
+    # 4. Custom code.
     custom = "auto_map" in config or "auto_map" in tok_cfg
     requires_opt_in = custom
     code_files = custom_code_files(model_id, revision, config, tok_cfg) if custom else []
@@ -301,7 +379,7 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
     else:
         checks.append(_check("custom_code", "No custom code", "pass", "Loads with standard library code."))
 
-    # 4. Looks like a text-embedding model.
+    # 5. Looks like a text-embedding model.
     tags = [t for t in (info.get("tags") or []) if isinstance(t, str)]
     is_embedding = (
         "modules.json" in names
@@ -321,7 +399,7 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
             )
         )
 
-    # 5. Size.
+    # 6. Size.
     size = _weights_size(siblings)
     recommend = "none"
     if size is None:
@@ -341,7 +419,7 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
     else:
         checks.append(_check("size", "Size is comfortable", "pass", f"{_human_size(size)}. No quantization needed."))
 
-    # 6. License.
+    # 7. License.
     lic = _license_of(info)
     if lic and PERMISSIVE_LICENSE.fullmatch(lic.lower()):
         checks.append(_check("license", f"Permissive license ({lic})", "pass", "Shown in the bundle README."))
@@ -352,7 +430,7 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
             )
         )
 
-    # 7. Dry run happens inside the conversion job (owner decision D5).
+    # 8. Dry run happens inside the conversion job (owner decision D5).
     checks.append(
         _check(
             "dry_run",

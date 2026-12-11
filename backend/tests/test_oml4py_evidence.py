@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from onnx_forge.eligibility import TokenizerRules, detect_tokenizer
+from onnx_forge.eligibility import ModelTypes, TokenizerRules, architecture_check, detect_tokenizer
 from onnx_forge.preconfigured import PreconfiguredCache
 
 SNAPSHOT = json.loads((Path(__file__).parent / "data" / "oml4py_preconfigured_snapshot.json").read_text("utf-8"))
@@ -30,6 +30,12 @@ def test_every_preconfigured_text_model_passes_the_tokenizer_gate(entry):
     tok_cfg = {"tokenizer_class": entry["tokenizer_class"]} if entry["tokenizer_class"] else {}
     found = detect_tokenizer(tok_cfg, {"model_type": entry["model_type"]}, RULES)
     assert found["family"] in RULES.families, f"{entry['model']} is on Oracle's preconfigured list but the gate rejects it"
+
+
+@pytest.mark.parametrize("entry", SNAPSHOT["text_models"], ids=lambda e: e["model"])
+def test_every_preconfigured_text_model_has_an_architecture_the_pinned_transformers_knows(entry):
+    found = architecture_check({"model_type": entry["model_type"]}, ModelTypes.load())
+    assert found is None or found["status"] == "pass", f"{entry['model']} is on Oracle's preconfigured list but is blocked"
 
 
 def test_featured_models_are_all_preconfigured_by_oracle():

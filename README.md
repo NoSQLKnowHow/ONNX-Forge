@@ -5,7 +5,8 @@ OML4Py ONNX pipeline. A React web app in one container, with a JSON API behind i
 
 1. Enter a Hugging Face model id.
 2. ONNX Forge checks whether Oracle can load it. A model is **eligible only if its tokenizer is one Oracle documents
-   as supported** (BERT, GPT2, SentencePiece, CLIP, RoBERTa). There is no override.
+   as supported** (BERT, GPT2, SentencePiece, CLIP, RoBERTa), and only if its architecture is one the `transformers`
+   pinned by Oracle's OML4Py client (4.56.1) knows, or one its own custom code supplies. There is no override.
 3. Configure and convert it with OML4Py. The OML4Py `.onnx` (or `.zip` with external data) is kept exactly as created.
 4. Download a bundle: the model file, step-by-step load instructions (`README.md`, plus `load_model_onprem.sql` and
    `load_model_adb.sql`) and `manifest.json`.
@@ -849,8 +850,9 @@ Builds are pinned so that two builds a month apart install the same thing:
 | npm packages | `frontend/package.json` | `frontend/package-lock.json` | `npm install` |
 | GitHub Actions | `.github/workflows/ci.yml` | full commit SHAs, version in a comment | Dependabot |
 | Base images (`python`, `node`) | the Dockerfiles | `@sha256:` digests | `scripts/refresh-base-images.sh` (`--check` only reports) |
+| Model types the converter's `transformers` knows (eligibility) | nothing: follows Oracle's `transformers` pin in `backend/requirements-oml4py.txt` | `backend/onnx_forge/data/transformers_model_types.json` | `python3 scripts/refresh-model-types.py <transformers wheel>` (`--check` only reports) |
 
-Dependabot (`.github/dependabot.yml`) proposes weekly version updates for all four: minor and patch updates as one grouped pull request per ecosystem, and each major update as its own pull request, since majors often need code changes. It never touches Oracle's OML4Py pins (`backend/requirements-oml4py.txt`) or Oracle's image: those follow Oracle's own releases. The fallback `Dockerfile.oracle-image` installs the version ranges (`requirements.in`) rather than the lock, so it cannot replace packages in Oracle's image.
+Dependabot (`.github/dependabot.yml`) proposes weekly version updates for the first four: minor and patch updates as one grouped pull request per ecosystem, and each major update as its own pull request, since majors often need code changes. It never touches Oracle's OML4Py pins (`backend/requirements-oml4py.txt`) or Oracle's image: those follow Oracle's own releases. When Oracle's OML4Py client pins a new `transformers`, update `requirements-oml4py.txt`, then regenerate the model-type list from that version: `pip download --no-deps transformers==X.Y.Z -d /tmp/tf` and `python3 scripts/refresh-model-types.py /tmp/tf/transformers-X.Y.Z-py3-none-any.whl`. A test fails until the list's version matches the pin. Models whose architecture only a newer `transformers` has are Not eligible until then. The fallback `Dockerfile.oracle-image` installs the version ranges (`requirements.in`) rather than the lock, so it cannot replace packages in Oracle's image.
 
 ## Documents
 

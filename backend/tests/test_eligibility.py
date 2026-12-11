@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from onnx_forge.eligibility import TokenizerRules, custom_code_files, detect_tokenizer, evaluate
+from onnx_forge.eligibility import ModelTypes, TokenizerRules, architecture_check, custom_code_files, detect_tokenizer, evaluate
 from onnx_forge.hf import HFError
 
 from .conftest import MB, REPOS, FakeHF, make_repo
@@ -330,3 +330,106 @@ def test_report_says_all_when_every_file_is_from_a_separate_repository():
     repos["x/y"]["files"]["config.json"]["auto_map"] = {"AutoConfig": "o/m--configuration.C", "AutoModel": "o/m--modeling.M"}
     check = next(c for c in asyncio.run(evaluate("x/y", FakeHF(repos), RULES))["checks"] if c["key"] == "custom_code")
     assert "All of it comes from a separate Hugging Face repository (o/m)" in check["detail"]
+
+
+# ---------- architecture: the model type must be one the pinned transformers can build (issue #93) ----------
+
+# The real config.json of a popular embedding model after its publisher moved it, on 2026-11-21, from custom code to a
+# "native" transformers 5 config: model_type "gte", no auto_map. transformers 4.56.1 has no "gte" model.
+NATIVE_GTE_CONFIG = {
+    "architectures": ["GteModel"], "attention_probs_dropout_prob": 0.0, "dtype": "float32", "hidden_act": "gelu",
+    "hidden_dropout_prob": 0.1, "hidden_size": 768, "initializer_range": 0.02, "intermediate_size": 3072,
+    "layer_norm_eps": 1e-12, "max_position_embeddings": 8192, "model_type": "gte", "num_attention_heads": 12,
+    "num_hidden_layers": 12, "pad_token_id": 0,
+    "rope_parameters": {"factor": 1.0218971486541166, "rope_theta": 1000000.0, "rope_type": "linear"},
+    "tie_word_embeddings": True, "transformers_version": "5.23.0", "type_vocab_size": 0, "vocab_size": 30528,
+}  # fmt: skip
+
+
+def test_native_config_with_an_unknown_model_type_is_not_eligible():
+    repos = {"x/native": make_repo(size=547 * MB)}
+    repos["x/native"]["files"]["config.json"] = NATIVE_GTE_CONFIG
+    r = run("x/native", repos)
+    assert r["verdict"] == "not_eligible"
+    assert r["requires_opt_in"] is False
+    c = check(r, "architecture")
+    assert c["status"] == "block"
+    assert c["title"] == "Architecture needs a newer transformers"
+    assert c["detail"] == (
+        "This model's architecture (gte) needs a newer transformers than the 4.56.1 that Oracle's OML4Py client uses, "
+        "so the conversion would fail. The model was saved with transformers 5.23.0. "
+        "Try another model, or wait for an OML4Py release with a newer transformers."
+    )
+    assert "repository" not in c["detail"]
+
+
+def test_known_model_type_stays_eligible():
+    r = run("BAAI/bge-base-en-v1.5")
+    assert r["verdict"] == "eligible"
+    c = check(r, "architecture")
+    assert c["status"] == "pass"
+    assert "bert" in c["detail"] and "4.56.1" in c["detail"]
+
+
+def test_unknown_model_type_whose_own_code_supplies_the_config_needs_only_the_opt_in():
+    """transformers 4.56.1 builds an unknown type from config.json's auto_map AutoConfig, so custom code can supply it."""
+    repos = {"x/y": make_repo(model_type="nomic_bert")}
+    repos["x/y"]["files"]["config.json"]["auto_map"] = {"AutoConfig": "configuration.C", "AutoModel": "modeling.M"}
+    r = run("x/y", repos)
+    assert r["verdict"] == "eligible_with_warnings"
+    assert r["requires_opt_in"] is True
+    assert check(r, "architecture")["status"] == "pass"
+    assert "own code" in check(r, "architecture")["title"]
+    assert check(r, "custom_code")["status"] == "warn"
+
+
+@pytest.mark.parametrize(
+    "auto_map",
+    [{"AutoModel": "modeling.M"}, {"AutoModel": "o/m--modeling.M"}],
+    ids=["model-class-only", "model-class-from-another-repository"],
+)
+def test_unknown_model_type_with_custom_code_but_no_config_class_is_not_eligible(auto_map):
+    """Without AutoConfig, transformers 4.56.1 looks the type up in its own list and fails, custom code or not."""
+    repos = {"x/y": make_repo(model_type="nomic_bert")}
+    repos["x/y"]["files"]["config.json"]["auto_map"] = auto_map
+    r = run("x/y", repos)
+    assert r["verdict"] == "not_eligible"
+    assert check(r, "architecture")["status"] == "block"
+
+
+def test_custom_tokenizer_code_does_not_supply_the_architecture():
+    repos = {"x/y": make_repo(model_type="gte")}
+    repos["x/y"]["files"]["tokenizer_config.json"]["auto_map"] = {"AutoTokenizer": ["tok.T", None]}
+    assert check(run("x/y", repos), "architecture")["status"] == "block"
+
+
+def test_known_model_type_with_custom_code_is_unchanged():
+    r = run("nomic-ai/nomic-embed-text-v1.5")  # model_type bert, custom AutoModel
+    assert r["verdict"] == "eligible_with_warnings"
+    assert check(r, "architecture")["status"] == "pass"
+
+
+@pytest.mark.parametrize("model_type", [None, "", 7])
+def test_missing_model_type_keeps_todays_behaviour(model_type):
+    repos = {"x/y": make_repo()}
+    repos["x/y"]["files"]["config.json"]["model_type"] = model_type
+    r = run("x/y", repos)
+    assert r["verdict"] == "eligible"
+    assert all(c["key"] != "architecture" for c in r["checks"])
+
+
+@pytest.mark.parametrize(
+    ("saved_with", "hint"),
+    [("5.23.0", True), ("4.57.0.dev0", True), ("4.56.1", False), ("4.40.2", False), (None, False), ("main", False), (5, False)],
+)
+def test_saved_with_hint_only_when_newer_than_the_pinned_version(saved_with, hint):
+    c = architecture_check({"model_type": "gte", "transformers_version": saved_with}, ModelTypes.load())
+    assert c is not None and c["status"] == "block"
+    assert ("The model was saved with transformers" in c["detail"]) is hint
+    assert c["detail"].endswith("Try another model, or wait for an OML4Py release with a newer transformers.")
+
+
+def test_architecture_check_uses_the_list_it_is_given():
+    old = ModelTypes(transformers_version="1.0.0", model_types=frozenset({"bert"}))
+    c = architecture_check({"model_type": "roberta"}, old)
+    assert c is not None and c["status"] == "block" and "than the 1.0.0" in c["detail"]
