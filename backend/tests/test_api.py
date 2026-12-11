@@ -32,6 +32,12 @@ def test_settings_never_return_secrets(client):
     assert cleared["hf_token_set"] is False
 
 
+def test_theme_defaults_to_system_and_accepts_each_choice(client):
+    assert client.get("/api/settings").json()["theme"] == "system"
+    for choice in ("light", "dark", "system"):
+        assert client.patch("/api/settings", json={"theme": choice}).json()["theme"] == choice
+
+
 def test_settings_validation(client):
     assert client.patch("/api/settings", json={"theme": "neon"}).status_code == 422
     assert client.patch("/api/settings", json={"proxy_url": "ftp://x"}).status_code == 422

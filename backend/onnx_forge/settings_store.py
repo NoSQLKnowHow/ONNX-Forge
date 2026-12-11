@@ -8,14 +8,14 @@ from urllib.parse import urlsplit
 from .config import AppConfig
 from .storage import JsonStore
 
-THEMES = ("light", "dark")
+THEMES = ("system", "light", "dark")  # "system" follows the browser's light or dark preference
 DEFAULT_CACHE_LIMIT_GB = 10
 MAX_CACHE_LIMIT_GB = 100_000
 
 
 def default_settings() -> dict[str, Any]:
     return {
-        "theme": "light",
+        "theme": "system",
         "hf_token": "",  # nosec B105 - empty means "no token set"
         "proxy_url": "",
         "cache_limit_gb": DEFAULT_CACHE_LIMIT_GB,  # 0 means no limit
@@ -79,7 +79,7 @@ class SettingsService:
                 cur["db_import"].update(data["db_import"])
             if "theme" in patch:
                 if patch["theme"] not in THEMES:
-                    raise SettingsError("theme must be 'light' or 'dark'")
+                    raise SettingsError("theme must be 'system', 'light' or 'dark'")
                 cur["theme"] = patch["theme"]
             if "proxy_url" in patch:
                 cur["proxy_url"] = validate_proxy_url(str(patch["proxy_url"]))

@@ -70,7 +70,8 @@ export interface Session {
 }
 
 export interface Settings {
-  theme: "light" | "dark";
+  /** "system" follows the browser's (and so the operating system's) light or dark preference. */
+  theme: ThemeChoice;
   proxy_url: string;
   hf_token_set: boolean;
   hf_token_hint: string;
@@ -188,3 +189,5 @@ export interface JobEvent {
   key?: string;
   status?: string;
 }
+
+export type ThemeChoice = "system" | "light" | "dark";

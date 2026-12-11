@@ -740,12 +740,14 @@ Problems specific to Podman are listed at the end of [Deploy with Podman](#podma
 
 ## Settings
 
-![The Settings screen: theme, the download cache limit of 10 GB with the cache size and a Clear download cache button, HTTP proxy, Hugging Face access token, and About](docs/images/07-settings.png)
+![The Settings screen: theme (System, Light or Dark), the download cache limit of 10 GB with the cache size and a Clear download cache button, a Hugging Face section with the access token and HTTP(S) proxy, and About](docs/images/07-settings.png)
 
 *The Settings screen. This capture used the placeholder converter, which downloads nothing, so the cache shows 0 B and About says "converter: mock".*
 
-**Settings** in the UI holds the theme, the download cache, an HTTP proxy and an optional Hugging Face token (for gated
-models). The database connection is entered in the result screen's **Database import** tab. Everything else is set with the environment variables in the table below.
+**Settings** in the UI holds the theme (System by default, so it follows your computer's light or dark mode), the
+download cache, and a **Hugging Face** section with an optional access token (for gated models) and an HTTP(S) proxy.
+The proxy is used for every connection to Hugging Face: model checks, the token test and the download during a
+conversion. The database connection is entered in the result screen's **Database import** tab. Everything else is set with the environment variables in the table below.
 
 **Storage.** Models downloaded from Hugging Face are kept in `/data/cache/hf`, so converting the same model again
 (for example FP32 and then Int8) skips the download. Settings shows how much space the cache uses and lets you:

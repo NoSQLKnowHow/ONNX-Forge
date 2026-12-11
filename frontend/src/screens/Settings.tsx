@@ -10,7 +10,6 @@ import type { CacheUsage } from "../lib/types";
 const SECTIONS = [
   ["general", "General"],
   ["storage", "Storage"],
-  ["network", "Network"],
   ["huggingface", "Hugging Face"],
   ["about", "About"],
 ] as const;
@@ -22,7 +21,7 @@ function holdUntilSettled(timer: { current: number | undefined }) {
 }
 
 export function SettingsScreen() {
-  const { settings, refreshSettings, refreshSession, setTheme, theme, session, jobs } = useApp();
+  const { settings, refreshSettings, refreshSession, setTheme, themeChoice, session, jobs } = useApp();
   const [active, setActive] = useState<string>("general");
   const [msg, setMsg] = useState<{ kind: "info" | "danger"; title: string; text: string } | null>(null);
   const [proxy, setProxy] = useState(settings.proxy_url);
@@ -119,7 +118,7 @@ export function SettingsScreen() {
 
   return (
     <Shell active="settings">
-      <PageHeader crumbs={["Settings", SECTIONS.find(([id]) => id === active)?.[1] ?? "General"]} title="Settings" sub="Appearance, the download cache, network and access to Hugging Face. Nothing here is sent anywhere except Hugging Face." />
+      <PageHeader crumbs={["Settings", SECTIONS.find(([id]) => id === active)?.[1] ?? "General"]} title="Settings" sub="Appearance, the download cache, and how ONNX Forge reaches Hugging Face. Nothing here is sent anywhere except Hugging Face." />
       <div className="workspace medium">
         {msg && <Callout kind={msg.kind} title={msg.title}>{msg.text}</Callout>}
         <div className="settings-grid">
@@ -135,14 +134,21 @@ export function SettingsScreen() {
               <div className="section-h">General</div>
               <div className="field">
                 <div className="field-label">
-                  <Help label="Theme"><p>Switches design tokens between light and dark. Light is the default. Applies instantly and is remembered on the server.</p></Help>
+                  <Help label="Theme">
+                    <p><b>System</b> (the default) follows your computer's light or dark setting, and switches when it does. Light and Dark keep one look whatever the computer uses.</p>
+                    <p>Applies instantly and is remembered on the server. The Light/Dark button at the bottom of the sidebar picks one of them directly.</p>
+                  </Help>
                 </div>
-                <div style={{ maxWidth: 300 }}>
+                <div style={{ maxWidth: 420 }}>
                   <Segmented
                     label="Theme"
-                    value={theme}
+                    value={themeChoice}
                     onChange={(t) => setTheme(t)}
-                    options={[{ value: "light", label: "Light", sub: "default" }, { value: "dark", label: "Dark", sub: "supported" }]}
+                    options={[
+                      { value: "system", label: "System", sub: "default" },
+                      { value: "light", label: "Light" },
+                      { value: "dark", label: "Dark" },
+                    ]}
                   />
                 </div>
               </div>
@@ -185,25 +191,11 @@ export function SettingsScreen() {
               </div>
             </div>
 
-            <div className="section" id="sec-network">
-              <div className="section-h">Network</div>
-              <div className="field">
-                <div className="field-label">
-                  <Help label="HTTP(S) proxy">
-                    <p>Route Hugging Face traffic through a proxy, for example <code>http://proxy.example.com:3128</code>. Leave empty to connect directly. The standard <code>HTTP_PROXY</code> and <code>HTTPS_PROXY</code> environment variables are also honoured.</p>
-                  </Help>
-                  <span className="opt">optional</span>
-                </div>
-                <div className="field-input with-action">
-                  <input aria-label="HTTP(S) proxy" placeholder="http://proxy.example.com:3128" value={proxy} onChange={(e) => setProxy(e.target.value)} spellCheck={false} />
-                  <Button small variant="secondary" onClick={() => save({ proxy_url: proxy }, "Proxy saved.")}>Save</Button>
-                </div>
-                <div className="field-help">Only http:// and https:// addresses are accepted.</div>
-              </div>
-            </div>
-
             <div className="section" id="sec-huggingface">
               <div className="section-h">Hugging Face</div>
+              <p className="section-intro">
+                ONNX Forge talks to huggingface.co to check models and to download them for conversion. The token and proxy below apply to all of it.
+              </p>
               <div className="field">
                 <div className="field-label">
                   <Help label="Access token">
@@ -221,6 +213,20 @@ export function SettingsScreen() {
                 <div className="field-help">
                   {settings.hf_token_set ? <>A token is stored. <button type="button" className="chip" onClick={() => save({ hf_token: "" }, "Token removed.")}>Remove it</button></> : "No token stored."}
                 </div>
+              </div>
+              <div className="field">
+                <div className="field-label">
+                  <Help label="HTTP(S) proxy">
+                    <p>Send every connection to Hugging Face through a proxy, for example <code>http://proxy.example.com:3128</code>: model checks, the token test, and the model download during a conversion. Leave empty to connect directly.</p>
+                    <p>The standard <code>HTTP_PROXY</code> and <code>HTTPS_PROXY</code> environment variables are also honoured. Database import doesn't use this proxy.</p>
+                  </Help>
+                  <span className="opt">optional</span>
+                </div>
+                <div className="field-input with-action">
+                  <input aria-label="HTTP(S) proxy" placeholder="http://proxy.example.com:3128" value={proxy} onChange={(e) => setProxy(e.target.value)} spellCheck={false} />
+                  <Button small variant="secondary" onClick={() => save({ proxy_url: proxy }, "Proxy saved.")}>Save</Button>
+                </div>
+                <div className="field-help">Only http:// and https:// addresses are accepted.</div>
               </div>
             </div>
 

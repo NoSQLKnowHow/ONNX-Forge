@@ -987,6 +987,7 @@ details.disclosure .disc-body { margin-top: 14px; }
 .dl-band .dl-name { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--ink); word-break: break-all; }
 .dl-band .dl-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 .section-h .grow { flex: 1; }
+.section-intro { margin: -4px 0 14px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .copy-btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .note-block.scroll { max-height: 340px; overflow: auto; }
 .inline-code { font-family: var(--mono); font-size: 11px; background: var(--surface-soft); padding: 1px 5px; border-radius: 3px; color: var(--text); }

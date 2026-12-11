@@ -59,7 +59,7 @@ class ConversionRequest(Strict):
 
 
 class SettingsPatch(Strict):
-    theme: Literal["light", "dark"] | None = None
+    theme: Literal["system", "light", "dark"] | None = None
     proxy_url: str | None = Field(default=None, max_length=300)
     hf_token: str | None = Field(default=None, max_length=200)
     cache_limit_gb: int | None = Field(default=None, ge=0, le=100_000, strict=True)

@@ -15,7 +15,7 @@ const report = {
   recommended_quantization: "none", checks: [],
 } as unknown as Report;
 const state: AppState = {
-  session: { mock: true } as Session, settings: {} as Settings, jobs: [], theme: "light", report, setReport: () => {},
+  session: { mock: true } as Session, settings: {} as Settings, jobs: [], theme: "light", themeChoice: "system", report, setReport: () => {},
   refreshJobs: async () => {}, refreshSettings: async () => {}, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},
 };
 
