@@ -35,21 +35,17 @@ export function JobScreen({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const job = useMemo(() => record && withStepEvents(record, stepEvents), [record, stepEvents]);
 
-  const load = useCallback(async () => {
-    try {
-      setRecord(await api.job(id));
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not load this conversion.");
-    }
-  }, [id]);
+  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "Could not load this conversion.");
+  const load = useCallback(() => api.job(id).then(setRecord, fail), [id]);
 
+  // First load. App renders this screen with key={id}, so each job starts with fresh state.
   useEffect(() => {
-    setRecord(null);
-    setEvents([]);
-    setStepEvents([]);
-    setError(null);
-    void load();
-  }, [id, load]);
+    let current = true;
+    api.job(id).then((r) => current && setRecord(r), (e) => current && fail(e));
+    return () => {
+      current = false;
+    };
+  }, [id]);
 
   const running = job !== null && isActive(job);
 
