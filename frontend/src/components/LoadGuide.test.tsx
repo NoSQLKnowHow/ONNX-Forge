@@ -6,7 +6,7 @@ import type { LoadGuide as Guide } from "../lib/types";
 const step = (title: string, code: string, who = "As <YOUR_SCHEMA>") => ({ title, who, text: `Run \`${title}\`.`, code, lang: "sql" as const, links: [{ label: "Oracle: LOAD_ONNX_MODEL", url: "https://docs.oracle.com/x" }] });
 const GUIDE: Guide = {
   targets: [
-    { id: "onprem", label: "Oracle AI Database", detail: "on-premises", script: "load_model_onprem.sql", steps: [step("Grant", "GRANT READ ON DIRECTORY ONNX_MODELS TO <YOUR_SCHEMA>; -- '<SERVER_FOLDER>'", "As a DBA")] },
+    { id: "onprem", label: "Oracle AI Database", detail: "on-premises", script: "load_model_onprem.sql", tested: "Every step was tested on 26ai.", steps: [step("Grant", "GRANT READ ON DIRECTORY ONNX_MODELS TO <YOUR_SCHEMA>; -- '<SERVER_FOLDER>'", "As a DBA")] },
     { id: "adb", label: "Autonomous AI Database", detail: "Oracle Cloud", script: "load_model_adb.sql", steps: [step("Copy", "bucket := '<BUCKET_URL>'; GRANT DWROLE TO <YOUR_SCHEMA>;")] },
   ],
   fields: [
@@ -19,6 +19,14 @@ const SCRIPTS = { "load_model_onprem.sql": "-- on-prem\nGRANT READ ON DIRECTORY 
 const code = (n: number, title: string) => screen.getByLabelText(`Step ${n}, ${title}`).textContent;
 
 describe("load guide", () => {
+  it("says what was tested for the chosen database, and falls back for older conversions", () => {
+    render(<LoadGuide guide={GUIDE} metric="COSINE" />);
+    expect(screen.getByText(/Every step was tested on 26ai\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Autonomous AI Database/ }));
+    expect(screen.queryByText(/Every step was tested on 26ai\./)).toBeNull();
+    expect(screen.getByText(/have not yet been run against a live database/)).toBeInTheDocument(); // no note recorded
+  });
+
   it("shows the on-premises steps first, with who runs them and a doc link", () => {
     render(<LoadGuide guide={GUIDE} metric="COSINE" />);
     expect(screen.getByText("Grant", { selector: ".guide-title" })).toBeInTheDocument();

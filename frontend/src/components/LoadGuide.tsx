@@ -97,8 +97,8 @@ export function LoadGuide({ guide, metric, scripts = {} }: { guide: Guide; metri
     </ol>
     <p className="guide-note">
       Then use it in your own SQL with <span className="inline-code">VECTOR_EMBEDDING(...)</span> and{" "}
-      <span className="inline-code">VECTOR_DISTANCE(..., {metric})</span>. These steps follow Oracle's documentation but have not yet been
-      run against a live database; tell us if one fails.
+      <span className="inline-code">VECTOR_DISTANCE(..., {metric})</span>.{" "}
+      {current.tested ?? "These steps follow Oracle's documentation but have not yet been run against a live database; tell us if one fails."}
     </p>
     {script && (
       <details className="full-script">
