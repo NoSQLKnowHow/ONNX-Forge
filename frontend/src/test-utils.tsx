@@ -15,7 +15,7 @@ export const session = (over: Partial<Session> = {}): Session => ({
 });
 
 export const settings = (over: Partial<Settings> = {}): Settings => ({
-  theme: "light", proxy_url: "", hf_token_set: false, hf_token_hint: "", cache_limit_gb: 10,
+  theme: "system", proxy_url: "", hf_token_set: false, hf_token_hint: "", cache_limit_gb: 10,
   db_import: { dsn: "", user: "", wallet_dir: "" }, ...over,
 });
 
@@ -48,7 +48,7 @@ export const job = (over: Partial<Job> = {}): Job => ({
 
 export function appState(over: Partial<AppState> = {}): AppState {
   return {
-    session: session(), settings: settings(), jobs: [], theme: "light", report: null, setReport: () => {},
+    session: session(), settings: settings(), jobs: [], theme: "light", themeChoice: "system", report: null, setReport: () => {},
     refreshJobs: async () => {}, refreshSettings: async () => {}, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},
     ...over,
   };

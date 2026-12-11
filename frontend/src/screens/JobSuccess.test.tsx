@@ -12,7 +12,7 @@ const session: Session = {
 };
 const settings = { theme: "light", proxy_url: "", hf_token_set: false, hf_token_hint: "", db_import: { dsn: "", user: "", wallet_dir: "" } } as unknown as Settings;
 const state: AppState = {
-  session, settings, jobs: [], theme: "light", report: null, setReport: () => {},
+  session, settings, jobs: [], theme: "light", themeChoice: "system", report: null, setReport: () => {},
   refreshJobs: async () => {}, refreshSettings: async () => {}, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},
 };
 

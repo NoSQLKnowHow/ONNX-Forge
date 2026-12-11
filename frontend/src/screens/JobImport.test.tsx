@@ -24,7 +24,7 @@ function realJob(over: Partial<Job> = {}): Job {
 
 function renderSuccess(j: Job, refreshSettings = vi.fn(async () => {})) {
   const state: AppState = {
-    session: session({ mock: false }), settings: settings({ db_import: SAVED }), jobs: [], theme: "light", report: null, setReport: () => {},
+    session: session({ mock: false }), settings: settings({ db_import: SAVED }), jobs: [], theme: "light", themeChoice: "system", report: null, setReport: () => {},
     refreshJobs: async () => {}, refreshSettings, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},
   };
   render(

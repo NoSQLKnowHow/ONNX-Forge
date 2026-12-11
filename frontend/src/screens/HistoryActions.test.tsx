@@ -20,7 +20,7 @@ const job = {
 
 const refreshJobs = vi.fn(async () => {});
 const state: AppState = {
-  session: {} as Session, settings: {} as Settings, jobs: [job], theme: "light", report: null, setReport: () => {},
+  session: {} as Session, settings: {} as Settings, jobs: [job], theme: "light", themeChoice: "system", report: null, setReport: () => {},
   refreshJobs, refreshSettings: async () => {}, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},
 };
 

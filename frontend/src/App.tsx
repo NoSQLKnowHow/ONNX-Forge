@@ -3,7 +3,7 @@ import { AppCtx, type AppState } from "./app-context";
 import { api, ApiError, configureApi } from "./lib/api";
 import { RouterProvider, useRouter } from "./lib/router";
 import { clearToken, loadToken, saveToken } from "./lib/token";
-import type { Job, Report, Session, Settings } from "./lib/types";
+import type { Job, Report, Session, Settings, ThemeChoice } from "./lib/types";
 import { Configure } from "./screens/Configure";
 import { History } from "./screens/History";
 import { JobScreen } from "./screens/Job";
@@ -22,12 +22,19 @@ function signInFailure(e: unknown): LoginError {
   return { title: "Could not sign in", message: e instanceof ApiError ? e.message : "Could not reach ONNX Forge." };
 }
 
-function initialTheme(): "light" | "dark" {
+function initialThemeChoice(): ThemeChoice {
   try {
-    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+    const v = localStorage.getItem(THEME_KEY);
+    return v === "light" || v === "dark" ? v : "system";
   } catch {
-    return "light";
+    return "system";
   }
+}
+
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+/** The browser's light or dark preference, which follows the operating system. Light where it can't be read. */
+function systemPrefersDark(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia(DARK_QUERY).matches;
 }
 
 function initialReport(): Report | null {
@@ -53,12 +60,23 @@ function Root() {
   const [session, setSession] = useState<Session | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [theme, setThemeState] = useState<"light" | "dark">(initialTheme);
+  const [themeChoice, setThemeChoice] = useState<ThemeChoice>(initialThemeChoice);
+  const [systemDark, setSystemDark] = useState(systemPrefersDark);
+  const theme = themeChoice === "system" ? (systemDark ? "dark" : "light") : themeChoice;
   const [report, setReportState] = useState<Report | null>(initialReport);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
+
+  // Follow the operating system when it switches between light and dark while the app is open.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(DARK_QUERY);
+    const onChange = () => setSystemDark(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   const logout = useCallback(() => {
     clearToken();
@@ -83,7 +101,7 @@ function Root() {
         setSession(s);
         setSettings(st);
         setJobs(j.jobs);
-        setThemeState(st.theme);
+        setThemeChoice(st.theme);
         try { localStorage.setItem(THEME_KEY, st.theme); } catch { /* ignore */ }
         setLoginError(null);
       } catch (e) {
@@ -117,8 +135,8 @@ function Root() {
     return () => clearInterval(t);
   }, [pollJobs, session, refreshJobs]);
 
-  const setTheme = useCallback((t: "light" | "dark") => {
-    setThemeState(t);
+  const setTheme = useCallback((t: ThemeChoice) => {
+    setThemeChoice(t);
     try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ }
     void api.patchSettings({ theme: t }).catch(() => undefined);
   }, []);
@@ -132,8 +150,8 @@ function Root() {
   }, []);
 
   const state: AppState | null = useMemo(
-    () => (session && settings ? { session, settings, jobs, theme, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout } : null),
-    [session, settings, jobs, theme, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout],
+    () => (session && settings ? { session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout } : null),
+    [session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout],
   );
 
   if (!token) return <Login error={loginError} onSubmit={(t) => { setLoginError(null); setToken(t); }} />;

@@ -212,7 +212,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 | Settings | Form | HF token, proxy, theme, storage (download cache size, limit and a Clear button). |
 
 - On the Model screen's report, checks that block or warn are drawn as boxed rows (red with a "Blocks conversion" tag, yellow with a "Warning" tag), listed before the checks that passed, so the reason a model is not eligible cannot be missed. The tag text means colour is not the only cue. (Owner request after `Qwen/Qwen3-Embedding-8B` came back Not eligible with an easily missed reason: its tokenizer class `Qwen2Tokenizer` is not in any family Oracle documents.)
-- Light theme default, dark toggle, as in the mockup. Tokens are the mockup's CSS variables, ported directly.
+- The theme follows the operating system by default (System); Light and Dark can be chosen in Settings or with the sidebar toggle, which saves an explicit choice. Colours as in the mockup. Tokens are the mockup's CSS variables, ported directly.
 - Oracle oval-O logo from the mockup's embedded SVG, also as favicon.
 - Footer text kept from the mockup. [Decision D8]
 - Stack: React, TypeScript, Vite. No Tailwind, shadcn or Oracle JET. [Decision D19]

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCtx, type AppState } from "../app-context";
 import { configureApi } from "../lib/api";
@@ -15,7 +15,7 @@ const settings: Settings = {
   db_import: { dsn: "", user: "", wallet_dir: "" },
 };
 const state: AppState = {
-  session, settings, jobs: [], theme: "light", report: null, setReport: () => {},
+  session, settings, jobs: [], theme: "light", themeChoice: "system", report: null, setReport: () => {},
   refreshJobs: async () => {}, refreshSettings: async () => {}, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},
 };
 
@@ -92,6 +92,18 @@ describe("Settings: Hugging Face token test (issue #9)", () => {
   });
 });
 
+describe("Settings: Hugging Face access and proxy are one section", () => {
+  it("puts the proxy next to the access token, with no separate Network section", async () => {
+    renderSettings();
+    const hf = document.getElementById("sec-huggingface") as HTMLElement;
+    expect(within(hf).getByLabelText("Access token")).toBeInTheDocument();
+    expect(within(hf).getByLabelText("HTTP(S) proxy")).toBeInTheDocument();
+    expect(within(hf).getByText(/The token and proxy below apply to all of it/)).toBeInTheDocument();
+    expect(document.getElementById("sec-network")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Network" })).toBeNull();
+  });
+});
+
 describe("Settings: download cache (issue #33)", () => {
   it("shows how much the cache uses and its limit", async () => {
     serve({});
@@ -136,7 +148,7 @@ describe("Settings: download cache (issue #33)", () => {
     serve({ "PATCH /api/settings": () => json(200, { ...settings, cache_limit_gb: 25 }) });
     renderSettings();
     const input = screen.getByLabelText("Download cache limit in GB");
-    const saveLimit = () => screen.getAllByRole("button", { name: "Save" })[0]; // Storage comes before Network
+    const saveLimit = () => screen.getAllByRole("button", { name: "Save" })[0]; // Storage comes before Hugging Face
 
     expect(saveLimit()).toBeDisabled(); // unchanged
     fireEvent.change(input, { target: { value: "1.5" } });

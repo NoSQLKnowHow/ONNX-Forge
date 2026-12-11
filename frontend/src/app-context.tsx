@@ -1,17 +1,20 @@
 import { createContext, useContext } from "react";
-import type { Job, Report, Session, Settings } from "./lib/types";
+import type { Job, Report, Session, Settings, ThemeChoice } from "./lib/types";
 
 export interface AppState {
   session: Session;
   settings: Settings;
   jobs: Job[];
+  /** The theme on screen now. With the "system" choice it follows the operating system. */
   theme: "light" | "dark";
+  /** What the user chose in Settings. */
+  themeChoice: ThemeChoice;
   report: Report | null;
   setReport: (r: Report | null) => void;
   refreshJobs: () => Promise<void>;
   refreshSettings: () => Promise<void>;
   refreshSession: () => Promise<void>;
-  setTheme: (t: "light" | "dark") => void;
+  setTheme: (t: ThemeChoice) => void;
   logout: () => void;
 }
 

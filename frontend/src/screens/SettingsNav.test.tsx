@@ -14,7 +14,7 @@ const settings: Settings = {
   db_import: { dsn: "", user: "", wallet_dir: "" },
 };
 const state: AppState = {
-  session, settings, jobs: [], theme: "light", report: null, setReport: () => {},
+  session, settings, jobs: [], theme: "light", themeChoice: "system", report: null, setReport: () => {},
   refreshJobs: async () => {}, refreshSettings: async () => {}, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},
 };
 
@@ -83,9 +83,9 @@ describe("Settings breadcrumb and section nav (issue #45)", () => {
   });
 
   it("follows a click in the nav", () => {
-    fireEvent.click(screen.getByRole("button", { name: "Network" }));
-    expect(crumb()).toBe("Network");
-    expect(current()).toBe("Network");
+    fireEvent.click(screen.getByRole("button", { name: "Storage" }));
+    expect(crumb()).toBe("Storage");
+    expect(current()).toBe("Storage");
   });
 
   it("highlights the last section at the bottom of the page", () => {
@@ -105,10 +105,10 @@ describe("Settings breadcrumb and section nav (issue #45)", () => {
 
   it("keeps a clicked section while the scroll it started settles", () => {
     // The bug: clicking Hugging Face from the top scrolled to the bottom of the page, and the
-    // observer then highlighted whichever section sat in the band (Network) instead.
+    // observer then highlighted whichever section sat in the band (then Network, now Storage) instead.
     vi.useFakeTimers();
     fireEvent.click(screen.getByRole("button", { name: "Hugging Face" }));
-    report({ general: false, network: true });
+    report({ general: false, storage: true });
     scrollTo(1200);
     vi.advanceTimersByTime(100);
     scrollTo(1200);
@@ -118,6 +118,6 @@ describe("Settings breadcrumb and section nav (issue #45)", () => {
     act(() => vi.advanceTimersByTime(100)); // settled: no scroll for 150 ms
     expect(current()).toBe("Hugging Face");
     scrollTo(900); // the user scrolls again
-    expect(current()).toBe("Network");
+    expect(current()).toBe("Storage");
   });
 });
