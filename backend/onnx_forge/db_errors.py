@@ -56,20 +56,21 @@ _RULES = (
     _Rule(
         ("DPY-4026", "DPY-4027"),
         ("tnsnames.ora not found", "no configuration directory"),
-        "{dsn} looks like a name from a wallet, but no tnsnames.ora was found. Fill in the wallet folder, or use a full "
-        "connect string such as dbhost:1521/servicename.",
+        "{dsn} looks like a name from a wallet, but no tnsnames.ora was found. Choose your wallet .zip under Wallet, or use "
+        "a full connect string such as dbhost:1521/servicename.",
     ),
     _Rule(
         (),
         ("ewallet.pem", "decrypt", "PEM lib", "wallet password"),
-        "The wallet could not be opened. If your wallet has a password, type it in Wallet password. Otherwise check that "
-        "the wallet folder holds the files you downloaded from the console (ewallet.pem and tnsnames.ora).",
+        "The wallet could not be opened. If your wallet has a password, type it in Wallet password (on Autonomous AI "
+        "Database, the password you chose when you downloaded the wallet). Otherwise download the wallet again and "
+        "choose that .zip.",
     ),
     _Rule(
         ("DPY-4011",),
         ("closed the connection",),
         "The database closed the connection straight away. On Autonomous AI Database this usually means it needs a wallet: "
-        "fill in the wallet folder, or allow TLS connections without a wallet in the database's network settings.",
+        "choose your wallet .zip under Wallet, or allow TLS connections without a wallet in the database's network settings.",
     ),
     _Rule(
         ("ORA-12541", "ORA-12170", "ORA-12535", "ORA-12543", "ORA-12545", "DPY-6005", "DPY-6000"),

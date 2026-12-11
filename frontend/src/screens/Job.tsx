@@ -6,6 +6,7 @@ import { api, ApiError, downloadBundle, followEvents } from "../lib/api";
 import { clockTime, countWord, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
+import { heldWallet, holdWallet, walletBase64, walletProblem } from "../lib/wallet";
 import { LoadGuide } from "../components/LoadGuide";
 import type { DbImportResult, Job, JobEvent, StepStatus } from "../lib/types";
 
@@ -262,7 +263,7 @@ export function Success({ job }: { job: Job }) {
       <PageHeader
         crumbs={["History", `${req.target_name} · Complete`]}
         title="Your model is ready for Oracle"
-        sub={`Converted in ${longDuration(secs)}. $Import it straight into your database below, or download it and follow the manual steps.`}
+        sub={`Converted in ${longDuration(secs)}. Import it straight into your database below, or download it and follow the manual steps.`}
         actions={<>
           <Button variant="secondary" onClick={() => navigate("/")}>Convert another</Button>
           {job.bundle_deleted
@@ -342,9 +343,11 @@ type ImportError = { message: string; technical?: string };
 function ImportPanel({ job }: { job: Job }) {
   const { settings, session, refreshJobs, refreshSettings } = useApp();
   const saved = settings.db_import;
-  const [conn, setConn] = useState({ dsn: saved.dsn, user: saved.user, wallet_dir: saved.wallet_dir });
+  const [conn, setConn] = useState({ dsn: saved.dsn, user: saved.user });
   const [password, setPassword] = useState("");
+  const [wallet, setWallet] = useState<File | null>(heldWallet);
   const [walletPw, setWalletPw] = useState("");
+  const [walletIssue, setWalletIssue] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DbImportResult | null>(null);
   const [error, setError] = useState<ImportError | null>(null);
@@ -356,12 +359,13 @@ function ImportPanel({ job }: { job: Job }) {
     setError(null);
     setResult(null);
     try {
-      const next = { dsn: conn.dsn.trim(), user: conn.user.trim(), wallet_dir: conn.wallet_dir.trim() };
-      if (next.dsn !== saved.dsn || next.user !== saved.user || next.wallet_dir !== saved.wallet_dir) {
-        await api.patchSettings({ db_import: next }); // remembered for next time; passwords never are
+      const next = { dsn: conn.dsn.trim(), user: conn.user.trim() };
+      if (next.dsn !== saved.dsn || next.user !== saved.user) {
+        await api.patchSettings({ db_import: next }); // remembered for next time; passwords and the wallet never are
         void refreshSettings();
       }
-      setResult(await api.importDb(job.id, password, walletPw || undefined));
+      const walletArg = wallet ? { zip: await walletBase64(wallet), password: walletPw || undefined } : undefined;
+      setResult(await api.importDb(job.id, password, walletArg));
       setPassword("");
       setWalletPw("");
       void refreshJobs();
@@ -375,6 +379,14 @@ function ImportPanel({ job }: { job: Job }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const pickWallet = (file: File | null) => {
+    const problem = file ? walletProblem(file) : null;
+    setWalletIssue(problem);
+    const keep = problem ? null : file;
+    setWallet(keep);
+    holdWallet(keep);
   };
 
   const field = (key: keyof typeof conn, label: string, placeholder: string, help: string, opt?: string) => (
@@ -405,16 +417,37 @@ function ImportPanel({ job }: { job: Job }) {
         {field("dsn", "Database", "mydb_low or dbhost:1521/FREEPDB1", "A name from your wallet's tnsnames.ora, or a connect string (host:port/service).")}
         {field("user", "Database user", "VECTOR_APP", "The schema that will own the model.")}
       </div>
-      {field("wallet_dir", "Wallet folder", "/wallet", "Only if your database needs a wallet. The folder as the container sees it; the README shows how to mount it.", "optional, inside the container")}
+      <div className="field">
+        <div className="field-label">Wallet <span className="opt">optional</span></div>
+        <div className="wallet-pick">
+          {wallet ? (
+            <>
+              <span className="inline-code">{wallet.name}</span>
+              <span className="muted">{Math.max(1, Math.round(wallet.size / 1024))} KB</span>
+              <Button small onClick={() => pickWallet(null)}>Remove</Button>
+            </>
+          ) : (
+            <input type="file" aria-label="Wallet" accept=".zip,application/zip" onChange={(e) => { pickWallet(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+          )}
+        </div>
+        {walletIssue && <div className="field-error" role="alert">{walletIssue}</div>}
+        <div className="field-help">
+          Only if your database needs one (Autonomous AI Database with mutual TLS). Choose the wallet .zip exactly as you downloaded it from the
+          database console. <strong>It stays in this browser tab:</strong> it is sent with each import, unpacked into memory on the ONNX Forge server for
+          that import only, and deleted as soon as the import finishes, whether it worked or not. It is never saved on the server. Reloading or
+          closing this tab forgets it.
+        </div>
+      </div>
       <div className="field-row">
         <div className="field">
           <div className="field-label">Database password</div>
           <div className="field-input"><input type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
         </div>
-        <div className="field">
+        {wallet && <div className="field">
           <div className="field-label">Wallet password <span className="opt">optional</span></div>
           <div className="field-input"><input type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => setWalletPw(e.target.value)} /></div>
-        </div>
+          <div className="field-help">If your wallet has one: on Autonomous AI Database, the password you chose when you downloaded it.</div>
+        </div>}
       </div>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <Button variant="primary" onClick={run} disabled={busy || blocked || !ready}>{busy ? "Importing…" : "Import into database"}</Button>

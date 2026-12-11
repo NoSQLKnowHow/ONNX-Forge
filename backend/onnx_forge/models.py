@@ -7,6 +7,10 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .names import LANG_RE, valid_model_id, valid_target_name
+from .wallet import WALLET_MAX_BYTES
+
+# Room for a wallet up to twice the accepted size, so an oversized one gets wallet.py's plain-English error.
+WALLET_B64_MAX = 4 * (2 * WALLET_MAX_BYTES // 3 + 1)
 
 MAX_SEQUENCE_LIMIT = 8192
 
@@ -69,6 +73,8 @@ class SettingsPatch(Strict):
 class ImportRequest(Strict):
     password: str = Field(min_length=1, max_length=256)
     wallet_password: str | None = Field(default=None, max_length=256)
+    # The wallet .zip, base64. Used for this import only and deleted afterwards; never saved (wallet.py).
+    wallet_zip: str | None = Field(default=None, max_length=WALLET_B64_MAX)
 
 
 class HFTestRequest(Strict):

@@ -16,9 +16,6 @@ services:
       - "127.0.0.1:7860:7860"
     volumes:
       - onnx-forge-data:/data
-      # Optional, only for database import. Mount a wallet read-only, then enter "/wallet" in the Database import tab.
-      # On Podman with SELinux (Oracle Linux, Fedora, RHEL) add :Z, for example ./wallet:/wallet:ro,Z
-      # - ./wallet:/wallet:ro
     environment:
       # Leave empty to get a random token, created once and kept in the data volume.
       # Print the sign-in link any time: podman (or docker) compose exec onnx-forge python -m onnx_forge link

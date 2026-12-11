@@ -75,12 +75,12 @@ export const api = {
   cancel: (id: string) => request<{ ok: boolean }>("POST", `/api/conversions/${id}/cancel`),
   remove: (id: string) => request<void>("DELETE", `/api/conversions/${id}`),
   ticket: (id: string) => request<{ ticket: string; expires_in: number }>("POST", `/api/conversions/${id}/download-ticket`),
-  importDb: (id: string, password: string, wallet_password?: string) =>
-    request<DbImportResult>(
-      "POST",
-      `/api/conversions/${id}/import`,
-      wallet_password ? { password, wallet_password } : { password },
-    ),
+  /** The wallet (base64 .zip) is used for this import only; the server deletes it as soon as the import ends. */
+  importDb: (id: string, password: string, wallet?: { zip: string; password?: string }) =>
+    request<DbImportResult>("POST", `/api/conversions/${id}/import`, {
+      password,
+      ...(wallet ? { wallet_zip: wallet.zip, ...(wallet.password ? { wallet_password: wallet.password } : {}) } : {}),
+    }),
 };
 
 /** Start a bundle download using a short-lived single-use ticket. */
