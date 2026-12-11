@@ -81,4 +81,9 @@ describe("login", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("That token was not accepted");
     expect(screen.getByRole("alert")).toHaveTextContent("The access token was not accepted.");
   });
+  it("shows the command that prints the sign-in link", () => {
+    render(<Login error={null} onSubmit={() => {}} />);
+    // The same command the server prints at startup (backend/onnx_forge/__main__.py, LINK_COMMAND).
+    expect(screen.getByText("podman compose exec onnx-forge python -m onnx_forge link")).toBeInTheDocument();
+  });
 });

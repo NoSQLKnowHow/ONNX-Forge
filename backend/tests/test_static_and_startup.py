@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import os
 import signal
+import stat
 import time
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from onnx_forge import __main__ as entry
 from onnx_forge.app import create_app
+from onnx_forge.config import MIN_TOKEN_LENGTH
 from onnx_forge.convert import events
 from onnx_forge.preconfigured import PreconfiguredCache
 
@@ -233,7 +236,7 @@ def set_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **env: str) -> None
 
 def test_main_prints_a_sign_in_link_and_listens_on_one_port(tmp_path, monkeypatch, capsys, started):
     set_env(monkeypatch, tmp_path, ONNX_FORGE_CONVERTER="mock", ONNX_FORGE_PORT="7999")
-    assert entry.main() == 0
+    assert entry.main([]) == 0
     out = capsys.readouterr().out
     assert "WARNING: mock converter" in out
     assert "http://127.0.0.1:7999/#token=" in out  # a generated token goes after #, so it never reaches the server
@@ -245,7 +248,7 @@ def test_main_prints_a_sign_in_link_and_listens_on_one_port(tmp_path, monkeypatc
 
 def test_main_does_not_print_a_token_it_was_given(tmp_path, monkeypatch, capsys, started):
     set_env(monkeypatch, tmp_path, ONNX_FORGE_TOKEN=TOKEN)
-    assert entry.main() == 0
+    assert entry.main([]) == 0
     out = capsys.readouterr().out
     assert TOKEN not in out and "#token=" not in out
     assert "taken from ONNX_FORGE_TOKEN" in out
@@ -253,7 +256,7 @@ def test_main_does_not_print_a_token_it_was_given(tmp_path, monkeypatch, capsys,
 
 def test_main_stops_with_status_2_on_bad_settings(tmp_path, monkeypatch, capsys, started):
     set_env(monkeypatch, tmp_path, ONNX_FORGE_PORT="not-a-port")
-    assert entry.main() == 2
+    assert entry.main([]) == 2
     assert capsys.readouterr().err.startswith("onnx-forge: ")
     assert started == []
 
@@ -264,6 +267,109 @@ def test_main_stops_with_status_2_as_root(tmp_path, monkeypatch, capsys, started
 
     monkeypatch.setattr(entry, "ensure_not_root", refuse)
     set_env(monkeypatch, tmp_path)
-    assert entry.main() == 2
+    assert entry.main([]) == 2
     assert "refuses to run as root" in capsys.readouterr().err
     assert started == []
+
+
+# ---------- the stored access token, `link` and `new-token` ----------
+
+
+@pytest.fixture
+def served_tokens(monkeypatch: pytest.MonkeyPatch, started: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Like `started`, but each run's "app" is the config the server would have been built with."""
+    monkeypatch.setattr(entry, "create_app", lambda config: config)
+    return started
+
+
+def link_in(out: str) -> str:
+    (line,) = [x for x in out.splitlines() if "#token=" in x]
+    return line.split("#token=", 1)[1].strip()
+
+
+def test_the_token_is_stored_privately_and_survives_a_restart(tmp_path, monkeypatch, capsys, served_tokens):
+    set_env(monkeypatch, tmp_path)
+    assert entry.main([]) == 0
+    first = link_in(capsys.readouterr().out)
+    stored = tmp_path / "data" / entry.SIGN_IN_FILE
+    assert stat.S_IMODE(stored.stat().st_mode) == 0o600
+    assert json.loads(stored.read_text())["token"] == first
+    assert len(first) >= MIN_TOKEN_LENGTH
+
+    assert entry.main([]) == 0  # a restart keeps the same link
+    assert link_in(capsys.readouterr().out) == first
+    assert [run["app"].token for run in served_tokens] == [first, first]
+
+
+def test_link_prints_the_current_link_without_starting_the_server(tmp_path, monkeypatch, capsys, started):
+    set_env(monkeypatch, tmp_path, ONNX_FORGE_PORT="7999")
+    assert entry.main([]) == 0
+    server_token = link_in(capsys.readouterr().out)
+    assert entry.main(["link"]) == 0
+    out = capsys.readouterr().out
+    assert f"http://127.0.0.1:7999/#token={server_token}" in out
+    assert "python -m onnx_forge link" in out  # the log says how to get the link again
+    assert len(started) == 1  # only the first call started a server
+
+
+def test_link_before_the_first_start_creates_the_token_the_server_then_uses(tmp_path, monkeypatch, capsys, served_tokens):
+    set_env(monkeypatch, tmp_path)
+    assert entry.main(["link"]) == 0
+    token = link_in(capsys.readouterr().out)
+    assert served_tokens == []
+    assert entry.main([]) == 0
+    assert served_tokens[0]["app"].token == token
+
+
+def test_new_token_replaces_the_stored_one(tmp_path, monkeypatch, capsys, started):
+    set_env(monkeypatch, tmp_path)
+    assert entry.main(["link"]) == 0
+    old = link_in(capsys.readouterr().out)
+    assert entry.main(["new-token"]) == 0
+    out = capsys.readouterr().out
+    new = link_in(out)
+    assert new != old and "Restart ONNX Forge" in out
+    assert entry.main(["link"]) == 0
+    assert link_in(capsys.readouterr().out) == new
+    assert started == []
+
+
+@pytest.mark.parametrize("content", ["", "not json", "[]", '{"token": "short"}', '{"other": 1}'])
+def test_a_damaged_token_file_is_replaced(tmp_path, monkeypatch, capsys, started, content):
+    set_env(monkeypatch, tmp_path)
+    stored = tmp_path / "data" / entry.SIGN_IN_FILE
+    stored.parent.mkdir(parents=True)
+    stored.write_text(content)
+    assert entry.main(["link"]) == 0
+    token = link_in(capsys.readouterr().out)
+    assert len(token) >= MIN_TOKEN_LENGTH
+    assert json.loads(stored.read_text())["token"] == token
+
+
+def test_an_environment_token_wins_and_nothing_is_stored(tmp_path, monkeypatch, capsys, started):
+    set_env(monkeypatch, tmp_path, ONNX_FORGE_TOKEN=TOKEN)
+    assert entry.main(["link"]) == 0
+    out = capsys.readouterr().out
+    assert TOKEN not in out and "taken from ONNX_FORGE_TOKEN" in out
+    assert entry.main(["new-token"]) == 2
+    assert "ONNX_FORGE_TOKEN" in capsys.readouterr().err
+    assert not (tmp_path / "data" / entry.SIGN_IN_FILE).exists()
+
+
+@pytest.mark.parametrize("argv", [["serve"], ["link", "extra"], ["--help"]])
+def test_unknown_arguments_stop_with_status_2(tmp_path, monkeypatch, capsys, started, argv):
+    set_env(monkeypatch, tmp_path)
+    assert entry.main(argv) == 2
+    assert "usage:" in capsys.readouterr().err
+    assert started == []
+    assert not (tmp_path / "data").exists()
+
+
+def test_the_helpers_refuse_root_too(tmp_path, monkeypatch, capsys, started):
+    def refuse() -> None:
+        raise entry.RunningAsRoot("ONNX Forge refuses to run as root.")
+
+    monkeypatch.setattr(entry, "ensure_not_root", refuse)
+    set_env(monkeypatch, tmp_path)
+    assert entry.main(["link"]) == 2
+    assert not (tmp_path / "data").exists()  # a root-owned token file would lock the real app out
