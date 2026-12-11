@@ -19,6 +19,7 @@ PKG = Path(onnx_forge.__file__).parent
 REQUIRED = [
     "data/supported_tokenizers.json",
     "data/featured_models.json",
+    "data/transformers_model_types.json",
     "templates/README.md.tmpl",
 ]
 

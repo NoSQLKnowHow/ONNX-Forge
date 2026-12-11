@@ -39,6 +39,15 @@ jobs:
         run: bandit -q -r onnx_forge -c pyproject.toml
       - name: Dependency audit (pip-audit)
         run: pip-audit -r requirements.txt
+      # Only read as a zip by scripts/refresh-model-types.py (never installed), so its committed list can be checked.
+      # The hash is the wheel's for the version in requirements-oml4py.txt: update both together, or this step fails.
+      - name: Fetch the transformers wheel that OML4Py pins
+        env:
+          TRANSFORMERS_WHEEL_SHA256: 1697af6addfb6ddbce9618b763f4b52d5a756f6da4899ffd1b4febf58b779248  # pragma: allowlist secret
+        run: |
+          echo "$(grep '^transformers==' requirements-oml4py.txt) --hash=sha256:$TRANSFORMERS_WHEEL_SHA256" > "$RUNNER_TEMP/transformers.txt"
+          pip download -q --no-deps --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/transformers.txt" -d "$RUNNER_TEMP/transformers"
+          echo "ONNX_FORGE_TRANSFORMERS_WHEEL=$(ls "$RUNNER_TEMP"/transformers/transformers-*.whl)" >> "$GITHUB_ENV"
       - name: Tests, with coverage
         run: |
           pytest --cov --cov-report=term

@@ -21,7 +21,7 @@ from . import SOURCE_URL, __version__
 from .checked_store import CheckedModels
 from .config import RETENTION_COUNT, AppConfig
 from .db_errors import explain as explain_db_error
-from .eligibility import HFLike, TokenizerRules, evaluate
+from .eligibility import HFLike, ModelTypes, TokenizerRules, evaluate
 from .errors import ApiError, install_error_handlers
 from .hf import HFClient, HFError
 from .importer import DbImportError, import_to_database
@@ -47,6 +47,7 @@ def _default_hf_factory(settings: dict[str, Any]) -> HFClient:
 def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAPI:
     config.ensure_dirs()
     rules = TokenizerRules.load()
+    model_types = ModelTypes.load()  # fail at startup, not at the first check, if the file is broken
     settings = SettingsService(config)
     jobs = JobManager(config)
     preconfigured = PreconfiguredCache(config)
@@ -86,7 +87,7 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
 
     async def _evaluate(model_id: str) -> dict[str, Any]:
         async with hf_session(settings.raw()) as client:
-            report = await evaluate(model_id, client, rules)
+            report = await evaluate(model_id, client, rules, model_types)
         report["preconfigured"] = preconfigured.is_preconfigured(model_id)
         checked.remember(report)
         return report
