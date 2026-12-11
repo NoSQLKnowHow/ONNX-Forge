@@ -29,7 +29,6 @@ export function SettingsScreen() {
   const [proxy, setProxy] = useState(settings.proxy_url);
   const [token, setToken] = useState("");
   const [db, setDb] = useState({ dsn: settings.db_import.dsn, user: settings.db_import.user, wallet_dir: settings.db_import.wallet_dir });
-  const refs = useRef<Record<string, HTMLElement | null>>({});
   const clickHold = useRef<number | undefined>(undefined);
   const [usage, setUsage] = useState<CacheUsage | null>(null);
   const [limit, setLimit] = useState(String(settings.cache_limit_gb));
@@ -66,7 +65,10 @@ export function SettingsScreen() {
       },
       { rootMargin: "-10% 0px -70% 0px" },
     );
-    Object.values(refs.current).forEach((el) => el && obs.observe(el));
+    for (const [id] of SECTIONS) {
+      const el = document.getElementById(`sec-${id}`);
+      if (el) obs.observe(el);
+    }
     const onScroll = () => (hold.current !== undefined ? holdUntilSettled(hold) : pick());
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
@@ -103,10 +105,9 @@ export function SettingsScreen() {
   const go = (id: string) => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     holdUntilSettled(clickHold);
-    refs.current[id]?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     setActive(id);
   };
-  const reg = (id: string) => (el: HTMLElement | null) => { refs.current[id] = el; };
 
   const testHf = async () => {
     setMsg(null);
@@ -132,7 +133,7 @@ export function SettingsScreen() {
             ))}
           </nav>
           <div className="content">
-            <div className="section" id="sec-general" ref={reg("general")}>
+            <div className="section" id="sec-general">
               <div className="section-h">General</div>
               <div className="field">
                 <div className="field-label">
@@ -150,7 +151,7 @@ export function SettingsScreen() {
               <div className="field-help" style={{ marginTop: 16 }}>The {countWord(session.retention_count)} newest bundles are kept on disk. This is fixed in this version.</div>
             </div>
 
-            <div className="section" id="sec-storage" ref={reg("storage")}>
+            <div className="section" id="sec-storage">
               <div className="section-h">Storage</div>
               <div className="field">
                 <div className="field-label">
@@ -186,7 +187,7 @@ export function SettingsScreen() {
               </div>
             </div>
 
-            <div className="section" id="sec-network" ref={reg("network")}>
+            <div className="section" id="sec-network">
               <div className="section-h">Network</div>
               <div className="field">
                 <div className="field-label">
@@ -203,7 +204,7 @@ export function SettingsScreen() {
               </div>
             </div>
 
-            <div className="section" id="sec-huggingface" ref={reg("huggingface")}>
+            <div className="section" id="sec-huggingface">
               <div className="section-h">Hugging Face</div>
               <div className="field">
                 <div className="field-label">
@@ -225,7 +226,7 @@ export function SettingsScreen() {
               </div>
             </div>
 
-            <div className="section" id="sec-database" ref={reg("database")}>
+            <div className="section" id="sec-database">
               <div className="section-h">Database import</div>
               <div className="field">
                 <div className="toggle-field">
@@ -267,7 +268,7 @@ export function SettingsScreen() {
               )}
             </div>
 
-            <div className="section" id="sec-about" ref={reg("about")}>
+            <div className="section" id="sec-about">
               <div className="section-h">About</div>
               <div className="context-band" style={{ marginBottom: 14 }}>
                 <OracleO className="about-o" />
