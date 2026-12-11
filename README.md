@@ -20,82 +20,28 @@ OML4Py ONNX pipeline. A React web app in one container, with a JSON API behind i
 
 ## Run it
 
-**Docker or Podman, your choice.** Everything in this README works with either one. Podman is a drop-in replacement: swap
-`docker` for `podman` in any command, and `docker compose` for `podman compose`. Rootless Podman works and is a good choice on a
-shared machine. Compose is the easiest route, so it comes first.
+ONNX Forge runs as one container, with **Docker or Podman**: pick one. Either way you need a Linux x86_64 machine and
+**Oracle's OML4Py client zip**, a one-time download. The full procedure, with what to install, is in
+[Deploy and test the proof of concept](#deploy-and-test-the-proof-of-concept) below:
 
-You need Docker or Podman, and **Oracle's OML4Py client zip** (a one-time download). Get the code first:
+1. [Before you start](#before-you-start-docker-and-podman): get the code and download Oracle's client (same for both).
+2. Then **one** of:
+   - [Deploy with Docker](#deploy-with-docker)
+   - [Deploy with Podman](#deploy-with-podman) (Oracle's own container tool, and the route verified on Oracle Linux)
+3. [Test it](#test-it-docker-and-podman) in the browser (same for both).
 
-```bash
-git clone https://github.com/NoSQLKnowHow/ONNX-Forge.git
-cd ONNX-Forge
-```
-
-Then download Oracle's client and put it in the `vendor/` folder, **without unzipping it** (the build does that). Full steps are in
-[`vendor/README.md`](vendor/README.md) and in [Download Oracle's OML4Py client](#download-oracles-oml4py-client-once) below. The short version: open
-[Oracle's OML4Py downloads page](https://www.oracle.com/technetwork/database/database-technologies/python/machine-learning-for-python/downloads/index.html),
-accept the license, and download **Oracle Machine Learning for Python Client Install for Oracle AI Database on Linux 64 bit**
-(`oml4py-client-linux-x86_64-2.1.1.zip`).
-
-### With Compose (recommended)
-
-The repository includes [`docker-compose.yml`](docker-compose.yml). It builds the image, publishes the port on your machine's loopback only,
-creates a persistent data volume, and applies the security hardening for you.
-
-| | Docker | Podman |
-|---|---|---|
-| Build and start | `docker compose up -d --build onnx-forge` | `podman compose up -d --build onnx-forge` |
-| Show the link with your access token | `docker compose logs onnx-forge` | `podman compose logs onnx-forge` |
-| Stop | `docker compose stop` | `podman compose stop` |
-| Start again | `docker compose start` | `podman compose start` |
-| Remove the container (data is kept) | `docker compose down` | `podman compose down` |
-| Remove the container **and all data** | `docker compose down -v` | `podman compose down -v` |
-
-Open the `http://127.0.0.1:7860/#token=...` link from the logs. The token after the `#` is your password; your browser never sends
-it to the server. Set your own with `ONNX_FORGE_TOKEN=<24+ characters> docker compose up -d`, or put it in a `.env` file next to
-`docker-compose.yml`.
-
-`podman compose` only wraps a compose provider, so one must be installed. On Oracle Linux the dependable way is pip, which needs no
-extra repositories and no root access to the machine's package set:
-
-```bash
-sudo dnf install -y python3-pip            # only if pip is missing
-python3 -m pip install --user podman-compose
-export PATH="$HOME/.local/bin:$PATH"       # if the command is not found afterwards
-podman-compose --version
-```
-
-You can then run `podman-compose ...` directly, or `podman compose ...`, which calls it. `podman-compose` drives the `podman`
-command itself, so it needs no background service or socket. Its volume is named after the project (`onnx-forge_onnx-forge-data`),
-so data from an earlier plain `podman run` stays in that container's separate `onnx-forge-data` volume. If a container named
-`onnx-forge` already exists from a `podman run`, remove it first (`podman rm -f onnx-forge`).
-
-### Without Compose
-
-```bash
-docker build -t onnx-forge .
-docker run -d --name onnx-forge \
-  -p 127.0.0.1:7860:7860 \
-  -v onnx-forge-data:/data \
-  --cap-drop ALL --security-opt no-new-privileges:true \
-  --read-only --tmpfs /tmp:size=1g,mode=1777 \
-  onnx-forge
-docker logs onnx-forge
-```
-
-For Podman, run exactly the same commands with `podman` in place of `docker`. Always publish the port on **loopback only**
-(`127.0.0.1:`), never as a bare `7860:7860`. Apple Silicon needs `--platform linux/amd64` (Oracle's client is x86_64 only).
-
-### Try the interface without Oracle's client
-
-`ONNX_FORGE_CONVERTER=mock` swaps OML4Py for a placeholder converter. The whole UI and API work, but the bundle it makes is
-**not a real model**, every screen and file says so, and database import refuses it. No Oracle file is needed.
+Already set up? Build and start from the `ONNX-Forge` folder, then open the `http://127.0.0.1:7860/#token=...` link from the log:
 
 | Docker | Podman |
 |---|---|
-| `docker compose --profile mock up --build onnx-forge-mock` | `podman compose --profile mock up --build onnx-forge-mock` |
+| `docker compose up -d --build onnx-forge` | `podman compose up -d --build onnx-forge` |
+| `docker compose logs onnx-forge` | `podman compose logs onnx-forge` |
 
-Without Compose: `docker build --build-arg ONNX_FORGE_CONVERTER=mock -t onnx-forge:mock .`. (Stop the real service first; both use port 7860.)
+The token after the `#` is your password; your browser never sends it to the server. Every other command (stop, restart,
+update, remove) is in the command table at the end of your tool's section.
+
+**Just want to look around?** Step 2 of either section starts a placeholder converter that needs no Oracle file. The whole UI
+and API work, but what it makes is **not a real model**: every screen and file says so, and database import refuses it.
 
 ## Deploy and test the proof of concept
 
