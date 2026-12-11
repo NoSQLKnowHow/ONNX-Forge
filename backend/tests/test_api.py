@@ -389,6 +389,28 @@ def test_a_job_that_runs_too_long_is_stopped_and_says_why(tmp_path):
         assert c.post("/api/conversions", json=convert_body()).status_code == 202  # the queue is free again
 
 
+def test_a_relative_data_dir_still_converts(tmp_path, monkeypatch):
+    """The README's local run uses ONNX_FORGE_DATA_DIR=./data. The converter runs in each job's own folder, so the
+    data folder must be absolute by then, or the worker cannot find its request.json and every conversion fails."""
+    from fastapi.testclient import TestClient
+
+    from onnx_forge.app import create_app
+
+    from .conftest import TOKEN, make_config
+
+    monkeypatch.chdir(tmp_path)
+    cfg = make_config(tmp_path, ONNX_FORGE_DATA_DIR="./data")
+    assert cfg.data_dir == tmp_path / "data"
+    with TestClient(
+        create_app(cfg, hf_factory=lambda _s: FakeHF(REPOS)),
+        base_url="http://localhost",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    ) as c:
+        job = c.post("/api/conversions", json=convert_body()).json()
+        done = wait_for(c, job["id"], {"cancelled", "failed", "completed"}, timeout=30)
+        assert done["status"] == "completed", done.get("error")
+
+
 def test_timeout_message_reads_well():
     from onnx_forge.jobs import timeout_message
 
