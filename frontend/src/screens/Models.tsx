@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { compactNumber, formatBytes, isModelId } from "../lib/format";
 import { useRouter } from "../lib/router";
 import type { FeaturedModel, Report } from "../lib/types";
+import { CustomCodeFiles, CustomCodeMoreInfo } from "../components/CustomCode";
 
 function activate(e: KeyboardEvent, fn: () => void) {
   if (e.key === "Enter" || e.key === " ") {
@@ -198,6 +199,13 @@ function Detail({ report, onConfigure }: { report: Report; onConfigure: () => vo
                   <>
                     {" "}
                     <a href={c.link_url} target="_blank" rel="noopener noreferrer">{c.link_text}</a>
+                  </>
+                )}
+                {c.key === "custom_code" && (
+                  <>
+                    {" "}
+                    <CustomCodeMoreInfo />
+                    <CustomCodeFiles files={report.custom_code ?? []} />
                   </>
                 )}
               </div>

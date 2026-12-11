@@ -7,6 +7,7 @@ import * as docs from "../lib/docs";
 import { countWord, formatBytes, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
 import { useRouter } from "../lib/router";
 import type { ConversionRequest } from "../lib/types";
+import { CustomCodeFiles, CustomCodeMoreInfo, WHAT_IT_CAN_REACH, WHERE_IT_RUNS } from "../components/CustomCode";
 
 const METRICS = ["COSINE", "DOT", "EUCLIDEAN", "EUCLIDEAN_SQUARED", "MANHATTAN"];
 
@@ -116,16 +117,28 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
           <div className="content">
             {report.requires_opt_in && (
               <div className="section">
-                <Callout kind="warn" title="This model runs custom code">
-                  Its repository ships Python code that would run inside this container during conversion. It runs as the unprivileged app user with no extra
-                  capabilities, but it is not sandboxed: it can read files that user can read and make network calls. Review the code first:{" "}
-                  <a href={`https://huggingface.co/${report.model_id}/tree/${report.revision}`} target="_blank" rel="noopener noreferrer">
-                    files at revision {report.revision.slice(0, 10)}
-                  </a>.
+                <Callout kind="warn" title="This model runs custom Python code">
+                  <div className="co-p">
+                    It isn't part of the standard Hugging Face libraries: the model's authors wrote it to describe the model's design, and the converter
+                    needs it to load the model and turn it into ONNX. <CustomCodeMoreInfo />
+                  </div>
+                  <p><b>Where it runs.</b> {WHERE_IT_RUNS}</p>
+                  <p><b>What it can reach.</b> {WHAT_IT_CAN_REACH}</p>
+                  <p><b>Review these files before you allow it:</b></p>
+                  {report.custom_code && report.custom_code.length > 0 ? (
+                    <CustomCodeFiles files={report.custom_code} />
+                  ) : (
+                    <p>
+                      <a href={`https://huggingface.co/${report.model_id}/tree/${report.revision}`} target="_blank" rel="noopener noreferrer">
+                        The model's files at revision {report.revision.slice(0, 10)}
+                      </a>{" "}
+                      (check the model again to list the exact code files).
+                    </p>
+                  )}
                 </Callout>
                 <label className="check-row">
                   <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
-                  <span>I reviewed the code and allow it to run for this conversion only.</span>
+                  <span>I reviewed the code listed above and allow it to run in the ONNX Forge container for this conversion only.</span>
                 </label>
               </div>
             )}

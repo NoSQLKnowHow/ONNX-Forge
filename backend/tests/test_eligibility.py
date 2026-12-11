@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from onnx_forge.eligibility import TokenizerRules, detect_tokenizer, evaluate
+from onnx_forge.eligibility import TokenizerRules, custom_code_files, detect_tokenizer, evaluate
 from onnx_forge.hf import HFError
 
 from .conftest import MB, REPOS, FakeHF, make_repo
@@ -262,3 +262,62 @@ def test_when_several_fetches_fail_the_first_file_in_order_is_reported():
     with pytest.raises(HFError, match="config failed"):
         asyncio.run(evaluate("x/y", hf, RULES))
     assert hf.in_flight == 0  # nothing left running after the error
+
+
+NOMIC_MAP = {
+    "AutoConfig": "nomic-ai/nomic-bert-2048--configuration_hf_nomic_bert.NomicBertConfig",
+    "AutoModel": "nomic-ai/nomic-bert-2048--modeling_hf_nomic_bert.NomicBertModel",
+    "AutoModelForMaskedLM": "nomic-ai/nomic-bert-2048--modeling_hf_nomic_bert.NomicBertForPreTraining",
+}
+
+
+def test_code_from_another_model_is_listed_and_marked():
+    """nomic-embed-text-v1.5's real auto_map: no code of its own, all of it from nomic-bert-2048."""
+    files = custom_code_files("nomic-ai/nomic-embed-text-v1.5", "e" * 40, {"auto_map": NOMIC_MAP}, {})
+    assert [(f["model"], f["file"], f["this_model"]) for f in files] == [
+        ("nomic-ai/nomic-bert-2048", "configuration_hf_nomic_bert.py", False),
+        ("nomic-ai/nomic-bert-2048", "modeling_hf_nomic_bert.py", False),
+    ]
+    modeling = files[1]
+    assert modeling["classes"] == ["NomicBertModel", "NomicBertForPreTraining"]
+    assert modeling["url"] == "https://huggingface.co/nomic-ai/nomic-bert-2048/blob/main/modeling_hf_nomic_bert.py"
+    assert "network's layers" in modeling["roles"][0]
+    assert "settings" in files[0]["roles"][0]
+
+
+def test_code_in_the_model_itself_links_to_the_checked_revision():
+    files = custom_code_files(
+        "x/y", "a" * 40, {"auto_map": {"AutoModel": "modeling.M"}}, {"auto_map": {"AutoTokenizer": ["tok.T", None]}}
+    )
+    rev = "a" * 40
+    assert [(f["file"], f["this_model"], f["revision"]) for f in files] == [("modeling.py", True, rev), ("tok.py", True, rev)]
+    assert files[0]["url"] == f"https://huggingface.co/x/y/blob/{rev}/modeling.py"
+    # The history shows changes made after the check too: conversion fetches the latest version.
+    assert files[0]["history_url"] == "https://huggingface.co/x/y/commits/main/modeling.py"
+    assert "tokens" in files[1]["roles"][0]
+
+
+@pytest.mark.parametrize(
+    "ref",
+    ["noclass", "../evil.Cls", "bad repo--mod.Cls", "mod.sub.Cls", 42, None],
+)
+def test_malformed_auto_map_entries_are_skipped(ref):
+    assert custom_code_files("x/y", "a" * 40, {"auto_map": {"AutoModel": ref}}) == []
+
+
+def test_report_lists_the_code_and_says_where_it_runs():
+    repos = {"x/y": make_repo(files=["config.json", "tokenizer_config.json", "vocab.txt", "modules.json", "helpers.py"])}
+    repos["x/y"]["files"]["config.json"]["auto_map"] = {"AutoModel": "o/m--modeling.M", "AutoConfig": "configuration.C"}
+    r = asyncio.run(evaluate("x/y", FakeHF(repos), RULES))
+    check = next(c for c in r["checks"] if c["key"] == "custom_code")
+    assert "repository" not in check["detail"]
+    assert "ONNX Forge container" in check["detail"] and "never runs in your browser or in the Oracle database" in check["detail"]
+    assert "fetches the code at its latest version" in check["detail"]
+    assert "comes from another model (o/m)" in check["detail"]
+    listed = [(f["model"], f["file"]) for f in r["custom_code"]]
+    assert listed == [("x/y", "configuration.py"), ("x/y", "helpers.py"), ("o/m", "modeling.py")]
+    assert r["custom_code"][1]["classes"] == []
+
+
+def test_report_without_custom_code_has_an_empty_list():
+    assert run("BAAI/bge-base-en-v1.5")["custom_code"] == []
