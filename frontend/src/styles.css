@@ -956,6 +956,9 @@ details.disclosure .disc-body { margin-top: 14px; }
 .copy-btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .note-block.scroll { max-height: 340px; overflow: auto; }
 .inline-code { font-family: var(--mono); font-size: 11px; background: var(--surface-soft); padding: 1px 5px; border-radius: 3px; color: var(--text); }
+.login-help { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+.login-help p { margin: 0 0 8px; }
+.login-cmd { display: block; font-family: var(--mono); font-size: 12px; background: var(--surface-soft); color: var(--text); padding: 8px 10px; border-radius: 4px; margin: 0 0 8px; overflow-wrap: anywhere; user-select: all; }
 .link-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
 .tr.body .cell .btn { max-width: 100%; }
 .dbox + .dbox { margin-top: 0; }

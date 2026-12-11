@@ -220,7 +220,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 ### 9.2 Controls (access token, Origin/Host checks, headers and CSP are confirmed [Decision D16]; the rest are proposals)
 
 - App binds `0.0.0.0` inside the container (required for Docker port publishing), and the documented run command publishes `127.0.0.1:7860:7860` only.
-- A random access token is generated at startup (or set via env var) and printed in the container logs. Every API call and the SSE stream require it. Token compared in constant time.
+- A random access token is generated on first start (or set via env var), kept in the data volume (`/data/access-token.json`, mode 0600) so the sign-in link survives restarts, and printed in the container logs and by `python -m onnx_forge link`. Every API call and the SSE stream require it. Token compared in constant time.
 - Origin and Host checks on state-changing requests. Strict security headers and a Content Security Policy. No inline scripts.
 - Strict validation of the HF id and target name. Download endpoint serves only files recorded in the job store. No path built from user input.
 - HF token and proxy settings stored on the `/data` volume. Masked in API responses. Never logged.

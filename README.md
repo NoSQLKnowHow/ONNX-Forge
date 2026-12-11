@@ -30,14 +30,15 @@ ONNX Forge runs as one container, with **Docker or Podman**: pick one. Either wa
    - [Deploy with Podman](#deploy-with-podman) (Oracle's own container tool, and the route verified on Oracle Linux)
 3. [Test it](#test-it-docker-and-podman) in the browser (same for both).
 
-Already set up? Build and start from the `ONNX-Forge` folder, then open the `http://127.0.0.1:7860/#token=...` link from the log:
+Already set up? Build and start from the `ONNX-Forge` folder, then print the sign-in link and open it in your browser:
 
 | Docker | Podman |
 |---|---|
 | `docker compose up -d --build onnx-forge` | `podman compose up -d --build onnx-forge` |
-| `docker compose logs onnx-forge` | `podman compose logs onnx-forge` |
+| `docker compose exec onnx-forge python -m onnx_forge link` | `podman compose exec onnx-forge python -m onnx_forge link` |
 
-The token after the `#` is your password; your browser never sends it to the server. Every other command (stop, restart,
+The link stays the same across restarts and rebuilds. The token after the `#` is your password; your browser never sends
+it to the server. Every other command (stop, restart,
 update, remove) is in the command table at the end of your tool's section.
 
 **Just want to look around?** Step 2 of either section starts a placeholder converter that needs no Oracle file. The whole UI
@@ -158,7 +159,8 @@ services:
       # On Podman with SELinux (Oracle Linux, Fedora, RHEL) add :Z, for example ./wallet:/wallet:ro,Z
       # - ./wallet:/wallet:ro
     environment:
-      # Leave empty to get a random token printed in the container log at startup.
+      # Leave empty to get a random token, created once and kept in the data volume.
+      # Print the sign-in link any time: podman (or docker) compose exec onnx-forge python -m onnx_forge link
       ONNX_FORGE_TOKEN: ${ONNX_FORGE_TOKEN:-}
       # Optional proxy for Hugging Face traffic:
       # HTTPS_PROXY: http://proxy.example.com:3128
@@ -304,9 +306,13 @@ docker compose logs onnx-forge
 (Naming the `onnx-forge` service is deliberate: a compose tool that ignores profiles would otherwise also start the
 placeholder service, which uses the same port.)
 
-Expected: the log prints `ONNX Forge 0.1.0 (converter: oml)` and a link like `http://127.0.0.1:7860/#token=...`. There must be
-**no** "mock converter" warning. Open the link in a browser. Keep it private: the token in it is the password. To choose your
-own token instead of a random one, put `ONNX_FORGE_TOKEN=<24 or more characters>` in a `.env` file next to `docker-compose.yml`.
+Expected: the log prints `ONNX Forge 0.1.0 (converter: oml)` and a sign-in link like `http://127.0.0.1:7860/#token=...`. There
+must be **no** "mock converter" warning. Open the link in a browser. Keep it private: the token in it is the password.
+
+**Lost the link?** Print it again at any time with **Show the sign-in link** from the command table below. It stays the same
+across restarts and rebuilds; it only changes if you delete the data volume or ask for a new token (**New access token** in the
+table). To choose your own token instead, put `ONNX_FORGE_TOKEN=<24 or more characters>` in a `.env` file next to
+`docker-compose.yml`.
 
 If the container exits immediately, the logs say why. Do not remove the `cap_drop` or `read_only` settings as a first reaction;
 note the message instead, because it tells us what the OML4Py client needs.
@@ -356,15 +362,17 @@ conversion has been checked this way end to end. Step 7 is the first real OML4Py
 
 | To do this | Run |
 |---|---|
-| Show the log and the current link | `docker compose logs onnx-forge` |
-| Restart (the token changes unless you set one) | `docker compose restart onnx-forge` |
+| Show the sign-in link | `docker compose exec onnx-forge python -m onnx_forge link` |
+| Show the log | `docker compose logs onnx-forge` |
+| Restart (the link stays the same) | `docker compose restart onnx-forge` |
 | Stop (data is kept) | `docker compose stop onnx-forge` |
-| Start again (then get the new link from the log) | `docker compose start onnx-forge` |
+| Start again | `docker compose start onnx-forge` |
 | Remove the container (history and bundles are kept in the volume) | `docker compose down` |
-| Remove the container **and delete all history and bundles** (cannot be undone) | `docker compose down -v` |
+| New access token (the old link stops working after the restart) | `docker compose exec onnx-forge python -m onnx_forge new-token`, then `docker compose restart onnx-forge` |
+| Remove the container **and delete all history, bundles and the access token** (cannot be undone) | `docker compose down -v` |
 | Update to the latest code | `git pull && docker compose up -d --build onnx-forge` |
 
-Without Compose: `docker logs onnx-forge`, `docker restart onnx-forge`, `docker stop onnx-forge`, `docker start onnx-forge`,
+Without Compose: `docker exec onnx-forge python -m onnx_forge link`, `docker logs onnx-forge`, `docker restart onnx-forge`, `docker stop onnx-forge`, `docker start onnx-forge`,
 `docker rm -f onnx-forge`, `docker volume rm onnx-forge-data` (deletes all data), and `git pull && docker build -t onnx-forge .`
 followed by the `run` command from step 4.
 
@@ -480,9 +488,13 @@ podman compose logs onnx-forge
 (Naming the `onnx-forge` service is deliberate: a compose tool that ignores profiles would otherwise also start the
 placeholder service, which uses the same port.)
 
-Expected: the log prints `ONNX Forge 0.1.0 (converter: oml)` and a link like `http://127.0.0.1:7860/#token=...`. There must be
-**no** "mock converter" warning. Open the link in a browser. Keep it private: the token in it is the password. To choose your
-own token instead of a random one, put `ONNX_FORGE_TOKEN=<24 or more characters>` in a `.env` file next to `docker-compose.yml`.
+Expected: the log prints `ONNX Forge 0.1.0 (converter: oml)` and a sign-in link like `http://127.0.0.1:7860/#token=...`. There
+must be **no** "mock converter" warning. Open the link in a browser. Keep it private: the token in it is the password.
+
+**Lost the link?** Print it again at any time with **Show the sign-in link** from the command table below. It stays the same
+across restarts and rebuilds; it only changes if you delete the data volume or ask for a new token (**New access token** in the
+table). To choose your own token instead, put `ONNX_FORGE_TOKEN=<24 or more characters>` in a `.env` file next to
+`docker-compose.yml`.
 
 If the container exits immediately, the logs say why. Do not remove the `cap_drop` or `read_only` settings as a first reaction;
 note the message instead, because it tells us what the OML4Py client needs.
@@ -532,15 +544,17 @@ conversion has been checked this way end to end. Step 7 is the first real OML4Py
 
 | To do this | Run |
 |---|---|
-| Show the log and the current link | `podman compose logs onnx-forge` |
-| Restart (the token changes unless you set one) | `podman compose restart onnx-forge` |
+| Show the sign-in link | `podman compose exec onnx-forge python -m onnx_forge link` |
+| Show the log | `podman compose logs onnx-forge` |
+| Restart (the link stays the same) | `podman compose restart onnx-forge` |
 | Stop (data is kept) | `podman compose stop onnx-forge` |
-| Start again (then get the new link from the log) | `podman compose start onnx-forge` |
+| Start again | `podman compose start onnx-forge` |
 | Remove the container (history and bundles are kept in the volume) | `podman compose down` |
-| Remove the container **and delete all history and bundles** (cannot be undone) | `podman compose down -v` |
+| New access token (the old link stops working after the restart) | `podman compose exec onnx-forge python -m onnx_forge new-token`, then `podman compose restart onnx-forge` |
+| Remove the container **and delete all history, bundles and the access token** (cannot be undone) | `podman compose down -v` |
 | Update to the latest code | `git pull && podman compose up -d --build onnx-forge` |
 
-Without Compose: `podman logs onnx-forge`, `podman restart onnx-forge`, `podman stop onnx-forge`, `podman start onnx-forge`,
+Without Compose: `podman exec onnx-forge python -m onnx_forge link`, `podman logs onnx-forge`, `podman restart onnx-forge`, `podman stop onnx-forge`, `podman start onnx-forge`,
 `podman rm -f onnx-forge`, `podman volume rm onnx-forge-data` (deletes all data), and `git pull && podman build -t onnx-forge .`
 followed by the `run` command from step 4.
 
@@ -659,7 +673,7 @@ not, the difference between the two outputs is what to investigate.
 |---|---|
 | Start a second conversion while one is running | The start is refused with "A conversion is already running". |
 | Start one, then press **Cancel** on the progress screen | It stops within a few seconds and shows **Cancelled**. No bundle, no leftover files. |
-| Restart it (**Restart** in your command table), then open the new link from the log | **History** still lists your conversions (the token changes on each restart unless you set `ONNX_FORGE_TOKEN`). |
+| Restart it (**Restart** in your command table), then reload the page | You are still signed in with the same link, and **History** still lists your conversions. |
 | Convert six models in total | Only the five newest bundles stay on disk; the oldest row shows **Evicted** but keeps its log. |
 | Settings, press **Dark** | The whole interface switches and the choice survives a reload. |
 
@@ -680,8 +694,8 @@ If you import over an existing model, the old one is kept under an `ONNX_BACKUP_
 For anything that did not match, send:
 
 1. The step number and what you saw.
-2. The container log (**Show the log** in your command table). It contains no passwords; the token is only in the first lines,
-   so remove that line.
+2. The container log (**Show the log** in your command table). Remove the line with `#token=` first: that token is the
+   password. Nothing else in the log is secret.
 3. For a failed conversion, the error and log lines from **History**.
 4. The output of **Show what OML4Py accepts** from your command table. It shows what OML4Py really accepts and lets the
    tokenizer table and form options be checked against facts instead of assumptions.
@@ -701,7 +715,7 @@ Problems specific to Podman are listed at the end of [Deploy with Podman](#podma
 | Build fails at `pip install` | The base image may point pip at an Oracle-internal index. The Dockerfile already passes `https://pypi.org/simple`; behind a proxy, add `--build-arg PIP_INDEX_URL=<your mirror>` and set `HTTPS_PROXY`. Send the error otherwise. |
 | Build fails at `groupadd` or `useradd` | The base image lacks them. Send the error; the user-creation step needs adapting to that image. |
 | Container exits at once | Read its log (**Show the log** in your command table). A line saying "refuses to run as root" means something forced `--user 0`; remove it. |
-| The browser shows the login screen | The token changed (each start without `ONNX_FORGE_TOKEN` makes a new one). Use the newest link from the container log. |
+| The browser shows the login screen | The tab was closed (the token lives only in the tab), or the token was replaced. Run **Show the sign-in link** from your command table and open the link it prints. |
 | "Unexpected Host header" | You reached it through a different host name. Add it (`-e ONNX_FORGE_ALLOWED_HOSTS=<name>`, or an `ONNX_FORGE_ALLOWED_HOSTS` entry under `environment:` in `docker-compose.yml`) or use an SSH tunnel to `127.0.0.1`. |
 | Port 7860 is already in use | Publish another host port, for example `-p 127.0.0.1:7861:7860` (in `docker-compose.yml`, change the `ports:` line to `"127.0.0.1:7861:7860"`), and change the port in the link. If it is the placeholder service from step 2, remove it first (step 2 shows the `down` command). |
 | "Could not reach Hugging Face" | The machine needs outbound HTTPS. Behind a proxy, set it in Settings, or add `HTTPS_PROXY: http://proxy:3128` under `environment:` in `docker-compose.yml` (or `-e HTTPS_PROXY=...` to the `run` command). |
@@ -735,7 +749,7 @@ the five newest bundles are kept.
 
 | Environment variable | Default | Meaning |
 |---|---|---|
-| `ONNX_FORGE_TOKEN` | random each start | Access token (24+ characters). Unset means a random one is printed in the log. |
+| `ONNX_FORGE_TOKEN` | random, kept in the data volume | Access token (24+ characters). Unset means one is generated on first start, stored in `/data/access-token.json` (readable only by the app's user) and reused; `python -m onnx_forge link` prints the sign-in link. |
 | `ONNX_FORGE_CONVERTER` | `oml` | `oml` (real OML4Py) or `mock` (placeholder, for trying the UI). |
 | `ONNX_FORGE_PORT` | `7860` | The single listening port. |
 | `ONNX_FORGE_HOST` | `127.0.0.1` (`0.0.0.0` in the image) | Bind address inside the container. |

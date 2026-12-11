@@ -19,10 +19,17 @@ export function Login({ error, onSubmit }: { error: LoginError | null; onSubmit:
         <div className="strip" />
         <div className="login-body">
           <div className="login-brand"><OracleO /><span>ONNX Forge</span></div>
-          <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 16 }}>
-            Paste the access token to continue. It is printed in the container's log when ONNX Forge starts, as part of the link it shows
-            (the part after <span className="inline-code">#token=</span>).
-          </p>
+          <div className="login-help">
+            <p>
+              Open the sign-in link ONNX Forge gives you, or paste its access token below (the part after{" "}
+              <span className="inline-code">#token=</span>). To show the link, run this in the <b>ONNX-Forge</b> folder on the machine
+              where it runs:
+            </p>
+            <code className="login-cmd">podman compose exec onnx-forge python -m onnx_forge link</code>
+            <p>
+              With Docker, use <span className="inline-code">docker</span> in place of <span className="inline-code">podman</span>. The link stays the same across restarts.
+            </p>
+          </div>
           {error && <Callout kind="danger" title={error.title}>{error.message}</Callout>}
           <div className="field">
             <div className="field-label">Access token</div>

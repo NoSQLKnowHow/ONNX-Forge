@@ -20,7 +20,8 @@ services:
       # On Podman with SELinux (Oracle Linux, Fedora, RHEL) add :Z, for example ./wallet:/wallet:ro,Z
       # - ./wallet:/wallet:ro
     environment:
-      # Leave empty to get a random token printed in the container log at startup.
+      # Leave empty to get a random token, created once and kept in the data volume.
+      # Print the sign-in link any time: podman (or docker) compose exec onnx-forge python -m onnx_forge link
       ONNX_FORGE_TOKEN: ${ONNX_FORGE_TOKEN:-}
       # Optional proxy for Hugging Face traffic:
       # HTTPS_PROXY: http://proxy.example.com:3128
