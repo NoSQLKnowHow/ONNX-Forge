@@ -32,7 +32,7 @@ cd ONNX-Forge
 ```
 
 Then download Oracle's client and put it in the `vendor/` folder, **without unzipping it** (the build does that). Full steps are in
-[`vendor/README.md`](vendor/README.md) and in step 2 below. The short version: open
+[`vendor/README.md`](vendor/README.md) and in [Download Oracle's OML4Py client](#download-oracles-oml4py-client-once) below. The short version: open
 [Oracle's OML4Py downloads page](https://www.oracle.com/technetwork/database/database-technologies/python/machine-learning-for-python/downloads/index.html),
 accept the license, and download **Oracle Machine Learning for Python Client Install for Oracle AI Database on Linux 64 bit**
 (`oml4py-client-linux-x86_64-2.1.1.zip`).
@@ -99,46 +99,56 @@ Without Compose: `docker build --build-arg ONNX_FORGE_CONVERTER=mock -t onnx-for
 
 ## Deploy and test the proof of concept
 
-This is the step-by-step procedure for standing the app up and checking that it works. Work through it in order.
-Each step says what you should see. **If a step does not behave as described, stop and note the step number and the
-output**; that is exactly the information needed to fix it.
+This is the step-by-step procedure for standing the app up and checking that it works. Each step says what you should see.
+**If a step does not behave as described, stop and note the step number and the output**; that is exactly the information
+needed to fix it.
 
 > **Status.** The interface, API, eligibility rules, bundle and container hardening are tested. **Verified on a real Oracle Linux
 > machine (Podman, SELinux enforcing):** the build installs Oracle's OML4Py client from the downloaded zip, `ONNXPipeline` imports,
 > it runs as the unprivileged user, and it lists Oracle's 38 preconfigured models. **Not verified yet:** a real conversion (steps 7 to 9),
 > the bundle's external-data layout, and database import. Section "Verification status" of [docs/SPEC.md](docs/SPEC.md) (16.3) has the details.
 
-### What you need
+**How this section works:**
 
-- A Linux x86_64 machine with **Docker or Podman** (an OCI compute instance with Podman, as in the demo repo, works well).
-  For the Compose route: Docker Compose v2 (included with current Docker), or Podman 4 or newer with `podman-compose` installed.
-  Allow several GB of free disk: the image installs PyTorch and other libraries (not measured here).
-- **Oracle's OML4Py client zip** (`oml4py-client-linux-x86_64-2.1.1.zip`), downloaded from Oracle after accepting their license
-  (step 2). No container-registry login is needed.
+1. Do [Before you start](#before-you-start-docker-and-podman). It is the same for Docker and Podman.
+2. Pick **one** container tool and follow only its section, steps 1 to 5:
+   [Deploy with Docker](#deploy-with-docker) **or** [Deploy with Podman](#deploy-with-podman). Don't install both on one
+   machine: Docker's installer removes Podman.
+3. Then do [Test it](#test-it-docker-and-podman), steps 6 to 12. They happen in the browser and are the same for both.
+
+**What you install.** Nothing else: Python, Node, PyTorch and Oracle's libraries are installed *inside the image* by the build.
+
+| | Docker route | Podman route |
+|---|---|---|
+| Container tool | Docker Engine | Podman 4 or newer (`container-tools` on Oracle Linux) |
+| Compose tool | `docker-compose-plugin` | `podman-compose` (installed with pip) |
+| Other packages | `git`, `unzip` | `git`, `unzip`, `python3-pip` |
+| From Oracle (both) | the OML4Py client zip, downloaded once | the same zip |
+
+Not sure which to pick? On Oracle Linux, **Podman** is Oracle's own container tool and the route that has been verified on a
+real machine. Pick **Docker** if the machine already runs Docker.
+
+### Before you start (Docker and Podman)
+
+#### What you need
+
+- A Linux x86_64 machine (for example an OCI compute instance with Oracle Linux 8, 9 or 10), with `sudo` rights to install
+  packages. Allow several GB of free disk: the image installs PyTorch and other libraries (not measured here).
 - Internet access to Hugging Face from that machine, directly or through a proxy.
 - Read access to this repository. It is private, so clone with your own credentials (for example `gh repo clone`).
 - For the optional database import test only: an Autonomous Database wallet and a user with `CREATE MINING MODEL`.
 
-### Step 1. Quick look with the placeholder converter (5 minutes, no Oracle file)
-
-Do this first if you only want to see the interface. It needs no Oracle file, and the interface itself needs no Hugging Face
-access (checking a model does).
+#### Get the code
 
 ```bash
 git clone https://github.com/NoSQLKnowHow/ONNX-Forge.git
 cd ONNX-Forge
 ```
 
-| | Docker | Podman |
-|---|---|---|
-| Build and start the placeholder | `docker compose --profile mock up --build onnx-forge-mock` | `podman compose --profile mock up --build onnx-forge-mock` |
+If `git` or `unzip` is missing, install them first with `sudo dnf install -y git unzip`. Every later command runs from this
+`ONNX-Forge` folder.
 
-Open the `http://127.0.0.1:7860/#token=...` link it prints. You should see an amber **Mock converter** banner on every screen,
-and anything you convert is a placeholder that says so. Press Ctrl+C to stop it, then run
-`docker compose --profile mock down` (or `podman compose --profile mock down`) before continuing, because the real service uses
-the same port.
-
-### Step 2. Download Oracle's OML4Py client (once)
+#### Download Oracle's OML4Py client (once)
 
 The OML4Py client is Oracle's licensed software, so it is not in this repository. You download it yourself:
 
@@ -167,42 +177,15 @@ unzip -l vendor/oml4py-client-linux-x86_64-2.1.1.zip | grep whl
 The zips, wheels and the `client/` folder in `vendor/` are ignored by git, so you cannot commit Oracle's software by accident, and the build uses the zip only in a throwaway
 build stage (it is never part of the final image).
 
-### Step 3. Build the image
+#### What the Compose file sets up
 
-| | Docker | Podman |
-|---|---|---|
-| Compose (recommended) | `docker compose build` | `podman compose build` |
-| Without Compose | `docker build -t onnx-forge .` | `podman build -t onnx-forge .` |
+Both routes use the same [`docker-compose.yml`](docker-compose.yml), whichever tool reads it. It builds the image from the
+`Dockerfile`; publishes the app on **`127.0.0.1` only**, so nothing outside your machine can reach it; keeps your history and
+bundles in a named volume (`onnx-forge-data`); runs as UID 10001, never root; drops all Linux capabilities; makes the root
+filesystem read-only (only `/data` and `/tmp` are writable); and restarts the container unless you stop it.
 
-Expected: the build ends without errors and the image `onnx-forge` exists (`docker images onnx-forge` or `podman images onnx-forge`).
-The first build downloads PyTorch and the other libraries Oracle pins, so it takes several minutes. Near the end you should see
-`OML4Py client installed: ONNXPipeline is available`. The build **stops with a clear message** if the zip is missing from `vendor/`,
-if the zip does not contain the expected wheel, or if `from oml.utils import ONNXPipeline, ONNXPipelineConfig` fails after
-installing it. **If the build fails, send the last 30 lines of its output.** The likely trouble spots are the parts that have not
-been run against Oracle's real zip yet: whether the wheel installs cleanly with Oracle's pinned libraries, and whether Oracle's
-Instant Client is needed just to import it. See the troubleshooting table below.
-
-**Fallback: Oracle's container image.** If the build above cannot install Oracle's client, you can still build on Oracle's own
-container image, which needs a registry login and acceptance of the OML4Py license at <https://container-registry.oracle.com>
-(repository `database/oml4py-client`):
-
-| | Docker | Podman |
-|---|---|---|
-| Log in (once) | `docker login container-registry.oracle.com` | `podman login container-registry.oracle.com` |
-| Build | `docker build -f Dockerfile.oracle-image -t onnx-forge .` | `podman build -f Dockerfile.oracle-image -t onnx-forge .` |
-
-Everything after the build works the same, because the image has the same name.
-
-### Step 4. Start it
-
-**Option A: Compose (recommended).** Run these from the repository folder:
-
-| | Docker | Podman |
-|---|---|---|
-| Start in the background | `docker compose up -d onnx-forge` | `podman compose up -d onnx-forge` |
-| Show the link and token | `docker compose logs onnx-forge` | `podman compose logs onnx-forge` |
-
-(`up -d --build onnx-forge` does steps 3 and 4 together. Naming the service is a safety measure: a compose tool that ignores profiles would otherwise also start the placeholder service, which uses the same port.) This is the whole file Compose uses, `docker-compose.yml` in the repository root:
+<details>
+<summary>The whole <code>docker-compose.yml</code></summary>
 
 <!-- docker-compose.yml -->
 ```yaml
@@ -270,14 +253,128 @@ volumes:
   onnx-forge-data:
 ```
 
-What it does: builds the image from the `Dockerfile`; publishes the app on **`127.0.0.1` only**, so nothing outside your machine can
-reach it; keeps your history and bundles in a named volume (`onnx-forge-data`); runs as UID 10001, never root; drops all Linux
-capabilities; and restarts the container unless you stop it. To choose your own access token instead of a random one, run
-`ONNX_FORGE_TOKEN=<24 or more characters> docker compose up -d`, or put `ONNX_FORGE_TOKEN=...` in a `.env` file beside it.
+</details>
 
-**Option B: without Compose.** For Podman, replace `docker` with `podman`:
+### Deploy with Docker
+
+Use this section if you run containers with **Docker**. Every command in it uses `docker`. When you finish step 5, go to
+[Test it](#test-it-docker-and-podman).
+
+#### Step 1. Install Docker Engine and the Compose plugin
+
+**On Oracle Linux 8, 9 or 10**, these are the commands from Docker's own guide,
+[Install Docker Engine on Oracle Linux](https://docs.docker.com/engine/install/oraclelinux/).
+
+> **Docker replaces Podman on that machine.** The first command, from Docker's guide, removes Podman and other packages
+> that conflict with Docker. If you want to keep Podman, stop here and use [Deploy with Podman](#deploy-with-podman) instead.
 
 ```bash
+sudo dnf remove docker docker-client docker-client-latest docker-common docker-latest \
+  docker-latest-logrotate docker-logrotate docker-engine podman runc
+sudo dnf -y install dnf-plugins-core
+sudo dnf config-manager --add-repo https://download.docker.com/linux/oracle/docker-ce.repo
+sudo dnf install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo dnf install -y git unzip              # for cloning the code and checking zips
+```
+
+`dnf remove` may say none of those packages are installed; that is fine. If `dnf install` asks you to accept a GPG key,
+Docker's guide lists the fingerprint to compare.
+
+**On another Linux distribution**, follow [Docker's install guide](https://docs.docker.com/engine/install/) for it, and make
+sure the `docker-compose-plugin` package is installed too.
+
+**Run `docker` without `sudo`** (the rest of this section assumes you do):
+
+```bash
+sudo usermod -aG docker $USER
+```
+
+Then **log out and log back in**. Docker warns that members of the `docker` group effectively have root access to the
+machine. If that is not acceptable, skip this and put `sudo` in front of every `docker` command below instead.
+
+**Check it worked.** Both commands must print a version:
+
+```bash
+docker --version
+docker compose version
+```
+
+If the second one says `'compose' is not a docker command`, the Compose plugin is missing: install `docker-compose-plugin`.
+
+#### Step 2. Optional: a quick look with the placeholder converter (5 minutes, no Oracle file)
+
+Do this if you want to see the interface first. It needs no Oracle file. From the `ONNX-Forge` folder:
+
+```bash
+docker compose --profile mock up --build onnx-forge-mock
+```
+
+Open the `http://127.0.0.1:7860/#token=...` link it prints. You should see an amber **Mock converter** banner on every screen,
+and anything you convert is a placeholder that says so. Press Ctrl+C, then remove it, because the real service uses the same port:
+
+```bash
+docker compose --profile mock down
+```
+
+#### Step 3. Build the image
+
+From the `ONNX-Forge` folder, with Oracle's zip in `vendor/` (see [Before you start](#before-you-start-docker-and-podman)):
+
+```bash
+docker compose build onnx-forge
+```
+
+Expected: the build ends without errors. The first build downloads PyTorch and the other libraries Oracle pins, so it takes
+several minutes. Near the end you should see `OML4Py client installed: ONNXPipeline is available`. Check the image exists:
+
+```bash
+docker images onnx-forge
+```
+
+The build **stops with a clear message** if the zip is missing from `vendor/`, if the zip does not contain the expected wheel,
+or if `from oml.utils import ONNXPipeline, ONNXPipelineConfig` fails after installing it. **If the build fails, send the last 30
+lines of its output** and see [Troubleshooting](#troubleshooting).
+
+**Fallback: Oracle's container image.** If the build cannot install Oracle's client, build on Oracle's own container image
+instead. It needs a login to <https://container-registry.oracle.com> and acceptance of the OML4Py license there (repository
+`database/oml4py-client`):
+
+```bash
+docker login container-registry.oracle.com
+docker build -f Dockerfile.oracle-image -t onnx-forge .
+```
+
+Everything after the build works the same, because the image has the same name.
+
+#### Step 4. Start it
+
+```bash
+docker compose up -d onnx-forge
+docker compose logs onnx-forge
+```
+
+(Naming the `onnx-forge` service is deliberate: a compose tool that ignores profiles would otherwise also start the
+placeholder service, which uses the same port.)
+
+Expected: the log prints `ONNX Forge 0.1.0 (converter: oml)` and a link like `http://127.0.0.1:7860/#token=...`. There must be
+**no** "mock converter" warning. Open the link in a browser. Keep it private: the token in it is the password. To choose your
+own token instead of a random one, put `ONNX_FORGE_TOKEN=<24 or more characters>` in a `.env` file next to `docker-compose.yml`.
+
+If the container exits immediately, the logs say why. Do not remove the `cap_drop` or `read_only` settings as a first reaction;
+note the message instead, because it tells us what the OML4Py client needs.
+
+**On a remote machine (for example an OCI instance)**, the port is published on that machine's loopback only. Reach it through
+an SSH tunnel from your own computer, then open the link in your local browser:
+
+```bash
+ssh -L 7860:127.0.0.1:7860 <user>@<machine>
+```
+
+**Without Compose** (only if you can't use Compose), the same container with plain `docker` commands:
+
+```bash
+docker build -t onnx-forge .
 docker run -d --name onnx-forge \
   -p 127.0.0.1:7860:7860 \
   -v onnx-forge-data:/data \
@@ -287,39 +384,251 @@ docker run -d --name onnx-forge \
 docker logs onnx-forge
 ```
 
-Expected with either option: the log prints `ONNX Forge 0.1.0 (converter: oml)` and a link like
-`http://127.0.0.1:7860/#token=...`. There must be **no** "mock converter" warning. Keep that link private: the token in it is the
-password.
+Always publish the port on **loopback only** (`127.0.0.1:`), never as a bare `7860:7860`.
 
-If the container exits immediately, the logs say why. Do not remove `--cap-drop ALL` (or `cap_drop` in the file) as a first
-reaction; note the message instead, because it tells us what the OML4Py client needs.
+#### Step 5. Check the container's security (1 minute)
 
-**Running on a remote machine (for example an OCI instance).** The port is published on the machine's loopback only, so
-reach it through an SSH tunnel from your own computer, then open the link in your local browser:
+From the `ONNX-Forge` folder:
+
+```bash
+scripts/container-smoke.sh onnx-forge
+```
+
+Expected: ten lines starting with `PASS` and a final `ALL CONTAINER CHECKS PASSED`. They confirm the container is not root,
+holds no Linux capabilities, listens on exactly one port, refuses requests without the token, and refuses to run as root even
+when forced with `--user 0`. (The script starts its own throwaway container on port 7890 with the placeholder converter, so it
+does not disturb the one from step 4.)
+
+The container's root filesystem is **read-only**: only the `/data` volume and a `/tmp` scratch area are writable. A placeholder
+conversion has been checked this way end to end. Step 7 is the first real OML4Py conversion with it switched on, so watch for
+"Read-only file system" there.
+
+**Now continue with [Test it](#test-it-docker-and-podman), step 6.**
+
+#### Docker commands you'll need later
+
+| To do this | Run |
+|---|---|
+| Show the log and the current link | `docker compose logs onnx-forge` |
+| Restart (the token changes unless you set one) | `docker compose restart onnx-forge` |
+| Stop (data is kept) | `docker compose stop onnx-forge` |
+| Start again (then get the new link from the log) | `docker compose start onnx-forge` |
+| Remove the container (history and bundles are kept in the volume) | `docker compose down` |
+| Remove the container **and delete all history and bundles** (cannot be undone) | `docker compose down -v` |
+| Update to the latest code | `git pull && docker compose up -d --build onnx-forge` |
+
+Without Compose: `docker logs onnx-forge`, `docker restart onnx-forge`, `docker stop onnx-forge`, `docker start onnx-forge`,
+`docker rm -f onnx-forge`, `docker volume rm onnx-forge-data` (deletes all data), and `git pull && docker build -t onnx-forge .`
+followed by the `run` command from step 4.
+
+**Mount a database wallet** (step 11 only). In `docker-compose.yml`, remove the `#` from the `./wallet:/wallet:ro` line
+and put your wallet files in a `wallet` folder beside the file (or change the left-hand path). Then run
+`docker compose up -d onnx-forge`; Compose recreates the container and your history stays in the data volume. Without Compose,
+remove the old container (`docker rm -f onnx-forge`) and add `-v /path/to/wallet:/wallet:ro` to the `run` command in step 4.
+
+**Show what OML4Py accepts** (step 12). Runs inside the same image:
+
+```bash
+docker run --rm --entrypoint python3 onnx-forge -c "import sys; from oml.utils import ONNXPipelineConfig as C; print(sys.version); print(C.show_templates()); print(C.show_preconfigured()); help(C.from_template)"
+```
+
+### Deploy with Podman
+
+Use this section if you run containers with **Podman**. Every command in it uses `podman`. When you finish step 5, go to
+[Test it](#test-it-docker-and-podman). This is the route that has been verified on a real Oracle Linux machine
+(rootless Podman, SELinux enforcing).
+
+#### Step 1. Install Podman and podman-compose
+
+**Podman.** On Oracle Linux, from Oracle's guide
+[Install Podman and Related Utilities](https://docs.oracle.com/en/operating-systems/oracle-linux/podman/install.html):
+
+| Oracle Linux | Command |
+|---|---|
+| 8 | `sudo dnf module install container-tools:ol8` |
+| 9 or 10 | `sudo dnf install container-tools` |
+
+On another Linux distribution, install the `podman` package from your distribution. You need Podman 4 or newer.
+
+**podman-compose.** `podman compose` only passes your command on to a compose tool, so one must be installed. On Oracle
+Linux the dependable way is pip, which needs no extra repositories:
+
+```bash
+sudo dnf install -y python3-pip git unzip   # pip for podman-compose; git and unzip for the code and zips
+python3 -m pip install --user podman-compose
+export PATH="$HOME/.local/bin:$PATH"       # if podman-compose is not found afterwards
+```
+
+`podman-compose` drives the `podman` command itself, so it needs no background service or socket.
+
+**Run everything as your normal user, without `sudo`.** That is rootless Podman, which this app is designed for. Podman
+keeps root's images and containers separate from yours, so mixing `sudo podman` and `podman` makes images seem to vanish.
+
+**Check it worked.** All three must print a version:
+
+```bash
+podman --version
+podman-compose --version
+podman compose version
+```
+
+If `podman compose` says no compose provider was found, `podman-compose` is not on your `PATH`; run the `export PATH=...`
+line above and try again.
+
+#### Step 2. Optional: a quick look with the placeholder converter (5 minutes, no Oracle file)
+
+Do this if you want to see the interface first. It needs no Oracle file. From the `ONNX-Forge` folder:
+
+```bash
+podman compose --profile mock up --build onnx-forge-mock
+```
+
+Open the `http://127.0.0.1:7860/#token=...` link it prints. You should see an amber **Mock converter** banner on every screen,
+and anything you convert is a placeholder that says so. Press Ctrl+C, then remove it, because the real service uses the same port:
+
+```bash
+podman compose --profile mock down
+```
+
+#### Step 3. Build the image
+
+From the `ONNX-Forge` folder, with Oracle's zip in `vendor/` (see [Before you start](#before-you-start-docker-and-podman)):
+
+```bash
+podman compose build onnx-forge
+```
+
+Expected: the build ends without errors. The first build downloads PyTorch and the other libraries Oracle pins, so it takes
+several minutes. Near the end you should see `OML4Py client installed: ONNXPipeline is available`. Check the image exists:
+
+```bash
+podman images onnx-forge
+```
+
+The build **stops with a clear message** if the zip is missing from `vendor/`, if the zip does not contain the expected wheel,
+or if `from oml.utils import ONNXPipeline, ONNXPipelineConfig` fails after installing it. **If the build fails, send the last 30
+lines of its output** and see [Troubleshooting](#troubleshooting).
+
+Podman may warn that `HEALTHCHECK` is not supported for the OCI image format. That is harmless: Podman builds OCI images by
+default and drops the health check. To keep it, build with `podman build --format docker -t onnx-forge .` instead.
+
+**Fallback: Oracle's container image.** If the build cannot install Oracle's client, build on Oracle's own container image
+instead. It needs a login to <https://container-registry.oracle.com> and acceptance of the OML4Py license there (repository
+`database/oml4py-client`):
+
+```bash
+podman login container-registry.oracle.com
+podman build -f Dockerfile.oracle-image -t onnx-forge .
+```
+
+Everything after the build works the same, because the image has the same name.
+
+#### Step 4. Start it
+
+```bash
+podman compose up -d onnx-forge
+podman compose logs onnx-forge
+```
+
+(Naming the `onnx-forge` service is deliberate: a compose tool that ignores profiles would otherwise also start the
+placeholder service, which uses the same port.)
+
+Expected: the log prints `ONNX Forge 0.1.0 (converter: oml)` and a link like `http://127.0.0.1:7860/#token=...`. There must be
+**no** "mock converter" warning. Open the link in a browser. Keep it private: the token in it is the password. To choose your
+own token instead of a random one, put `ONNX_FORGE_TOKEN=<24 or more characters>` in a `.env` file next to `docker-compose.yml`.
+
+If the container exits immediately, the logs say why. Do not remove the `cap_drop` or `read_only` settings as a first reaction;
+note the message instead, because it tells us what the OML4Py client needs.
+
+**On a remote machine (for example an OCI instance)**, the port is published on that machine's loopback only. Reach it through
+an SSH tunnel from your own computer, then open the link in your local browser:
 
 ```bash
 ssh -L 7860:127.0.0.1:7860 <user>@<machine>
 ```
 
-### Step 5. Check the container's security (1 minute)
+**Without Compose** (only if you can't use Compose), the same container with plain `podman` commands:
 
-From the cloned repository, run the repeatable checks. The image is named `onnx-forge` whichever way you built it:
+```bash
+podman build -t onnx-forge .
+podman run -d --name onnx-forge \
+  -p 127.0.0.1:7860:7860 \
+  -v onnx-forge-data:/data \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  --read-only --tmpfs /tmp:size=1g,mode=1777 \
+  onnx-forge
+podman logs onnx-forge
+```
 
-| Docker | Podman |
-|---|---|
-| `scripts/container-smoke.sh onnx-forge` | `CONTAINER_RUNTIME=podman scripts/container-smoke.sh onnx-forge` |
+Always publish the port on **loopback only** (`127.0.0.1:`), never as a bare `7860:7860`.
+
+#### Step 5. Check the container's security (1 minute)
+
+From the `ONNX-Forge` folder:
+
+```bash
+CONTAINER_RUNTIME=podman scripts/container-smoke.sh onnx-forge
+```
 
 Expected: ten lines starting with `PASS` and a final `ALL CONTAINER CHECKS PASSED`. They confirm the container is not root,
-holds no Linux capabilities, listens on exactly one port, refuses requests without the token, and refuses to run as root
-even when forced with `--user 0`. (The script starts its own throwaway container on port 7890 using the mock converter, so it
+holds no Linux capabilities, listens on exactly one port, refuses requests without the token, and refuses to run as root even
+when forced with `--user 0`. (The script starts its own throwaway container on port 7890 with the placeholder converter, so it
 does not disturb the one from step 4.)
 
-The container's root filesystem is **read-only** (`read_only: true` in the Compose file, `--read-only` in the `docker run`
-command): only the `/data` volume and a `/tmp` scratch area are writable. A conversion with the placeholder converter has been
-checked this way end to end (convert, download, cancel, restart, clear the cache). Step 7 is the first real OML4Py conversion
-with it switched on, so watch for "Read-only file system" in a failure there; the troubleshooting table says what to do.
+The container's root filesystem is **read-only**: only the `/data` volume and a `/tmp` scratch area are writable. A placeholder
+conversion has been checked this way end to end. Step 7 is the first real OML4Py conversion with it switched on, so watch for
+"Read-only file system" there.
 
-### Step 6. Check eligibility (no conversion yet)
+**Now continue with [Test it](#test-it-docker-and-podman), step 6.**
+
+#### Podman commands you'll need later
+
+| To do this | Run |
+|---|---|
+| Show the log and the current link | `podman compose logs onnx-forge` |
+| Restart (the token changes unless you set one) | `podman compose restart onnx-forge` |
+| Stop (data is kept) | `podman compose stop onnx-forge` |
+| Start again (then get the new link from the log) | `podman compose start onnx-forge` |
+| Remove the container (history and bundles are kept in the volume) | `podman compose down` |
+| Remove the container **and delete all history and bundles** (cannot be undone) | `podman compose down -v` |
+| Update to the latest code | `git pull && podman compose up -d --build onnx-forge` |
+
+Without Compose: `podman logs onnx-forge`, `podman restart onnx-forge`, `podman stop onnx-forge`, `podman start onnx-forge`,
+`podman rm -f onnx-forge`, `podman volume rm onnx-forge-data` (deletes all data), and `git pull && podman build -t onnx-forge .`
+followed by the `run` command from step 4.
+
+Compose names the data volume after the project (`onnx-forge_onnx-forge-data`), so data from an earlier plain `podman run`
+stays in that container's separate `onnx-forge-data` volume. If a container named `onnx-forge` already exists from a
+`podman run`, remove it first (`podman rm -f onnx-forge`).
+
+**Mount a database wallet** (step 11 only). In `docker-compose.yml`, remove the `#` from the `./wallet:/wallet:ro` line and
+change it to `./wallet:/wallet:ro,Z`. The `,Z` is needed on Oracle Linux, Fedora and RHEL, where SELinux otherwise blocks the
+container from reading the folder. Put your wallet files in a `wallet` folder beside the file, then run `podman compose up -d onnx-forge`. Without Compose,
+remove the old container (`podman rm -f onnx-forge`) and add `-v /path/to/wallet:/wallet:ro,Z` to the `run` command in step 4.
+
+**Show what OML4Py accepts** (step 12). Runs inside the same image:
+
+```bash
+podman run --rm --entrypoint python3 onnx-forge -c "import sys; from oml.utils import ONNXPipelineConfig as C; print(sys.version); print(C.show_templates()); print(C.show_preconfigured()); help(C.from_template)"
+```
+
+#### Podman-specific problems
+
+| Symptom | What to do |
+|---|---|
+| `podman compose` says no compose provider was found | Install `podman-compose` (step 1) and make sure `$HOME/.local/bin` is on your `PATH`. |
+| "permission denied" reading the wallet folder | SELinux blocks the mount. Add `,Z` to the volume, for example `./wallet:/wallet:ro,Z`. |
+| A warning that `HEALTHCHECK` is not supported for the OCI image format | Harmless (see step 3). To keep the health check, build with `podman build --format docker -t onnx-forge .`. |
+| An error about "short-name" image resolution | Use fully qualified image names. The repository's own files already do; if you set `PYTHON_IMAGE` yourself, give it in full, for example `docker.io/library/python:3.13-slim`. |
+| Images or containers seem to have vanished | You mixed `sudo podman` and `podman`; they keep separate stores. Use one consistently, without `sudo`. |
+
+### Test it (Docker and Podman)
+
+Steps 6 to 12 happen mostly in the browser and are the same whichever tool you used. Where a step needs a command (restart,
+logs, mounting a wallet), it points to the command table at the end of your section:
+[Docker commands](#docker-commands-youll-need-later) or [Podman commands](#podman-commands-youll-need-later).
+
+#### Step 6. Check eligibility (no conversion yet)
 
 In the browser:
 
@@ -337,7 +646,7 @@ In the browser:
 `sentence-transformers/all-mpnet-base-v2` is **Eligible** (and shows a **Preconfigured** badge once the client has been asked): Oracle lists it as preconfigured. If the tokenizer verdict for a model you care about looks wrong, note the model id. The class-to-family table is
 deliberately conservative and is meant to grow with your evidence.
 
-### Step 7. Convert a model for real
+#### Step 7. Convert a model for real
 
 1. Check `BAAI/bge-base-en-v1.5` and click **Configure conversion**.
 2. Leave the defaults: target name `BGE_BASE_EN_V1_5`, max length 512, L2 normalization on, **Quantization: None**,
@@ -357,7 +666,7 @@ Expected: the screen moves to **Your model is ready for Oracle**, and the file s
 real exercise of OML4Py, so if the job **fails**, open **History**, expand the failed row, and copy the error and the last
 log lines. That is the most useful output of the whole exercise.
 
-### Step 8. Check the bundle
+#### Step 8. Check the bundle
 
 Click **Download bundle** and unzip it:
 
@@ -386,13 +695,13 @@ its own; the reason is shown. Please note which one you get.
 Then repeat step 7 with **External data: Single file** and a different target name (for example `BGE_BASE_SINGLE`). Expected:
 a `.onnx` model file instead of a `.zip`, and a `load_model.sql` with `DBMS_VECTOR.LOAD_ONNX_MODEL` blocks (commented out; uncomment the one that applies to you).
 
-### Step 9. Cross-check against the demo repo (recommended)
+#### Step 9. Cross-check against the demo repo (recommended)
 
 Your demo repo already imports this kind of archive successfully. Point its `import-db` step at the `.zip` from the bundle
 (see its README) and confirm it loads and returns an embedding. If it does, the external-data layout is confirmed; if it does
 not, the difference between the two outputs is what to investigate.
 
-### Step 10. Everyday behaviour
+#### Step 10. Everyday behaviour
 
 ![The History screen: totals, a search box with filters, and one completed conversion with a Download button](docs/images/06-history.png)
 
@@ -402,17 +711,13 @@ not, the difference between the two outputs is what to investigate.
 |---|---|
 | Start a second conversion while one is running | The start is refused with "A conversion is already running". |
 | Start one, then press **Cancel** on the progress screen | It stops within a few seconds and shows **Cancelled**. No bundle, no leftover files. |
-| Restart it (`docker compose restart` or `podman compose restart`), then open the new link from the logs | **History** still lists your conversions (the token changes on each restart unless you set `ONNX_FORGE_TOKEN`). |
+| Restart it (**Restart** in your command table), then open the new link from the log | **History** still lists your conversions (the token changes on each restart unless you set `ONNX_FORGE_TOKEN`). |
 | Convert six models in total | Only the five newest bundles stay on disk; the oldest row shows **Evicted** but keeps its log. |
 | Settings, press **Dark** | The whole interface switches and the choice survives a reload. |
 
-### Step 11. Database import (optional, off by default)
+#### Step 11. Database import (optional, off by default)
 
-1. Mount your wallet read-only. With Compose, remove the `#` from the `./wallet:/wallet:ro` line in `docker-compose.yml`
-   (put your wallet files in a `wallet` folder beside it, or change the left-hand path), then run `docker compose up -d`
-   (or `podman compose up -d`); Compose recreates the container and your history stays in the data volume. On Podman with
-   SELinux (Oracle Linux, Fedora, RHEL), write the line as `./wallet:/wallet:ro,Z`. Without Compose, remove the old container
-   (`docker rm -f onnx-forge`) and add `-v /path/to/wallet:/wallet:ro` to the `docker run` command in step 4.
+1. Mount your wallet read-only: see **Mount a database wallet** in your command table.
 2. In **Settings, Database import**, switch it on and enter the service alias from the wallet's `tnsnames.ora`, the database
    user, and `/wallet`. Press **Save**.
 3. Open a finished conversion. In **Database import**, enter the database password and press **Import into database**.
@@ -422,62 +727,42 @@ Expected: the log lists the upload, a staged import, a successful embedding chec
 If you import over an existing model, the old one is kept under an `ONNX_BACKUP_...` name. This path is a port of the demo's
 `import-db` and has not been run against a real database yet.
 
-### Step 12. Send back what you found
+#### Step 12. Send back what you found
 
 For anything that did not match, send:
 
 1. The step number and what you saw.
-2. The container log (`docker compose logs onnx-forge`, or `docker logs onnx-forge`, or the `podman` equivalents). It contains no
-   passwords; the token is only in the first lines, so remove that line.
+2. The container log (**Show the log** in your command table). It contains no passwords; the token is only in the first lines,
+   so remove that line.
 3. For a failed conversion, the error and log lines from **History**.
-4. The output of this command, run inside the same image. It shows what OML4Py really accepts and lets the tokenizer table and
-   form options be checked against facts instead of assumptions (for Podman, use `podman run` instead of `docker run`):
-
-```bash
-docker run --rm --entrypoint python3 onnx-forge -c "import sys; from oml.utils import ONNXPipelineConfig as C; print(sys.version); print(C.show_templates()); print(C.show_preconfigured()); help(C.from_template)"
-```
-
-### Stop, update and clean up
-
-| To do this | Docker | Podman |
-|---|---|---|
-| Stop (data is kept) | `docker compose stop` | `podman compose stop` |
-| Start again (get the new link from the logs) | `docker compose start` | `podman compose start` |
-| Remove the container (history and bundles are kept in the volume) | `docker compose down` | `podman compose down` |
-| Remove the container **and delete all history and bundles** (cannot be undone) | `docker compose down -v` | `podman compose down -v` |
-| Update to the latest code | `git pull && docker compose up -d --build` | `git pull && podman compose up -d --build` |
-
-Without Compose, the equivalents are `docker stop onnx-forge`, `docker start onnx-forge`, `docker rm -f onnx-forge`,
-`docker volume rm onnx-forge-data` (deletes all data) and `git pull && docker build -t onnx-forge .` (then run step 4 again);
-use `podman` in place of `docker` for Podman.
+4. The output of **Show what OML4Py accepts** from your command table. It shows what OML4Py really accepts and lets the
+   tokenizer table and form options be checked against facts instead of assumptions.
 
 ### Troubleshooting
 
+Problems specific to Podman are listed at the end of [Deploy with Podman](#podman-specific-problems).
+
 | Symptom | Likely cause and what to do |
 |---|---|
-| The build says "Oracle's OML4Py client was not found" | Do step 2. Either the zip (named like `oml4py-client-linux-x86_64-2.1.1.zip`) or the unzipped `client/` folder (containing `oml-2.1.1-cp313-cp313-linux_x86_64.whl`) must be in the `vendor/` folder of the repository you are building from. The message lists what the build can see there. Or build the placeholder with `--build-arg ONNX_FORGE_CONVERTER=mock`. |
-| A conversion fails with "Read-only file system" (or `[Errno 30]`) | Something in OML4Py or torch writes outside `/data` and `/tmp`. Note the path in the message and report it (step 12), then comment out the `read_only:` and `tmpfs:` lines in `docker-compose.yml` (or drop `--read-only --tmpfs ...` from the `docker run` command) and start the container again. |
-| `pip install client/oml-2.1.1-...whl` says the file does not exist | Expected if you ran it by hand: the wheel only exists after you unzip Oracle's zip, and `client/` is relative to the folder you unzipped it in. The build does this for you; see the note in step 2. |
+| The build says "Oracle's OML4Py client was not found" | Do [Download Oracle's OML4Py client](#download-oracles-oml4py-client-once). Either the zip (named like `oml4py-client-linux-x86_64-2.1.1.zip`) or the unzipped `client/` folder (containing `oml-2.1.1-cp313-cp313-linux_x86_64.whl`) must be in the `vendor/` folder of the repository you are building from. The message lists what the build can see there. Or build the placeholder with `--build-arg ONNX_FORGE_CONVERTER=mock`. |
+| A conversion fails with "Read-only file system" (or `[Errno 30]`) | Something in OML4Py or torch writes outside `/data` and `/tmp`. Note the path in the message and report it (step 12), then comment out the `read_only:` and `tmpfs:` lines in `docker-compose.yml` (or drop `--read-only --tmpfs ...` from the `run` command) and start the container again. |
+| `pip install client/oml-2.1.1-...whl` says the file does not exist | Expected if you ran it by hand: the wheel only exists after you unzip Oracle's zip, and `client/` is relative to the folder you unzipped it in. The build does this for you; see the note in [Download Oracle's OML4Py client](#download-oracles-oml4py-client-once). |
 | The build says the zip does not contain `client/oml-*-cp313-cp313-linux_x86_64.whl` | You downloaded a different file (for example for another Python version or platform). The build lists what the zip does contain. Download the Linux 64 bit client for v2.1.1 (Python 3.13). |
 | The build installs the wheel, then fails on `from oml.utils import ONNXPipeline, ONNXPipelineConfig` | Send the error. If it names `libclntsh` or "Oracle Client", the client needs Oracle Instant Client. If it says `ONNXPipeline` cannot be imported, that Oracle build does not include the ONNX pipeline; use the fallback in step 3. |
 | `pip` reports conflicting versions while installing the wheel | Send the output. Oracle's wheel and its pinned libraries (`backend/requirements-oml4py.txt`) disagree; the pins come from Oracle's documentation and may need adjusting. |
 | Build fails at `pip install` | The base image may point pip at an Oracle-internal index. The Dockerfile already passes `https://pypi.org/simple`; behind a proxy, add `--build-arg PIP_INDEX_URL=<your mirror>` and set `HTTPS_PROXY`. Send the error otherwise. |
 | Build fails at `groupadd` or `useradd` | The base image lacks them. Send the error; the user-creation step needs adapting to that image. |
-| Container exits at once | Read its log (`docker compose logs onnx-forge`). A line saying "refuses to run as root" means something forced `--user 0`; remove it. |
+| Container exits at once | Read its log (**Show the log** in your command table). A line saying "refuses to run as root" means something forced `--user 0`; remove it. |
 | The browser shows the login screen | The token changed (each start without `ONNX_FORGE_TOKEN` makes a new one). Use the newest link from the container log. |
 | "Unexpected Host header" | You reached it through a different host name. Add it (`-e ONNX_FORGE_ALLOWED_HOSTS=<name>`, or an `ONNX_FORGE_ALLOWED_HOSTS` entry under `environment:` in `docker-compose.yml`) or use an SSH tunnel to `127.0.0.1`. |
-| Port 7860 is already in use | Publish another host port, for example `-p 127.0.0.1:7861:7860` (in `docker-compose.yml`, change the `ports:` line to `"127.0.0.1:7861:7860"`), and change the port in the link. If it is the placeholder service from step 1, stop it first (`docker compose --profile mock down`). |
-| "Could not reach Hugging Face" | The machine needs outbound HTTPS. Behind a proxy, set it in Settings, or add `HTTPS_PROXY: http://proxy:3128` under `environment:` in `docker-compose.yml` (or `-e HTTPS_PROXY=...` to `docker run`). |
+| Port 7860 is already in use | Publish another host port, for example `-p 127.0.0.1:7861:7860` (in `docker-compose.yml`, change the `ports:` line to `"127.0.0.1:7861:7860"`), and change the port in the link. If it is the placeholder service from step 2, remove it first (step 2 shows the `down` command). |
+| "Could not reach Hugging Face" | The machine needs outbound HTTPS. Behind a proxy, set it in Settings, or add `HTTPS_PROXY: http://proxy:3128` under `environment:` in `docker-compose.yml` (or `-e HTTPS_PROXY=...` to the `run` command). |
 | A model that needs a Hugging Face login says it may be gated | Add a read-only token in Settings, then check again. Gated models that also need custom code cannot be converted (see section 5.5 of the spec). |
 | A job fails with "This model's own code needs the Python package(s) ..." | Custom-code models import extra libraries, and the image cannot install them at run time. The message names them. Add them to `backend/requirements.in`, regenerate the lock (see [Dependencies](#dependencies)) and rebuild. `einops` (needed by `nomic-embed-text`) is already included. |
 | Conversion fails with "OML4Py (the 'oml' package) is not installed" | The image was built as the placeholder-only image. Rebuild without `--build-arg ONNX_FORGE_CONVERTER=mock` and with Oracle's zip in `vendor/`. |
 | Permission errors writing `/data` with a bind mount | Use the named volume from step 4, or `chown 10001:10001` the host folder (it is owned by UID 10001 inside the container). |
 | Apple Silicon | Add `--platform linux/amd64` to the build and run commands (in `docker-compose.yml`, add `platform: linux/amd64` to the service); Oracle's client is x86_64 only and runs under emulation. |
-| **Podman:** `podman compose` says no compose provider was found | It only wraps a provider. Install one: `podman-compose` (`pip install --user podman-compose`, or your distribution's package) or `docker-compose`. Then run the same command again. |
-| **Podman:** "permission denied" reading the wallet folder (Oracle Linux, Fedora, RHEL) | SELinux blocks the mount. Add `:Z` to the volume, for example `./wallet:/wallet:ro,Z`. |
-| **Podman:** a warning that `HEALTHCHECK` is not supported for the OCI image format | Harmless: Podman builds OCI images by default and drops the health check. To keep it, build with `podman build --format docker -t onnx-forge .`. |
-| **Podman:** an error about "short-name" image resolution | Use fully qualified image names. The repository's own files already do; if you set `PYTHON_IMAGE` yourself, give it in full, for example `docker.io/library/python:3.13-slim`. |
-| "The container name `/onnx-forge` is already in use" | A container from the other method (Compose versus `docker run`) still exists. Remove it with `docker rm -f onnx-forge` (or `podman rm -f onnx-forge`), then start again. |
+| "The container name `/onnx-forge` is already in use" | A container from the other method (Compose versus `docker run`) still exists. Remove it with `docker rm -f onnx-forge` or `podman rm -f onnx-forge`, whichever you use, then start again. |
 
 ## Settings
 
