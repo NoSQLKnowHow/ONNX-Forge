@@ -156,9 +156,6 @@ services:
       - "127.0.0.1:7860:7860"
     volumes:
       - onnx-forge-data:/data
-      # Optional, only for database import. Mount a wallet read-only, then enter "/wallet" in the Database import tab.
-      # On Podman with SELinux (Oracle Linux, Fedora, RHEL) add :Z, for example ./wallet:/wallet:ro,Z
-      # - ./wallet:/wallet:ro
     environment:
       # Leave empty to get a random token, created once and kept in the data volume.
       # Print the sign-in link any time: podman (or docker) compose exec onnx-forge python -m onnx_forge link
@@ -377,11 +374,6 @@ Without Compose: `docker exec onnx-forge python -m onnx_forge link`, `docker log
 `docker rm -f onnx-forge`, `docker volume rm onnx-forge-data` (deletes all data), and `git pull && docker build -t onnx-forge .`
 followed by the `run` command from step 4.
 
-**Mount a database wallet** (step 11 only). In `docker-compose.yml`, remove the `#` from the `./wallet:/wallet:ro` line
-and put your wallet files in a `wallet` folder beside the file (or change the left-hand path). Then run
-`docker compose up -d onnx-forge`; Compose recreates the container and your history stays in the data volume. Without Compose,
-remove the old container (`docker rm -f onnx-forge`) and add `-v /path/to/wallet:/wallet:ro` to the `run` command in step 4.
-
 **Show what OML4Py accepts** (step 12). Runs inside the same image:
 
 ```bash
@@ -567,11 +559,6 @@ Compose names the data volume after the project (`onnx-forge_onnx-forge-data`), 
 stays in that container's separate `onnx-forge-data` volume. If a container named `onnx-forge` already exists from a
 `podman run`, remove it first (`podman rm -f onnx-forge`).
 
-**Mount a database wallet** (step 11 only). In `docker-compose.yml`, remove the `#` from the `./wallet:/wallet:ro` line and
-change it to `./wallet:/wallet:ro,Z`. The `,Z` is needed on Oracle Linux, Fedora and RHEL, where SELinux otherwise blocks the
-container from reading the folder. Put your wallet files in a `wallet` folder beside the file, then run `podman compose up -d onnx-forge`. Without Compose,
-remove the old container (`podman rm -f onnx-forge`) and add `-v /path/to/wallet:/wallet:ro,Z` to the `run` command in step 4.
-
 **Show what OML4Py accepts** (step 12). Runs inside the same image:
 
 ```bash
@@ -583,7 +570,6 @@ podman run --rm --entrypoint python3 onnx-forge -c "import sys; from oml.utils i
 | Symptom | What to do |
 |---|---|
 | `podman compose` says no compose provider was found | Install `podman-compose` (step 1) and make sure `$HOME/.local/bin` is on your `PATH`. |
-| "permission denied" reading the wallet folder | SELinux blocks the mount. Add `,Z` to the volume, for example `./wallet:/wallet:ro,Z`. |
 | A warning that `HEALTHCHECK` is not supported for the OCI image format | Harmless (see step 3). To keep the health check, build with `podman build --format docker -t onnx-forge .`. |
 | An error about "short-name" image resolution | Use fully qualified image names. The repository's own files already do; if you set `PYTHON_IMAGE` yourself, give it in full, for example `docker.io/library/python:3.13-slim`. |
 | Images or containers seem to have vanished | You mixed `sudo podman` and `podman`; they keep separate stores. Use one consistently, without `sudo`. |
@@ -591,7 +577,7 @@ podman run --rm --entrypoint python3 onnx-forge -c "import sys; from oml.utils i
 ### Test it (Docker and Podman)
 
 Steps 6 to 12 happen mostly in the browser and are the same whichever tool you used. Where a step needs a command (restart,
-logs, mounting a wallet), it points to the command table at the end of your section:
+logs), it points to the command table at the end of your section:
 [Docker commands](#docker-commands-youll-need-later) or [Podman commands](#podman-commands-youll-need-later).
 
 #### Step 6. Check eligibility (no conversion yet)
@@ -685,13 +671,19 @@ not, the difference between the two outputs is what to investigate.
 
 #### Step 11. Database import (optional)
 
-1. If your database needs a wallet (Autonomous AI Database with mutual TLS), mount it read-only: see **Mount a database
-   wallet** in your command table. Databases reached with a plain connect string need no wallet.
-2. Open a finished conversion. **Load it into Oracle** opens on the **Database import** tab.
-3. Fill in **Database** (a name from the wallet's `tnsnames.ora`, such as `mydb_low`, or a connect string such as
-   `dbhost:1521/FREEPDB1`), **Database user**, and **Wallet folder** (`/wallet`, or empty without a wallet). ONNX Forge
-   remembers these for next time.
+1. Open a finished conversion. **Load it into Oracle** opens on the **Database import** tab.
+2. Fill in **Database** (a name from the wallet's `tnsnames.ora`, such as `mydb_low`, or a connect string such as
+   `dbhost:1521/FREEPDB1`) and **Database user**. ONNX Forge remembers these two for next time.
+3. If your database needs a wallet (Autonomous AI Database with mutual TLS), choose the wallet `.zip` under **Wallet**,
+   exactly as you downloaded it from the database console (Database connection, then Download wallet). Don't unzip it.
+   Databases reached with a plain connect string need no wallet.
 4. Type the database password (and the wallet password, if your wallet has one) and press **Import into database**.
+
+**What happens to the wallet.** It stays in your browser tab's memory and is sent with each import. On the server it is
+unpacked into a private folder under `/tmp`, which is memory-backed in the container, used for that one import, and
+deleted as soon as the import finishes, whether it worked or not. It is never written to the data volume or saved in
+settings, and reloading or closing the browser tab forgets it. Keeping wallets off the server means a copy of the
+container's data can't leak your database credentials.
 
 If something goes wrong, the tab says what happened in plain English and what to do, for example "The database did not
 accept the user name or password". Oracle's own message (with its `ORA-` or `DPY-` code) is folded under **Details**.
@@ -777,9 +769,9 @@ the five newest bundles are kept.
 
 On a finished conversion, **Load it into Oracle** has two tabs: **Database import**, which loads the model for you, and
 **Manual steps**, which you follow yourself. For the import, enter the database (a wallet name or a connect string), the user
-and, if needed, the wallet folder; mount the wallet read-only first (see **Mount a database wallet** in the
-[Docker](#docker-commands-youll-need-later) or [Podman](#podman-commands-youll-need-later) command table). Step 11 walks
-through it. The connection is remembered; the passwords are typed for each import and never stored. Nothing connects to a
+and, if needed, choose your wallet `.zip`. Step 11 walks through it. The connection is remembered; the passwords are typed
+for each import and never stored, and the wallet is used for one import at a time and deleted straight after (never kept on
+the server). Nothing connects to a
 database until you press **Import into database**.
 The model is uploaded under a temporary name, checked, then renamed into place; any previous model is kept as a backup.
 This follows the flow in [hf-to-onnx-oracle-demo](https://github.com/NoSQLKnowHow/hf-to-onnx-oracle-demo).

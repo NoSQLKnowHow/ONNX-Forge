@@ -7,6 +7,7 @@ and what it passes in.
 
 from __future__ import annotations
 
+import base64
 import json
 import threading
 from pathlib import Path
@@ -66,6 +67,42 @@ def test_a_successful_import_is_returned_and_recorded(configured, config, calls)
     assert Path(call["bundle_zip"]).is_file()
     recorded = configured.get(f"/api/conversions/{job_id}").json()["db_import"]
     assert recorded["status"] == "completed" and recorded["model_name"] == "BGE_BASE"
+
+
+def test_an_uploaded_wallet_is_passed_to_the_import_and_not_kept(configured, config, calls):
+    wallet = b"PK-pretend-wallet-bytes-SECRET-3"
+    job_id = real_looking_job(configured, config)
+    body = {"password": "pw", "wallet_zip": base64.b64encode(wallet).decode()}
+    assert configured.post(f"/api/conversions/{job_id}/import", json=body).status_code == 200
+    assert calls[0]["wallet_zip"] == wallet
+    for path in Path(config.data_dir).rglob("*"):
+        assert not path.is_file() or b"SECRET-3" not in path.read_bytes(), path
+    assert "wallet" not in json.dumps(configured.get("/api/settings").json())
+
+
+def test_no_wallet_means_none(configured, config, calls):
+    job_id = real_looking_job(configured, config)
+    configured.post(f"/api/conversions/{job_id}/import", json={"password": "pw"})
+    assert calls[0]["wallet_zip"] is None
+
+
+def test_an_unreadable_or_oversized_wallet_is_a_plain_400(configured, config, calls):
+    job_id = real_looking_job(configured, config)
+    bad = configured.post(f"/api/conversions/{job_id}/import", json={"password": "pw", "wallet_zip": "not base64!"})
+    assert bad.status_code == 400 and "could not be read" in bad.json()["error"]["message"]
+    big = base64.b64encode(b"x" * (600 * 1024)).decode()
+    r = configured.post(f"/api/conversions/{job_id}/import", json={"password": "pw", "wallet_zip": big})
+    assert r.status_code == 400 and "larger than 512 KB" in r.json()["error"]["message"]
+    assert calls == []
+
+
+def test_only_the_import_route_accepts_a_wallet_sized_body(configured, config, calls):
+    job_id = real_looking_job(configured, config)
+    wallet = base64.b64encode(b"x" * (100 * 1024)).decode()  # bigger than any other API body may be
+    r = configured.post(f"/api/conversions/{job_id}/import", json={"password": "pw", "wallet_zip": wallet})
+    assert r.status_code != 413
+    other = configured.post("/api/eligibility", json={"model_id": "a/b", "pad": wallet})
+    assert other.status_code == 413
 
 
 def test_only_measured_dimensions_are_checked(configured, config, calls):

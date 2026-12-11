@@ -31,6 +31,7 @@ from .names import safe_download_name, valid_model_id
 from .preconfigured import PreconfiguredCache
 from .security import SecurityMiddleware, make_auth_dependency
 from .settings_store import SettingsError, SettingsService
+from .wallet import WalletError, decode_wallet
 
 log = logging.getLogger("onnx_forge")
 TICKET_TTL_S = 60
@@ -288,11 +289,12 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
                 done = await asyncio.to_thread(
                     import_to_database,
                     cfg=cfg, password=body.password, wallet_password=body.wallet_password,
+                    wallet_zip=decode_wallet(body.wallet_zip) if body.wallet_zip else None,
                     bundle_zip=bundle, artifact_name=result["artifact_name"], target_name=job["request"]["target_name"],
                     expected_dims=result.get("dimensions") if result.get("dimensions_source") == "smoke_test" else None,
                     smoke_text=job["request"]["smoke_text"], tmp_dir=config.tmp_dir,
                 )  # fmt: skip
-            except DbImportError as exc:
+            except (DbImportError, WalletError) as exc:
                 message = str(exc)
                 jobs.record_db_import(job_id, {"status": "failed", "at": now_iso(), "message": message})
                 raise ApiError(400, "db_import_failed", message) from exc

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import zipfile
 from pathlib import Path
@@ -251,7 +252,7 @@ class FakeConn:
         self.closed = True
 
 
-def run_import(tmp_path, artifact_name, existing=None, dims=768, expected=768, cfg=None):
+def run_import(tmp_path, artifact_name, existing=None, dims=768, expected=768, cfg=None, wallet_zip=None):
     tmp = tmp_path / "t"
     tmp.mkdir(exist_ok=True)
     FakeConn.existing, FakeConn.dims = existing, dims
@@ -263,9 +264,10 @@ def run_import(tmp_path, artifact_name, existing=None, dims=768, expected=768, c
             make_zip_artifact(tmp_path / "inner.zip")
             z.write(tmp_path / "inner.zip", artifact_name)
     return import_to_database(
-        cfg=cfg or {"dsn": "db_low", "user": "DEMO", "wallet_dir": str(tmp_path)},
+        cfg=cfg or {"dsn": "db_low", "user": "DEMO"},
         password="pw",  # pragma: allowlist secret
-        wallet_password=None,
+        wallet_password="wpw" if wallet_zip else None,  # pragma: allowlist secret
+        wallet_zip=wallet_zip,
         bundle_zip=bundle_zip, artifact_name=artifact_name, target_name="BGE_BASE", expected_dims=expected,
         smoke_text="hello", tmp_dir=tmp, connect=FakeConn, blob_type="BLOB",
     )  # fmt: skip
@@ -283,7 +285,55 @@ def test_import_single_onnx_uses_staging_then_rename(tmp_path):
     assert out["dimensions"] == 768 and out["backup_name"] is None
     assert FakeConn.current.closed
     assert FakeConn.current.kwargs["password"] == "pw"  # pragma: allowlist secret
-    assert FakeConn.current.kwargs["config_dir"] == str(tmp_path)
+    assert "config_dir" not in FakeConn.current.kwargs  # no wallet uploaded: a plain connect string
+
+
+def _wallet_zip(**files: bytes) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in (files or {"ewallet.pem": b"pem", "tnsnames.ora": b"db_low = (...)"}).items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def test_an_uploaded_wallet_is_used_for_the_connection_and_deleted_afterwards(tmp_path, monkeypatch):
+    seen = {}
+    real_init = FakeConn.__init__
+
+    def init(self, **kwargs):
+        real_init(self, **kwargs)
+        wallet = Path(kwargs["config_dir"])
+        seen.update(dir=wallet, files=sorted(p.name for p in wallet.iterdir()), mode=wallet.stat().st_mode & 0o777)
+
+    monkeypatch.setattr(FakeConn, "__init__", init)
+    run_import(tmp_path, "BGE_BASE.onnx", wallet_zip=_wallet_zip())
+    kwargs = FakeConn.current.kwargs
+    assert kwargs["config_dir"] == kwargs["wallet_location"] == str(seen["dir"])
+    assert kwargs["wallet_password"] == "wpw"  # pragma: allowlist secret
+    assert seen["files"] == ["ewallet.pem", "tnsnames.ora"] and seen["mode"] == 0o700
+    assert not seen["dir"].exists()  # gone as soon as the import ended
+    assert not any("wallet" in p.name for p in tmp_path.rglob("*"))  # never written under the data folder
+
+
+def test_the_wallet_is_deleted_when_the_import_fails_too(tmp_path, monkeypatch):
+    seen = {}
+    real_init = FakeConn.__init__
+
+    def init(self, **kwargs):
+        real_init(self, **kwargs)
+        seen["dir"] = Path(kwargs["config_dir"])
+
+    monkeypatch.setattr(FakeConn, "__init__", init)
+    with pytest.raises(DbImportError, match="expected embedding"):
+        run_import(tmp_path, "BGE_BASE.onnx", dims=384, expected=768, wallet_zip=_wallet_zip())
+    assert seen["dir"] and not seen["dir"].exists()
+
+
+def test_a_bad_wallet_stops_before_connecting(tmp_path):
+    FakeConn.current = None
+    with pytest.raises(DbImportError, match="no ewallet.pem"):
+        run_import(tmp_path, "BGE_BASE.onnx", wallet_zip=_wallet_zip(**{"cwallet.sso": b"x"}))
+    assert FakeConn.current is None
 
 
 def test_import_external_data_zip_passes_groups(tmp_path):
@@ -322,10 +372,6 @@ def test_import_never_interpolates_user_values_into_sql(tmp_path):
 def test_import_validates_inputs(tmp_path):
     with pytest.raises(DbImportError):
         run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "", "user": ""})
-    with pytest.raises(DbImportError, match="full path"):
-        run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "x", "user": "y", "wallet_dir": "relative/path"})
-    with pytest.raises(DbImportError, match="There is no folder /no/such/wallet inside the container"):
-        run_import(tmp_path, "BGE_BASE.onnx", cfg={"dsn": "x", "user": "y", "wallet_dir": "/no/such/wallet"})
     with pytest.raises(DbImportError):
         import_to_database(
             cfg={"dsn": "x", "user": "y"}, password="p", wallet_password=None, bundle_zip=tmp_path / "b.zip",

@@ -10,7 +10,7 @@ const session: Session = {
   ok: true, version: "0.1.0", converter: "mock", mock: true, preconfigured_known: false,
  source_url: "https://example.invalid", running_job: null, retention_count: 5,
 };
-const settings = { theme: "light", proxy_url: "", hf_token_set: false, hf_token_hint: "", db_import: { dsn: "", user: "", wallet_dir: "" } } as unknown as Settings;
+const settings = { theme: "light", proxy_url: "", hf_token_set: false, hf_token_hint: "", db_import: { dsn: "", user: "" } } as unknown as Settings;
 const state: AppState = {
   session, settings, jobs: [], theme: "light", themeChoice: "system", report: null, setReport: () => {},
   refreshJobs: async () => {}, refreshSettings: async () => {}, refreshSession: async () => {}, setTheme: () => {}, logout: () => {},

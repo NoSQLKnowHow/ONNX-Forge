@@ -15,6 +15,8 @@ from .errors import ApiError, error_body
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 MAX_API_BODY_BYTES = 64 * 1024
+# A database import carries the wallet .zip (base64), so its route alone allows more.
+MAX_IMPORT_BODY_BYTES = 2 * 1024 * 1024
 
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -98,7 +100,8 @@ class SecurityMiddleware:
                 # Chunked bodies have no declared size, so the cap above could not be enforced.
                 await self._reject(scope, receive, send, 411, "length_required", "Content-Length is required.")
                 return
-            if length is not None and (not length.isdigit() or int(length) > MAX_API_BODY_BYTES):
+            cap = MAX_IMPORT_BODY_BYTES if method == "POST" and path.endswith("/import") else MAX_API_BODY_BYTES
+            if length is not None and (not length.isdigit() or int(length) > cap):
                 await self._reject(scope, receive, send, 413, "too_large", "Request body is too large.")
                 return
             if method in {"POST", "PUT", "PATCH"} and length not in (None, "0"):

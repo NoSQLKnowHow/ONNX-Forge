@@ -16,7 +16,7 @@ export const session = (over: Partial<Session> = {}): Session => ({
 
 export const settings = (over: Partial<Settings> = {}): Settings => ({
   theme: "system", proxy_url: "", hf_token_set: false, hf_token_hint: "", cache_limit_gb: 10,
-  db_import: { dsn: "", user: "", wallet_dir: "" }, ...over,
+  db_import: { dsn: "", user: "" }, ...over,
 });
 
 export const report = (over: Partial<Report> = {}): Report => ({

@@ -78,7 +78,7 @@ export interface Settings {
   /** Download cache limit in GB (1024-based, like formatBytes). 0 means no limit. */
   cache_limit_gb: number;
   /** The connection last used by the result screen's Database import tab. Passwords are never stored. */
-  db_import: { dsn: string; user: string; wallet_dir: string };
+  db_import: { dsn: string; user: string };
 }
 
 export interface CacheUsage {

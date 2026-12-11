@@ -22,6 +22,7 @@ from typing import Any
 
 from .artifact import ArtifactError, inspect_archive
 from .names import valid_target_name
+from .wallet import WalletError, unpacked_wallet
 
 _GENERATED = re.compile(r"^ONNX_(STAGE|BACKUP)_[0-9A-F]{20}$")
 METADATA = {"function": "embedding", "embeddingOutput": "embedding", "input": {"input": ["DATA"]}}
@@ -116,6 +117,7 @@ def import_to_database(
     cfg: dict[str, Any],
     password: str,
     wallet_password: str | None,
+    wallet_zip: bytes | None = None,
     bundle_zip: Path,
     artifact_name: str,
     target_name: str,
@@ -129,18 +131,6 @@ def import_to_database(
     if not cfg.get("dsn") or not cfg.get("user"):
         raise DbImportError("Fill in the database (a wallet name or a connect string) and the database user first.")
     kwargs: dict[str, Any] = {"user": cfg["user"], "password": password, "dsn": cfg["dsn"]}
-    wallet = (cfg.get("wallet_dir") or "").strip()
-    if wallet:
-        if not Path(wallet).is_absolute():
-            raise DbImportError("The wallet folder must be a full path inside the container, such as /wallet.")
-        if not Path(wallet).is_dir():
-            raise DbImportError(
-                f"There is no folder {wallet} inside the container. Mount your wallet there (see the README's "
-                "database import step), or leave the wallet folder empty if your database does not need one."
-            )
-        kwargs.update(config_dir=wallet, wallet_location=wallet)
-        if wallet_password:
-            kwargs["wallet_password"] = wallet_password
     if blob_type is None:
         try:
             import oracledb  # noqa: PLC0415
@@ -156,7 +146,16 @@ def import_to_database(
 
     candidate = _ident("ONNX_STAGE_" + uuid.uuid4().hex[:20].upper())
     backup = _ident("ONNX_BACKUP_" + uuid.uuid4().hex[:20].upper())
-    with tempfile.TemporaryDirectory(prefix="import-", dir=tmp_dir) as tmp:
+    with ExitStack() as cleanup:
+        if wallet_zip:
+            try:
+                wallet = cleanup.enter_context(unpacked_wallet(wallet_zip))
+            except WalletError as exc:
+                raise DbImportError(str(exc)) from exc
+            kwargs.update(config_dir=str(wallet), wallet_location=str(wallet))
+            if wallet_password:
+                kwargs["wallet_password"] = wallet_password
+        tmp = cleanup.enter_context(tempfile.TemporaryDirectory(prefix="import-", dir=tmp_dir))
         artifact = extract_artifact(bundle_zip, artifact_name, Path(tmp))
         conn = (connect or _default_connect)(**kwargs)
         try:
