@@ -692,7 +692,10 @@ accept the user name or password". Oracle's own message (with its `ORA-` or `DPY
 Expected: the result lists the upload, a staged import, a successful embedding check, and the rename. The model then appears in
 `USER_MINING_MODELS` with algorithm `ONNX`, and `VECTOR_EMBEDDING(<name> USING 'hello' AS data)` returns a vector.
 If you import over an existing model, the old one is kept under an `ONNX_BACKUP_...` name. This path is a port of the demo's
-`import-db` and has not been run against a real database yet.
+`import-db`. It has been tested on Oracle AI Database 26ai Free (release 23.26.4) with a single-file model, including an
+import over an existing model and the plain-English messages for a wrong password, an unknown service, an unreachable
+database and a missing `CREATE MINING MODEL` grant. Not yet tested: a model with external data, and Autonomous AI Database
+with an uploaded wallet.
 
 #### Step 12. Send back what you found
 

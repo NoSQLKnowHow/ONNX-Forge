@@ -2,8 +2,8 @@
 
 One structure feeds three places: the result screen, the bundle's README.md and one .sql file per target.
 Placeholders in angle brackets are filled in by the result screen when the user types a value; in the
-bundle they stay for the reader to replace. The SQL follows Oracle's documentation (links on each step)
-and has not been run against a live database yet.
+bundle they stay for the reader to replace. The SQL follows Oracle's documentation (links on each step).
+What has been run against a real database is stated per target in TESTED, and shown wherever the steps are.
 """
 
 from __future__ import annotations
@@ -25,6 +25,27 @@ CREDENTIAL = "ONNX_MODELS_CRED"
 METRICS = {"COSINE", "DOT", "EUCLIDEAN", "EUCLIDEAN_SQUARED", "MANHATTAN"}
 SAFE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 METADATA = '{"function":"embedding","embeddingOutput":"embedding","input":{"input":["DATA"]}}'
+
+# What has actually been run, so no screen or file claims more (spec section 9). Update after each real test.
+TESTED_ON = "Oracle AI Database 26ai Free (release 23.26.4)"
+
+
+def tested_note(target: str, external: bool) -> str:
+    if target == "adb":
+        return (
+            "These steps follow Oracle's documentation but have not yet been tested on Autonomous AI Database. "
+            "Tell us if one fails."
+        )
+    if external:
+        return (
+            f"These steps were tested on {TESTED_ON} with a single-file model. Loading a model with external data, like this "
+            "one, follows Oracle's documentation but has not yet been tested on a live database. Tell us if it fails."
+        )
+    return (
+        f"Every step was tested on {TESTED_ON}, including granting another schema access and loading again over an "
+        "existing model."
+    )
+
 
 _VEC = "https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse"
 _SQL = "https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf"
@@ -249,6 +270,7 @@ def build_guide(
                 "label": "Oracle AI Database",
                 "detail": "on-premises, VM or Exadata; 23ai or 26ai",
                 "script": "load_model_onprem.sql",
+                "tested": tested_note("onprem", bool(manifest)),
                 "steps": onprem,
             },
             {
@@ -256,6 +278,7 @@ def build_guide(
                 "label": "Autonomous AI Database",
                 "detail": "Oracle Cloud",
                 "script": "load_model_adb.sql",
+                "tested": tested_note("adb", bool(manifest)),
                 "steps": adb,
             },
         ],
@@ -276,7 +299,8 @@ def _md(text: str) -> str:
 def guide_markdown(guide: dict[str, Any]) -> str:
     out: list[str] = []
     for target in guide["targets"]:
-        out.append(f"### {target['label']} ({target['detail']})\n\nThe SQL below is also in `{target['script']}`.\n")
+        intro = f"The SQL below is also in `{target['script']}`. {target['tested']}"
+        out.append(f"### {target['label']} ({target['detail']})\n\n{intro}\n")
         for i, s in enumerate(target["steps"], 1):
             out.append(f"**{i}. {s['title']}** ({_md(s['who'])})\n\n{_md(s['text'])}\n")
             if s["code"]:

@@ -149,3 +149,16 @@ def test_the_load_step_covers_23ai_and_26ai():
     assert "23ai and 26ai" in load["text"] and "PLS-00306" in load["text"]  # older 23ai updates lack the parameter
     single = next(s for s in make(files=("M.onnx", None, []))["targets"][0]["steps"] if s["title"] == "Load the model")
     assert "PLS-00306" not in single["text"]  # a single file needs no external-data parameter
+
+
+def test_each_target_says_exactly_what_was_tested_on_a_real_database():
+    single = {t["id"]: t["tested"] for t in make(files=("M.onnx", None, []))["targets"]}
+    external = {t["id"]: t["tested"] for t in make()["targets"]}
+    assert "Every step was tested on Oracle AI Database 26ai Free" in single["onprem"]
+    assert "not yet" not in single["onprem"]
+    assert "single-file model" in external["onprem"] and "external data" in external["onprem"]
+    assert "has not yet been tested on a live database" in external["onprem"]
+    for notes in (single, external):  # nothing has been run on Autonomous AI Database yet
+        assert "not yet been tested on Autonomous AI Database" in notes["adb"]
+    md = guide.guide_markdown(make())
+    assert external["onprem"] in md and external["adb"] in md

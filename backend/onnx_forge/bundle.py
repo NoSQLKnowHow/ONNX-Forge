@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import textwrap
 import zipfile
 from datetime import UTC, datetime
 from importlib import resources
@@ -86,7 +87,7 @@ def render_texts(
             f"-- ONNX Forge: load {req['target_name']} into {t['label']} ({t['detail']})\n"
             f"-- Source: {req['model_id']} @ {elig['revision']}, generated {generated_at}\n"
             "-- Run the steps one at a time, as the user each step names. Replace the <PLACEHOLDERS> first.\n"
-            "-- Written from Oracle's documentation; not yet verified against a live database.\n",
+            + "".join(f"-- {line}\n" for line in textwrap.wrap(t["tested"], 110)),
         )
         for t in guide["targets"]
     }
