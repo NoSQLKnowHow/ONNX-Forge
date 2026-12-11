@@ -65,6 +65,10 @@ export const api = {
   clearCache: () => request<CacheUsage>("DELETE", "/api/cache"),
   featured: () => request<{ models: FeaturedModel[] }>("GET", "/api/featured"),
   eligibility: (model_id: string) => request<Report>("POST", "/api/eligibility", { model_id }),
+  /** Models checked before, newest first; remembered on the server. */
+  checked: () => request<{ models: Report[] }>("GET", "/api/checked"),
+  forgetChecked: (model_id: string) => request<void>("DELETE", `/api/checked/${model_id.split("/").map(encodeURIComponent).join("/")}`),
+  forgetNotEligible: () => request<{ removed: number }>("DELETE", "/api/checked?verdict=not_eligible"),
   start: (req: ConversionRequest) => request<Job>("POST", "/api/conversions", req),
   jobs: () => request<{ jobs: Job[]; running_job: string | null }>("GET", "/api/conversions"),
   job: (id: string) => request<Job>("GET", `/api/conversions/${id}`),

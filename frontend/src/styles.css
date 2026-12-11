@@ -477,6 +477,20 @@ a { color: var(--teal); text-decoration: none; }
   transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
 }
 .record:last-child { border-bottom: 0; }
+.record-wrap { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
+.record-wrap:last-child { border-bottom: 0; }
+.record-wrap .record { flex: 1; min-width: 0; border-bottom: 0; }
+.record-remove {
+  flex: 0 0 34px; display: grid; place-items: center;
+  background: none; border: 0; border-left: 1px solid var(--border); color: var(--muted); cursor: pointer;
+}
+.record-remove:hover { background: var(--danger-soft); color: var(--danger); }
+.record-remove svg { width: 13px; height: 13px; }
+.group-label .group-action {
+  margin-left: auto; background: none; border: 0; padding: 0; cursor: pointer;
+  font: inherit; letter-spacing: inherit; text-transform: none; font-weight: 600; color: var(--teal);
+}
+.group-label .group-action:hover { text-decoration: underline; }
 .record:hover { background: var(--surface-soft); }
 .record.selected {
   background: var(--teal-soft);
@@ -889,7 +903,7 @@ a { color: var(--teal); text-decoration: none; }
    Additions for the working app (not in the static mockup)
    ========================================================= */
 .btn:focus-visible, .chip:focus-visible, .seg:focus-visible, .nav-item:focus-visible, .toggle:focus-visible,
-.icon-btn:focus-visible, .record:focus-visible, .tr.body:focus-visible, .section-nav button:focus-visible,
+.icon-btn:focus-visible, .record:focus-visible, .record-remove:focus-visible, .group-action:focus-visible, .tr.body:focus-visible, .section-nav button:focus-visible,
 .theme-btn:focus-visible, .help:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
   outline: 2px solid var(--teal); outline-offset: 2px;
 }

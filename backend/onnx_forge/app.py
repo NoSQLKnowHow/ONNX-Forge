@@ -11,13 +11,14 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from importlib import resources
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from starlette.staticfiles import StaticFiles
 
 from . import SOURCE_URL, __version__
+from .checked_store import CheckedModels
 from .config import RETENTION_COUNT, AppConfig
 from .eligibility import HFLike, TokenizerRules, evaluate
 from .errors import ApiError, install_error_handlers
@@ -25,7 +26,7 @@ from .hf import HFClient, HFError
 from .importer import DbImportError, import_to_database
 from .jobs import JobManager, now_iso
 from .models import ConversionRequest, EligibilityRequest, HFTestRequest, ImportRequest, SettingsPatch
-from .names import safe_download_name
+from .names import safe_download_name, valid_model_id
 from .preconfigured import PreconfiguredCache
 from .security import SecurityMiddleware, make_auth_dependency
 from .settings_store import SettingsError, SettingsService
@@ -47,6 +48,7 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
     settings = SettingsService(config)
     jobs = JobManager(config)
     preconfigured = PreconfiguredCache(config)
+    checked = CheckedModels(config)
     make_hf = hf_factory or _default_hf_factory
     tickets: dict[str, tuple[str, float]] = {}
     import_lock = asyncio.Lock()
@@ -84,6 +86,7 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
         async with hf_session(settings.raw()) as client:
             report = await evaluate(model_id, client, rules)
         report["preconfigured"] = preconfigured.is_preconfigured(model_id)
+        checked.remember(report)
         return report
 
     # ---------- public ----------
@@ -172,6 +175,22 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
     @api.post("/eligibility")
     async def eligibility(body: EligibilityRequest) -> dict[str, Any]:
         return await _evaluate(body.model_id)
+
+    @api.get("/checked")
+    async def list_checked() -> dict[str, Any]:
+        """Models checked before, newest first, so the Models screen can list them again."""
+        return {"models": checked.list()}
+
+    @api.delete("/checked")
+    async def forget_not_eligible(verdict: Literal["not_eligible"]) -> dict[str, Any]:
+        """Remove every Not eligible model from the list. The verdict is required, so nothing clears it all by mistake."""
+        return {"removed": checked.forget_not_eligible()}
+
+    @api.delete("/checked/{model_id:path}", status_code=204, response_model=None)
+    async def forget_checked(model_id: str) -> None:
+        if not valid_model_id(model_id):
+            raise ApiError(422, "invalid_model_id", "That is not a valid Hugging Face model id.")
+        checked.forget(model_id)  # removing one that isn't listed is not an error
 
     @api.post("/conversions", status_code=202)
     async def start_conversion(body: ConversionRequest) -> dict[str, Any]:
