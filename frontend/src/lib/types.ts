@@ -21,6 +21,8 @@ export interface Report {
   hf_url: string;
   verdict: Verdict;
   requires_opt_in: boolean;
+  /** When the server stored this check (only on reports from GET /api/checked). */
+  checked_at?: string;
   preconfigured: boolean | null;
   tokenizer: {
     class: string | null;

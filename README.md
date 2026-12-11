@@ -12,7 +12,7 @@ OML4Py ONNX pipeline. A React web app in one container, with a JSON API behind i
 
 ![The Models screen: BAAI/bge-base-en-v1.5 checked and shown as Eligible with a size advisory, with the full list of checks on the right](docs/images/01-models-eligible.png)
 
-*The Models screen. Type a Hugging Face model id, press **Check model**, and the report on the right says whether Oracle can load it and why.*
+*The Models screen. Type a Hugging Face model id, press **Check model**, and the report on the right says whether Oracle can load it and why. Models you've checked stay listed under **Checked models**, even after a restart; remove one with its **×**, or every Not eligible one with **Remove not eligible**.*
 
 > Independent project, not endorsed by Oracle. ONNX Forge **installs Oracle's OML4Py client itself**, so you do not need
 > Oracle's OML4Py container image or a container-registry login. You download Oracle's client zip once (you accept Oracle's

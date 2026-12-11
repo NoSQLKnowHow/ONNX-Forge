@@ -194,7 +194,7 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 
 | Screen | Archetype | Notes |
 |---|---|---|
-| Model | Master-detail (mockup "Models") | Id entry, featured shortcuts, verdict and checks list, Configure action (disabled when Not eligible). |
+| Model | Master-detail (mockup "Models") | Id entry, featured shortcuts, verdict and checks list, Configure action (disabled when Not eligible). Models checked before are listed under "Checked models", remembered on the server (`/data/checked-models.json`, the 50 newest), each with a × to remove it and a "Remove not eligible" link for all Not eligible ones at once. The stored result is only for display: starting a conversion always checks the model again. [Owner request] |
 | Configure | Form | Section 6.2 fields, live conversion summary. Read-only Output model file field follows the External data choice, with the bundle name beneath it. |
 | Progress | Operational view | Steps, log tail, Cancel. |
 | Success | Brief | Download, verification band (smoke test result, dimensions, output norm with an honest note, D26), SQL preview, next steps, and a database import action (disabled by default). |

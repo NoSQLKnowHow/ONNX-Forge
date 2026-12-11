@@ -3,7 +3,7 @@ import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, CheckIcon, Icon, PreconfiguredChip, Skeleton, VerdictChip } from "../components/ui";
 import { api, ApiError } from "../lib/api";
-import { compactNumber, formatBytes, isModelId } from "../lib/format";
+import { compactNumber, formatBytes, isModelId, relativeTime } from "../lib/format";
 import { useRouter } from "../lib/router";
 import type { FeaturedModel, Report } from "../lib/types";
 
@@ -26,6 +26,17 @@ export function Models({ initialModel }: { initialModel: string | null }) {
 
   useEffect(() => {
     api.featured().then((r) => setFeatured(r.models)).catch(() => setFeatured([]));
+    // Models checked before, remembered on the server. A check made in this visit is fresher, so it wins.
+    api
+      .checked()
+      .then((r) =>
+        setChecked((c) => {
+          const merged = { ...c };
+          for (const m of r.models) merged[m.model_id] = merged[m.model_id] ? { checked_at: m.checked_at, ...merged[m.model_id] } : m;
+          return merged;
+        }),
+      )
+      .catch(() => {}); // without the stored list the screen still works; it just starts empty
   }, []);
 
   const check = useCallback(
@@ -39,7 +50,7 @@ export function Models({ initialModel }: { initialModel: string | null }) {
       setLoading(id);
       try {
         const r = await api.eligibility(id);
-        setChecked((c) => ({ ...c, [id]: r }));
+        setChecked((c) => ({ [id]: { ...r, checked_at: new Date().toISOString() }, ...without(c, [id]) })); // newest first, as the server keeps it
         setReport(r);
       } catch (e) {
         setReport(null);
@@ -60,6 +71,20 @@ export function Models({ initialModel }: { initialModel: string | null }) {
 
   const featuredIds = new Set(featured.map((f) => f.id));
   const extra = Object.values(checked).filter((r) => !featuredIds.has(r.model_id));
+  const notEligible = Object.values(checked).filter((r) => r.verdict === "not_eligible").map((r) => r.model_id);
+
+  /** Take models off the list now, and put them back if the server refuses. */
+  const forget = async (ids: string[], call: () => Promise<unknown>) => {
+    const before = checked;
+    setChecked((c) => without(c, ids));
+    if (report && ids.includes(report.model_id)) setReport(null);
+    try {
+      await call();
+    } catch (e) {
+      setChecked(before);
+      setError(e instanceof ApiError ? `Could not remove it from the list: ${e.message}` : "Could not remove it from the list.");
+    }
+  };
 
   const row = (id: string, meta: string, r: Report | undefined) => (
     <div
@@ -131,8 +156,30 @@ export function Models({ initialModel }: { initialModel: string | null }) {
             <div className="group-label">Featured shortcuts</div>
             {featured.length === 0 && <div style={{ padding: "6px 16px 14px" }}><Skeleton width="60%" /></div>}
             {featured.map((f) => row(f.id, f.summary, checked[f.id]))}
-            {extra.length > 0 && <div className="group-label">Checked this session</div>}
-            {extra.map((r) => row(r.model_id, `${r.author ?? "Hugging Face"} · ${r.license ?? "license not declared"}`, r))}
+            {extra.length > 0 && (
+              <div className="group-label">
+                Checked models
+                {notEligible.length > 0 && (
+                  <button type="button" className="group-action" onClick={() => void forget(notEligible, api.forgetNotEligible)}>
+                    Remove not eligible ({notEligible.length})
+                  </button>
+                )}
+              </div>
+            )}
+            {extra.map((r) => (
+              <div key={r.model_id} className="record-wrap">
+                {row(r.model_id, [r.author ?? "Hugging Face", r.license ?? "license not declared", r.checked_at && `checked ${relativeTime(r.checked_at).toLowerCase()}`].filter(Boolean).join(" · "), r)}
+                <button
+                  type="button"
+                  className="record-remove"
+                  aria-label={`Remove ${r.model_id} from the list`}
+                  title="Remove from the list"
+                  onClick={() => void forget([r.model_id], () => api.forgetChecked(r.model_id))}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            ))}
           </div>
 
           <div className="detail-pane" aria-live="polite">
@@ -222,4 +269,8 @@ function Detail({ report, onConfigure }: { report: Report; onConfigure: () => vo
       </div>
     </>
   );
+}
+
+function without(c: Record<string, Report>, ids: string[]): Record<string, Report> {
+  return Object.fromEntries(Object.entries(c).filter(([id]) => !ids.includes(id)));
 }
