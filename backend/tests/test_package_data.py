@@ -20,8 +20,6 @@ REQUIRED = [
     "data/supported_tokenizers.json",
     "data/featured_models.json",
     "templates/README.md.tmpl",
-    "templates/load_model.sql.tmpl",
-    "templates/load_model_external.sql.tmpl",
 ]
 
 

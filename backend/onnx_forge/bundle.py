@@ -12,6 +12,7 @@ from string import Template
 from typing import Any
 
 from . import TOOL_NAME, __version__
+from . import guide as guide_mod
 
 
 def sha256_file(path: Path) -> str:
@@ -37,7 +38,13 @@ def pick_dimensions(smoke: dict[str, Any], hint: int | None, estimate: int | Non
 
 
 def render_texts(
-    job: dict[str, Any], artifact_name: str, artifact_sha: str, dims: int | None, dims_source: str, generated_at: str
+    job: dict[str, Any],
+    artifact_name: str,
+    artifact_sha: str,
+    dims: int | None,
+    dims_source: str,
+    generated_at: str,
+    guide: dict[str, Any],
 ) -> dict[str, str]:
     req = job["request"]
     elig = job["eligibility"]
@@ -71,19 +78,17 @@ def render_texts(
             "| Custom model code | **allowed by the user for this conversion** |\n" if req["trust_remote_code"] else ""
         ),
         "artifact_note": ("A zip holding the ONNX graph plus external data files." if external else "The ONNX model."),
-        "load_instructions": (
-            "This model uses external data, so `load_model.sql` only explains the route. Import it with ONNX Forge's "
-            "database import (Settings, off by default) or the `import-db` step of "
-            "https://github.com/NoSQLKnowHow/hf-to-onnx-oracle-demo."
-            if external
-            else "Copy the `.onnx` file to a directory your database can read (on-prem) or to Object Storage (Autonomous "
-            "Database), then uncomment the matching block in `load_model.sql` and run it. The script has not been "
-            "verified against a live database."
-        ),
+        "load_instructions": guide_mod.guide_markdown(guide),
     }
-    sql_name = "load_model_external.sql.tmpl" if external else "load_model.sql.tmpl"
+    header = (
+        f"-- ONNX Forge: load {req['target_name']} into Oracle AI Database\n"
+        f"-- Source: {req['model_id']} @ {elig['revision']}, generated {generated_at}\n"
+        "-- Two parts: PART 1 for Oracle AI Database (on-premises), PART 2 for Autonomous AI Database.\n"
+        "-- Run the steps of your part one at a time, as the user each step names. Replace the <PLACEHOLDERS> first.\n"
+        "-- Written from Oracle's documentation; not yet verified against a live database.\n"
+    )
     return {
-        "load_model.sql": _template(sql_name).safe_substitute(values),
+        "load_model.sql": guide_mod.guide_sql(guide, header),
         "README.md": _template("README.md.tmpl").safe_substitute(values),
     }
 
@@ -96,7 +101,15 @@ def build_bundle(job: dict[str, Any], artifact: Path, result: dict[str, Any], ou
     smoke = result.get("smoke") or {}
     dims, dims_source = pick_dimensions(smoke, result.get("dimensions_hint"), (elig.get("estimates") or {}).get("dimensions"))
 
-    texts = render_texts(job, artifact.name, artifact_sha, dims, dims_source, generated_at)
+    guide = guide_mod.build_guide(
+        bundle_name=out_zip.name,
+        artifact_name=artifact.name,
+        target=req["target_name"],
+        files=guide_mod.model_files(artifact),
+        dims=dims if dims_source in {"smoke_test", "mock"} else None,
+        metric=req["distance_metric"],
+    )
+    texts = render_texts(job, artifact.name, artifact_sha, dims, dims_source, generated_at, guide)
     manifest = {
         "tool": TOOL_NAME,
         "tool_version": __version__,
@@ -148,4 +161,5 @@ def build_bundle(job: dict[str, Any], artifact: Path, result: dict[str, Any], ou
         "dimensions_source": dims_source,
         "smoke": smoke,
         "sql": texts["load_model.sql"],
+        "guide": guide,
     }

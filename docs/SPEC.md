@@ -181,10 +181,12 @@ Zip file `<TARGET>_<timestamp>.zip` containing:
 
 The outer bundle is therefore a zip that contains an inner zip whenever external data is on, which is the default. The **download is always the outer `.zip`**, whichever model file is inside; the Configure screen's Output model file field names the inner model file and a hint line names the bundle (D25).
 
-**SQL depends on the artifact.**
+**Load instructions (issue #86).** One generator (`backend/onnx_forge/guide.py`) builds numbered steps for two targets, and the result screen, the bundle `README.md` and `load_model.sql` all come from it:
 
-- **Single `.onnx`:** `load_model.sql` uses the on-prem path (directory object, `DBMS_VECTOR.LOAD_ONNX_MODEL`, smoke test `VECTOR_EMBEDDING`). [Oracle docs] An ADB variant uses object storage. Oracle's docs say `LOAD_ONNX_MODEL` is needed only after `export2file`. [Oracle docs]
-- **External-data `.zip`:** the demo loads this with `DBMS_DATA_MINING.IMPORT_ONNX_MODEL`, passing the graph, the external-data JSON and the data files as BLOBs through PL/SQL. [Demo] That cannot be expressed as a plain SQL script. Whether `LOAD_ONNX_MODEL` accepts the zip from a directory object is **[Unverified]**. **[Proposal]** The bundle README explains the zip case and points to the app's database import (section 10) as the supported route, and the generated SQL covers only what has been verified.
+- **Oracle AI Database (on-premises, 26ai):** unpack; copy the model files to a server folder; as a DBA, grant `DB_DEVELOPER_ROLE` and `CREATE MINING MODEL` and create a directory object with READ for the schema; load with `DBMS_VECTOR.LOAD_ONNX_MODEL`; test. [Oracle docs]
+- **Autonomous AI Database:** unpack; upload the files to Object Storage; as ADMIN, grant `DWROLE` (it includes `CREATE MINING MODEL`, READ/WRITE on `DATA_PUMP_DIR` and EXECUTE on `DBMS_CLOUD`); create a `DBMS_CLOUD` credential; copy the files into `DATA_PUMP_DIR` with `DBMS_CLOUD.GET_OBJECT`; load with `LOAD_ONNX_MODEL`; test. [Oracle docs]
+- **External data** is loaded by `LOAD_ONNX_MODEL` when the external-data JSON and data files sit in the same directory as the `.onnx` file. [Oracle docs, 26ai] The generated call passes `external_data_file_name` with the JSON's real name from the archive, so it does not rely on Oracle's naming convention.
+- **The test** lists the model in `user_mining_models`, checks the dimension count with `VECTOR_DIMENSION_COUNT`, and checks that "a cat" is closer to "a kitten" than to "a tax return" with the conversion's distance metric.
 
 The SQL is **[Unverified]** against a live database and is labeled as such in the bundle README until the owner tests it.
 

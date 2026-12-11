@@ -6,6 +6,7 @@ import { api, ApiError, downloadBundle, followEvents } from "../lib/api";
 import { clockTime, countWord, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
+import { LoadGuide } from "../components/LoadGuide";
 import type { DbImportResult, Job, JobEvent, StepStatus } from "../lib/types";
 
 const isActive = (j: Job) => j.status === "queued" || j.status === "running";
@@ -242,6 +243,17 @@ export function Success({ job }: { job: Job }) {
     }
   };
   const segs = useMemo(() => highlightSql(res.sql), [res.sql]);
+  const fullScript = (
+    <>
+      <div className="section-h">
+        <span>SQL script · load_model.sql</span>
+        <Button variant="ghost" small className="copy-btn" onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
+      </div>
+      <div className="note-block scroll" tabIndex={0} aria-label="load_model.sql contents">
+        {segs.map((s, i) => (s.cls ? <span key={i} className={s.cls}>{s.text}</span> : s.text))}
+      </div>
+    </>
+  );
   const dimsText = res.dimensions ? `${res.dimensions}` : "?";
 
   return (
@@ -249,7 +261,7 @@ export function Success({ job }: { job: Job }) {
       <PageHeader
         crumbs={["History", `${req.target_name} · Complete`]}
         title="Your model is ready for Oracle"
-        sub={`Converted in ${longDuration(secs)}. ${req.external_data ? "It has external data, so load it with the database import below." : "Load it with the generated SQL script."}`}
+        sub={`Converted in ${longDuration(secs)}. ${res.guide ? "Download it, then follow the steps below to load it into Oracle." : req.external_data ? "It has external data, so load it with the database import below." : "Load it with the generated SQL script."}`}
         actions={<>
           <Button variant="secondary" onClick={() => navigate("/")}>Convert another</Button>
           {job.bundle_deleted
@@ -285,21 +297,22 @@ export function Success({ job }: { job: Job }) {
           />
         </div>
 
+        {res.guide && <LoadGuide guide={res.guide} metric={req.distance_metric} />}
+
         <div className="content" style={{ marginBottom: 18 }}>
           <div className="section">
-            <div className="section-h">
-              <span>SQL script · load_model.sql</span>
-              <Button variant="ghost" small className="copy-btn" onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
-            </div>
-            <div className="note-block scroll" tabIndex={0} aria-label="load_model.sql contents">
-              {segs.map((s, i) => (s.cls ? <span key={i} className={s.cls}>{s.text}</span> : s.text))}
-            </div>
+            {res.guide ? (
+              <details className="full-script">
+                <summary>Show the full script (<span className="inline-code">load_model.sql</span>, also in the zip)</summary>
+                {fullScript}
+              </details>
+            ) : fullScript}
           </div>
         </div>
 
         <ImportPanel job={job} />
 
-        <div className="content">
+        {!res.guide && <div className="content">
           <div className="section">
             <div className="section-h">What's next</div>
             <div className="steps-list">
@@ -313,7 +326,7 @@ export function Success({ job }: { job: Job }) {
               <div className="step-row"><span className="sn">4</span><span className="sb"><b>Use it</b> with <span className="inline-code">VECTOR_EMBEDDING(...)</span> and <span className="inline-code">VECTOR_DISTANCE(..., {req.distance_metric})</span>.</span></div>
             </div>
           </div>
-        </div>
+        </div>}
       </div>
     </Shell>
   );

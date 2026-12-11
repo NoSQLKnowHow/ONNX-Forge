@@ -28,7 +28,11 @@ SHA-256 of `$file_name`: `$artifact_sha256`
 | Tokenizer | $tokenizer_text |
 | ONNX opset | 17 (fixed by OML4Py) |
 $custom_code_note
-## Loading it
+## Loading it into Oracle
+
+Pick the part for your database and follow the steps in order. `load_model.sql` holds the same SQL.
+Replace the `<PLACEHOLDERS>` with your own values first. These steps follow Oracle's documentation but have not yet
+been verified against a live database.
 
 $load_instructions
 

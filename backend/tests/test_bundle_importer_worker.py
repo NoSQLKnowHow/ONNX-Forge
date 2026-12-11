@@ -47,26 +47,32 @@ def test_bundle_single_onnx(tmp_path):
         assert z.read("BGE_BASE.onnx") == b"onnxbytes"  # untouched
         sql = z.read("load_model.sql").decode()
         man = json.loads(z.read("manifest.json"))
-    assert "LOAD_ONNX_MODEL" in sql and "BGE_BASE.onnx" in sql and "768 dimensions" in sql
+    assert "LOAD_ONNX_MODEL" in sql and "BGE_BASE.onnx" in sql and "returns 768 dimensions" in sql
+    assert "external_data_file_name" not in sql and "unzip BGE_BASE.onnx" not in sql  # a single file has neither
     assert "$" not in sql.replace("$#", "")  # no unsubstituted placeholders
     assert man["output"]["dimensions_source"] == "smoke_test"
     assert man["artifact"]["sha256"] == info["artifact_sha256"] == bundle.sha256_file(art)
     assert info["bundle_sha256"] == bundle.sha256_file(out)
 
 
-def test_bundle_external_data_points_to_importer_not_load_onnx_model(tmp_path):
+def test_bundle_external_data_loads_with_the_exact_file_names(tmp_path):
     art = tmp_path / "BGE_BASE.zip"
-    make_zip_artifact(art)
-    out = tmp_path / "b.zip"
-    bundle.build_bundle(make_job(True), art, {"smoke": {"status": "skipped"}}, out)
+    make_zip_artifact(art, names=("M_0.data", "M_1.data"))
+    out = tmp_path / "BGE_BASE_20261211-163355.zip"
+    info = bundle.build_bundle(make_job(True), art, {"smoke": {"status": "skipped"}}, out)
     with zipfile.ZipFile(out) as z:
         sql = z.read("load_model.sql").decode()
         readme = z.read("README.md").decode()
-    assert "EXTERNAL DATA" in sql
-    assert "hf-to-onnx-oracle-demo" in sql
-    assert "DBMS_VECTOR.LOAD_ONNX_MODEL(" not in sql  # unverified for this layout, so not generated
-    assert "about 768" in readme  # estimate, not measured, and it says so
+    for text in (sql, readme):
+        assert "external_data_file_name => 'M_external_data.json'" in text  # named explicitly, not guessed
+        assert "file_name  => 'M.onnx'" in text and "model_name => 'BGE_BASE'" in text
+        assert "M_0.data" in text and "M_1.data" in text  # every data file is copied or uploaded
+        assert "unzip BGE_BASE.zip" in text  # the model's own zip is unpacked
+    assert sql.count("DBMS_VECTOR.LOAD_ONNX_MODEL(") == 2  # on-premises and Autonomous
+    assert "returns the expected number of dimensions" in sql  # only an estimate, so no number is promised
+    assert "$" not in sql.replace("$#", "")  # no unsubstituted template placeholders
     assert "not endorsed by Oracle" in readme
+    assert [t["id"] for t in info["guide"]["targets"]] == ["onprem", "adb"]
 
 
 def test_bundle_mock_is_labeled(tmp_path):

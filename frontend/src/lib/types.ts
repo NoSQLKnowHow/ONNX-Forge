@@ -113,6 +113,23 @@ export interface JobResult {
   dimensions_source: string;
   smoke: Smoke;
   sql: string;
+  /** Step-by-step load instructions. Missing on conversions made before the guide existed. */
+  guide?: LoadGuide;
+}
+
+export interface GuideStep {
+  title: string;
+  who: string;
+  text: string;
+  code: string;
+  lang: "sql" | "shell" | "";
+  links: { label: string; url: string }[];
+}
+
+export interface LoadGuide {
+  targets: { id: string; label: string; detail: string; steps: GuideStep[] }[];
+  /** Values the user can type once; each replaces its token in the steps of the targets it lists. */
+  fields: { token: string; label: string; targets: string[] }[];
 }
 
 /** What POST /api/conversions/{id}/import returns when the import worked. */
