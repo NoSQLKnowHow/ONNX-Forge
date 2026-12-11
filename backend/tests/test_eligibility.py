@@ -310,10 +310,12 @@ def test_report_lists_the_code_and_says_where_it_runs():
     repos["x/y"]["files"]["config.json"]["auto_map"] = {"AutoModel": "o/m--modeling.M", "AutoConfig": "configuration.C"}
     r = asyncio.run(evaluate("x/y", FakeHF(repos), RULES))
     check = next(c for c in r["checks"] if c["key"] == "custom_code")
-    assert "repository" not in check["detail"]
+    # The model itself is a "model"; only the separate place its code comes from is a repository.
+    assert "This repository" not in check["detail"] and "Its repository" not in check["detail"]
     assert "ONNX Forge container" in check["detail"] and "never runs in your browser or in the Oracle database" in check["detail"]
     assert "fetches the code at its latest version" in check["detail"]
-    assert "comes from another model (o/m)" in check["detail"]
+    assert "Some of it comes from a separate Hugging Face repository (o/m)" in check["detail"]
+    assert "You don't convert that one" in check["detail"]
     listed = [(f["model"], f["file"]) for f in r["custom_code"]]
     assert listed == [("x/y", "configuration.py"), ("x/y", "helpers.py"), ("o/m", "modeling.py")]
     assert r["custom_code"][1]["classes"] == []
@@ -321,3 +323,10 @@ def test_report_lists_the_code_and_says_where_it_runs():
 
 def test_report_without_custom_code_has_an_empty_list():
     assert run("BAAI/bge-base-en-v1.5")["custom_code"] == []
+
+
+def test_report_says_all_when_every_file_is_from_a_separate_repository():
+    repos = {"x/y": make_repo()}
+    repos["x/y"]["files"]["config.json"]["auto_map"] = {"AutoConfig": "o/m--configuration.C", "AutoModel": "o/m--modeling.M"}
+    check = next(c for c in asyncio.run(evaluate("x/y", FakeHF(repos), RULES))["checks"] if c["key"] == "custom_code")
+    assert "All of it comes from a separate Hugging Face repository (o/m)" in check["detail"]

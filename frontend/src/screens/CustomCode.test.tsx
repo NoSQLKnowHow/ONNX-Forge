@@ -9,7 +9,7 @@ import { appState, json, mockApi, renderWithApp, report, TOKEN } from "../test-u
 import { Configure } from "./Configure";
 import { Models } from "./Models";
 
-// nomic-embed-text-v1.5 as the server describes it: all of its code lives in another model.
+// nomic-embed-text-v1.5 as the server describes it: all of its code lives in a separate repository.
 const OTHER: CodeFile = {
   file: "modeling_hf_nomic_bert.py",
   model: "nomic-ai/nomic-bert-2048",
@@ -57,18 +57,21 @@ describe("Configure: the custom-code opt-in explains itself", () => {
     expect(screen.getAllByText(/inside the ONNX Forge container/)).toHaveLength(2);
     expect(screen.getAllByText(/never in the Oracle database/)).toHaveLength(2);
     expect(screen.getAllByText(/saved Hugging Face token and ONNX Forge's sign-in token/)).toHaveLength(2);
-    expect(screen.queryByText(/repository/i)).toBeNull();
+    // The model itself is a "model"; only the separate place its code comes from is a repository.
+    expect(screen.queryByText(/(this|its) repository/i)).toBeNull();
     const link = screen.getByRole("link", { name: "modeling_hf_nomic_bert.py" });
     expect(link).toHaveAttribute("href", OTHER.url);
     expect(screen.getByRole("link", { name: "tok.py" })).toHaveAttribute("href", OWN.url);
   });
 
-  it("warns most strongly on files from another model; every file says it's fetched at its latest version", () => {
+  it("warns most strongly on files from a separate repository; every file says it's fetched at its latest version", () => {
     renderWithApp(<Configure />, appState({ report: custom([OWN, OTHER]) }));
     const [own, other] = screen.getAllByRole("listitem").filter((li) => li.closest(".code-files"));
-    expect(within(other).getByText(/Comes from a different model/)).toBeInTheDocument();
+    expect(within(other).getByText(/Comes from a separate Hugging Face repository/)).toBeInTheDocument();
+    expect(within(other).getByText(/You don't convert that one/)).toBeInTheDocument();
+    expect(within(other).getByText("a separate repository")).toBeInTheDocument();
     expect(within(other).getByText("nomic-ai/nomic-bert-2048")).toBeInTheDocument();
-    expect(within(own).queryByText(/Comes from a different model/)).toBeNull();
+    expect(within(own).queryByText(/separate/)).toBeNull();
     expect(within(own).getByText(/downloads this model at its latest version/)).toBeInTheDocument();
     expect(within(own).getByText("e9b6763023")).toBeInTheDocument();
     expect(within(own).queryByText(/fixed/)).toBeNull();
