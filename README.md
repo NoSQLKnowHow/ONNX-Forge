@@ -34,7 +34,7 @@ Already set up? Build and start from the `ONNX-Forge` folder, then print the sig
 
 | Docker | Podman |
 |---|---|
-| `docker compose up -d --build onnx-forge` | `podman compose up -d --build onnx-forge` |
+| `docker compose up -d --build onnx-forge` | `podman compose up -d --build --force-recreate onnx-forge` |
 | `docker compose exec onnx-forge python -m onnx_forge link` | `podman compose exec onnx-forge python -m onnx_forge link` |
 
 The link stays the same across restarts and rebuilds. The token after the `#` is your password; your browser never sends
@@ -552,7 +552,11 @@ conversion has been checked this way end to end. Step 7 is the first real OML4Py
 | Remove the container (history and bundles are kept in the volume) | `podman compose down` |
 | New access token (the old link stops working after the restart) | `podman compose exec onnx-forge python -m onnx_forge new-token`, then `podman compose restart onnx-forge` |
 | Remove the container **and delete all history, bundles and the access token** (cannot be undone) | `podman compose down -v` |
-| Update to the latest code | `git pull && podman compose up -d --build onnx-forge` |
+| Update to the latest code | `git pull && podman compose up -d --build --force-recreate onnx-forge` |
+
+Why `--force-recreate`: podman-compose replaces a running container only when the service's settings in
+`docker-compose.yml` change, not when the image is rebuilt. Without it, `up --build` builds the new image and leaves the
+old container running the old code. (Docker Compose replaces the container on its own, so its commands don't need it.)
 
 Without Compose: `podman exec onnx-forge python -m onnx_forge link`, `podman logs onnx-forge`, `podman restart onnx-forge`, `podman stop onnx-forge`, `podman start onnx-forge`,
 `podman rm -f onnx-forge`, `podman volume rm onnx-forge-data` (deletes all data), and `git pull && podman build -t onnx-forge .`
