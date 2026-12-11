@@ -175,17 +175,24 @@ Quantized output differed from the reference embeddings in the demo's one tested
 Zip file `<TARGET>_<timestamp>.zip` containing:
 
 - **The model artifact, exactly as OML4Py produced it.** [Decision D12] Either `<TARGET>.onnx` (single file) or `<TARGET>.zip` (external data). It is not unpacked or re-zipped, so the database importer can consume the same bytes the demo's importer reads, and the SHA-256 in the manifest matches the artifact.
-- `load_model.sql`
+- `load_model_onprem.sql` and `load_model_adb.sql` (one script per target)
 - `README.md`
 - `manifest.json` (source model id and revision, parameters including the external-data choice, artifact file name, dimensions, size, SHA-256, tool version)
 
 The outer bundle is therefore a zip that contains an inner zip whenever external data is on, which is the default. The **download is always the outer `.zip`**, whichever model file is inside; the Configure screen's Output model file field names the inner model file and a hint line names the bundle (D25).
 
-**Load instructions (issue #86).** One generator (`backend/onnx_forge/guide.py`) builds numbered steps for two targets, and the result screen, the bundle `README.md` and `load_model.sql` all come from it:
+**Load instructions (issue #86).** One generator (`backend/onnx_forge/guide.py`) builds numbered steps for two targets, and the result screen, the bundle `README.md` and the two scripts all come from it. The schema must already exist; the
+steps never create it.
 
-- **Oracle AI Database (on-premises, 26ai):** unpack; copy the model files to a server folder; as a DBA, grant `DB_DEVELOPER_ROLE` and `CREATE MINING MODEL` and create a directory object with READ for the schema; load with `DBMS_VECTOR.LOAD_ONNX_MODEL`; test. [Oracle docs]
-- **Autonomous AI Database:** unpack; upload the files to Object Storage; as ADMIN, grant `DWROLE` (it includes `CREATE MINING MODEL`, READ/WRITE on `DATA_PUMP_DIR` and EXECUTE on `DBMS_CLOUD`); create a `DBMS_CLOUD` credential; copy the files into `DATA_PUMP_DIR` with `DBMS_CLOUD.GET_OBJECT`; load with `LOAD_ONNX_MODEL`; test. [Oracle docs]
-- **External data** is loaded by `LOAD_ONNX_MODEL` when the external-data JSON and data files sit in the same directory as the `.onnx` file. [Oracle docs, 26ai] The generated call passes `external_data_file_name` with the JSON's real name from the archive, so it does not rely on Oracle's naming convention.
+
+- **Oracle AI Database (on-premises, 23ai or 26ai):** unpack; copy the model files to a server folder; as a DBA, check the release and grant `DB_DEVELOPER_ROLE` and `CREATE MINING MODEL` and create a directory object with READ for the schema; load with `DBMS_VECTOR.LOAD_ONNX_MODEL`; test; delete the copies; optionally grant other schemas access. [Oracle docs]
+- **Autonomous AI Database:** unpack; upload the files to Object Storage; as ADMIN, grant `DWROLE` (it includes `CREATE MINING MODEL`, READ/WRITE on `DATA_PUMP_DIR` and EXECUTE on `DBMS_CLOUD`); create a `DBMS_CLOUD` credential; copy the files into `DATA_PUMP_DIR` with `DBMS_CLOUD.GET_OBJECT`; load with `LOAD_ONNX_MODEL`; test; delete the copies with `DBMS_CLOUD.DELETE_FILE`; optionally grant other schemas access. [Oracle docs]
+- **External data** is loaded by `LOAD_ONNX_MODEL` when the external-data JSON and data files sit in the same directory as the `.onnx` file. [Oracle docs, 26ai] The generated call passes `external_data_file_name` with the JSON's real name from the archive, so it does not rely on Oracle's naming convention. External data stays the default: it is what lets the database share the
+model's load. **[Unverified]**: which 23ai release update first accepts `external_data_file_name`; the load step tells 23ai users
+to apply a newer update or convert with External data off if the call fails with PLS-00306.
+- **Cleanup** deletes the copied files after the test passes and runs the dimension check again, which confirms the model no
+longer needs them. **[Unverified]** that it doesn't; Oracle's documentation doesn't say either way.
+- **Other schemas** get `GRANT SELECT ON MINING MODEL` and then name the model with the owner's schema in front. [Oracle docs: GRANT]
 - **The test** lists the model in `user_mining_models`, checks the dimension count with `VECTOR_DIMENSION_COUNT`, and checks that "a cat" is closer to "a kitten" than to "a tax return" with the conversion's distance metric.
 
 The SQL is **[Unverified]** against a live database and is labeled as such in the bundle README until the owner tests it.
@@ -286,7 +293,7 @@ C. **Partly resolved:** it installs cleanly next to Oracle's pinned libraries an
 
 - `docker compose up --build` (or `podman-compose`, or `docker build` / `podman build`) from a clone succeeds once Oracle's client zip is in `vendor/` (no Oracle registry login), and the container starts with the UI reachable on `127.0.0.1:7860` using the printed token.
 - A model with an unsupported tokenizer shows Not eligible with the reason, and Configure cannot be reached.
-- A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains the model artifact (`.onnx` or `.zip`, matching the External data setting) plus `load_model.sql`, `README.md` and `manifest.json`. Both settings are tested. The Configure screen's Output model file field shows `.zip` or `.onnx` to match the External data choice, and the default target name uses only the part of the model id after the slash (D24, D25).
+- A supported model such as `BAAI/bge-base-en-v1.5` converts, passes validation, and the downloaded bundle contains the model artifact (`.onnx` or `.zip`, matching the External data setting) plus `load_model_onprem.sql`, `load_model_adb.sql`, `README.md` and `manifest.json`. Both settings are tested. The Configure screen's Output model file field shows `.zip` or `.onnx` to match the External data choice, and the default target name uses only the part of the model id after the slash (D24, D25).
 - The success screen says "L2 verified" only when the measured output norm is about 1 and normalization was on; otherwise it shows what was measured, and the log carries a WARN (D26).
 - Cancel stops a running conversion within a few seconds and leaves no partial output.
 - A second concurrent conversion returns 409.

@@ -7,7 +7,8 @@ OML4Py ONNX pipeline. A React web app in one container, with a JSON API behind i
 2. ONNX Forge checks whether Oracle can load it. A model is **eligible only if its tokenizer is one Oracle documents
    as supported** (BERT, GPT2, SentencePiece, CLIP, RoBERTa). There is no override.
 3. Configure and convert it with OML4Py. The OML4Py `.onnx` (or `.zip` with external data) is kept exactly as created.
-4. Download a bundle: the model file, `load_model.sql`, `README.md` and `manifest.json`.
+4. Download a bundle: the model file, step-by-step load instructions (`README.md`, plus `load_model_onprem.sql` and
+   `load_model_adb.sql`) and `manifest.json`.
 5. Optionally import it straight into Oracle Autonomous AI Database. This is **off by default**.
 
 ![The Models screen: BAAI/bge-base-en-v1.5 checked and shown as Eligible with a size advisory, with the full list of checks on the right](docs/images/01-models-eligible.png)
@@ -636,8 +637,8 @@ unzip BGE_BASE_EN_V1_5_*.zip -d bundle && ls -l bundle
 cat bundle/manifest.json
 ```
 
-Expected: four files: `BGE_BASE_EN_V1_5.zip` (the model, kept exactly as OML4Py produced it), `load_model.sql`, `README.md`
-and `manifest.json`. In the manifest, `mock` is `false`, and `artifact.sha256` matches:
+Expected: five files: `BGE_BASE_EN_V1_5.zip` (the model, kept exactly as OML4Py produced it), `load_model_onprem.sql`,
+`load_model_adb.sql`, `README.md` and `manifest.json`. In the manifest, `mock` is `false`, and `artifact.sha256` matches:
 
 ```bash
 sha256sum bundle/BGE_BASE_EN_V1_5.zip
@@ -654,7 +655,8 @@ its own; the reason is shown. Please note which one you get.
 *The success screen. This capture used the placeholder converter, so the dimensions (`~8`), the skipped smoke test and the "Mock output" notice are placeholders. With a real model you see its real dimensions, the measured output norm and the smoke test result.*
 
 Then repeat step 7 with **External data: Single file** and a different target name (for example `BGE_BASE_SINGLE`). Expected:
-a `.onnx` model file instead of a `.zip`, and a `load_model.sql` with `DBMS_VECTOR.LOAD_ONNX_MODEL` blocks (commented out; uncomment the one that applies to you).
+a `.onnx` model file instead of a `.zip`, and load steps with no external-data parts (no inner unzip and no
+`external_data_file_name`).
 
 #### Step 9. Cross-check against the demo repo (recommended)
 

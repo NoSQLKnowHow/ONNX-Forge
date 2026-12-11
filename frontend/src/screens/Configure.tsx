@@ -241,7 +241,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
               <div className="field" style={{ marginTop: 16, maxWidth: 520 }}>
                 <div className="field-label">
                   <Help label="Output model file" up>
-                    <p>The model file OML4Py writes. It follows the <b>External data</b> choice above: <code>.zip</code> (graph plus weight files) with external data, <code>.onnx</code> for a single file. It is delivered inside the download bundle, a zip that also holds a README, a <code>load_model.sql</code> script and a <code>manifest.json</code>. The bundle is named with the target name and the time, so repeat conversions never overwrite each other. The {countWord(session.retention_count)} newest bundles are kept.</p>
+                    <p>The model file OML4Py writes. It follows the <b>External data</b> choice above: <code>.zip</code> (graph plus weight files) with external data, <code>.onnx</code> for a single file. It is delivered inside the download bundle, a zip that also holds a README with step-by-step load instructions, a SQL script for each kind of database and a <code>manifest.json</code>. The bundle is named with the target name and the time, so repeat conversions never overwrite each other. The {countWord(session.retention_count)} newest bundles are kept.</p>
                   </Help>
                   <span className="opt">read-only</span>
                 </div>

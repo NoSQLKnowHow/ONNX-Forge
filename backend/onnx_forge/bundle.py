@@ -80,15 +80,18 @@ def render_texts(
         "artifact_note": ("A zip holding the ONNX graph plus external data files." if external else "The ONNX model."),
         "load_instructions": guide_mod.guide_markdown(guide),
     }
-    header = (
-        f"-- ONNX Forge: load {req['target_name']} into Oracle AI Database\n"
-        f"-- Source: {req['model_id']} @ {elig['revision']}, generated {generated_at}\n"
-        "-- Two parts: PART 1 for Oracle AI Database (on-premises), PART 2 for Autonomous AI Database.\n"
-        "-- Run the steps of your part one at a time, as the user each step names. Replace the <PLACEHOLDERS> first.\n"
-        "-- Written from Oracle's documentation; not yet verified against a live database.\n"
-    )
+    scripts = {
+        t["script"]: guide_mod.guide_sql(
+            t,
+            f"-- ONNX Forge: load {req['target_name']} into {t['label']} ({t['detail']})\n"
+            f"-- Source: {req['model_id']} @ {elig['revision']}, generated {generated_at}\n"
+            "-- Run the steps one at a time, as the user each step names. Replace the <PLACEHOLDERS> first.\n"
+            "-- Written from Oracle's documentation; not yet verified against a live database.\n",
+        )
+        for t in guide["targets"]
+    }
     return {
-        "load_model.sql": guide_mod.guide_sql(guide, header),
+        **scripts,
         "README.md": _template("README.md.tmpl").safe_substitute(values),
     }
 
@@ -160,6 +163,6 @@ def build_bundle(job: dict[str, Any], artifact: Path, result: dict[str, Any], ou
         "dimensions": dims,
         "dimensions_source": dims_source,
         "smoke": smoke,
-        "sql": texts["load_model.sql"],
+        "scripts": {t["script"]: texts[t["script"]] for t in guide["targets"]},
         "guide": guide,
     }

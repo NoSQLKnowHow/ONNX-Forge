@@ -15,7 +15,7 @@ function Rich({ text }: { text: string }) {
   return <>{text.split(/(`[^`]+`)/).map((part, i) => (part.startsWith("`") ? <span key={i} className="inline-code">{part.slice(1, -1)}</span> : part))}</>;
 }
 
-function CodeBlock({ code, lang, label }: { code: string; lang: string; label: string }) {
+function CodeBlock({ code, lang, label, scroll }: { code: string; lang: string; label: string; scroll?: boolean }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -30,7 +30,7 @@ function CodeBlock({ code, lang, label }: { code: string; lang: string; label: s
   return (
     <div className="guide-code">
       <Button variant="ghost" small className="copy-btn" onClick={copy} aria-label={`Copy: ${label}`}>{copied ? "Copied" : "Copy"}</Button>
-      <div className="note-block" tabIndex={0} aria-label={label}>{body}</div>
+      <div className={`note-block${scroll ? " scroll" : ""}`} tabIndex={0} aria-label={label}>{body}</div>
     </div>
   );
 }
@@ -53,24 +53,26 @@ function Step({ n, step }: { n: number; step: GuideStep }) {
   );
 }
 
-export function LoadGuide({ guide, metric }: { guide: Guide; metric: string }) {
+export function LoadGuide({ guide, metric, scripts = {} }: { guide: Guide; metric: string; scripts?: Record<string, string> }) {
   const [target, setTarget] = useState(guide.targets[0].id);
   const [values, setValues] = useState<Record<string, string>>({});
   const current = guide.targets.find((t) => t.id === target) ?? guide.targets[0];
   const fields = guide.fields.filter((f) => f.targets.includes(current.id));
-  const steps = useMemo(() => {
-    const fill = (s: string) =>
-      Object.entries(values).reduce((acc, [token, v]) => (VALID[token]?.test(v.trim()) ? acc.split(token).join(v.trim()) : acc), s);
-    return current.steps.map((s) => ({ ...s, who: fill(s.who), text: fill(s.text), code: fill(s.code) }));
-  }, [current, values]);
+  const fill = useMemo(
+    () => (s: string) =>
+      Object.entries(values).reduce((acc, [token, v]) => (VALID[token]?.test(v.trim()) ? acc.split(token).join(v.trim()) : acc), s),
+    [values],
+  );
+  const steps = useMemo(() => current.steps.map((s) => ({ ...s, who: fill(s.who), text: fill(s.text), code: fill(s.code) })), [current, fill]);
+  const script = current.script && scripts[current.script] !== undefined ? { name: current.script, text: fill(scripts[current.script]) } : null;
 
   return (
     <div className="content" style={{ marginBottom: 18 }}>
       <div className="section">
         <div className="section-h">Load it into Oracle</div>
         <p className="guide-intro">
-          Follow these steps in order. Type your own values below and the commands fill themselves in; everything here is also in
-          the bundle's <span className="inline-code">README.md</span> and <span className="inline-code">load_model.sql</span>.
+          Follow these steps in order. Type your own values below and the commands fill themselves in. Everything here is also in
+          the bundle's <span className="inline-code">README.md</span>, and each database's SQL in its own <span className="inline-code">.sql</span> file.
         </p>
         <Segmented
           label="Your database"
@@ -100,6 +102,12 @@ export function LoadGuide({ guide, metric }: { guide: Guide; metric: string }) {
           <span className="inline-code">VECTOR_DISTANCE(..., {metric})</span>. These steps follow Oracle's documentation but have not yet been
           run against a live database; tell us if one fails.
         </p>
+        {script && (
+          <details className="full-script">
+            <summary>Show the full script (<span className="inline-code">{script.name}</span>, also in the zip)</summary>
+            <CodeBlock code={script.text} lang="sql" label={`${script.name} contents`} scroll />
+          </details>
+        )}
       </div>
     </div>
   );

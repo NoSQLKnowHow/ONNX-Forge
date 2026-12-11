@@ -6,8 +6,8 @@ import type { LoadGuide as Guide } from "../lib/types";
 const step = (title: string, code: string, who = "As <YOUR_SCHEMA>") => ({ title, who, text: `Run \`${title}\`.`, code, lang: "sql" as const, links: [{ label: "Oracle: LOAD_ONNX_MODEL", url: "https://docs.oracle.com/x" }] });
 const GUIDE: Guide = {
   targets: [
-    { id: "onprem", label: "Oracle AI Database", detail: "on-premises", steps: [step("Grant", "GRANT READ ON DIRECTORY ONNX_MODELS TO <YOUR_SCHEMA>; -- '<SERVER_FOLDER>'", "As a DBA")] },
-    { id: "adb", label: "Autonomous AI Database", detail: "Oracle Cloud", steps: [step("Copy", "bucket := '<BUCKET_URL>'; GRANT DWROLE TO <YOUR_SCHEMA>;")] },
+    { id: "onprem", label: "Oracle AI Database", detail: "on-premises", script: "load_model_onprem.sql", steps: [step("Grant", "GRANT READ ON DIRECTORY ONNX_MODELS TO <YOUR_SCHEMA>; -- '<SERVER_FOLDER>'", "As a DBA")] },
+    { id: "adb", label: "Autonomous AI Database", detail: "Oracle Cloud", script: "load_model_adb.sql", steps: [step("Copy", "bucket := '<BUCKET_URL>'; GRANT DWROLE TO <YOUR_SCHEMA>;")] },
   ],
   fields: [
     { token: "<YOUR_SCHEMA>", label: "Schema that will own the model", targets: ["onprem", "adb"] },
@@ -15,6 +15,7 @@ const GUIDE: Guide = {
     { token: "<BUCKET_URL>", label: "Bucket URL", targets: ["adb"] },
   ],
 };
+const SCRIPTS = { "load_model_onprem.sql": "-- on-prem\nGRANT READ ON DIRECTORY ONNX_MODELS TO <YOUR_SCHEMA>;", "load_model_adb.sql": "-- adb\nGRANT DWROLE TO <YOUR_SCHEMA>;" };
 const code = (n: number, title: string) => screen.getByLabelText(`Step ${n}, ${title}`).textContent;
 
 describe("load guide", () => {
@@ -54,5 +55,20 @@ describe("load guide", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy: Step 1, Grant" }));
     expect(writeText).toHaveBeenCalledWith("GRANT READ ON DIRECTORY ONNX_MODELS TO <YOUR_SCHEMA>; -- '<SERVER_FOLDER>'");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
+  });
+
+  it("shows the full script of the chosen database, filled in like the steps", () => {
+    render(<LoadGuide guide={GUIDE} metric="COSINE" scripts={SCRIPTS} />);
+    expect(screen.getByText("load_model_onprem.sql")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Schema that will own the model"), { target: { value: "APP" } });
+    expect(screen.getByLabelText("load_model_onprem.sql contents").textContent?.trim()).toBe("-- on-prem\nGRANT READ ON DIRECTORY ONNX_MODELS TO APP;");
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Your database" })).getByRole("radio", { name: /Autonomous/ }));
+    expect(screen.queryByLabelText("load_model_onprem.sql contents")).toBeNull();
+    expect(screen.getByLabelText("load_model_adb.sql contents").textContent?.trim()).toBe("-- adb\nGRANT DWROLE TO APP;");
+  });
+
+  it("shows no script toggle when the result carries no scripts", () => {
+    render(<LoadGuide guide={GUIDE} metric="COSINE" />);
+    expect(screen.queryByText(/Show the full script/)).toBeNull();
   });
 });

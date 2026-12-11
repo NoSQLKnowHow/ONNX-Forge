@@ -235,14 +235,14 @@ export function Success({ job }: { job: Job }) {
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(res.sql);
+      await navigator.clipboard.writeText(res.sql ?? "");
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
       setDlError("Copying is blocked by the browser. Select the text and copy it by hand.");
     }
   };
-  const segs = useMemo(() => highlightSql(res.sql), [res.sql]);
+  const segs = useMemo(() => highlightSql(res.sql ?? ""), [res.sql]);
   const fullScript = (
     <>
       <div className="section-h">
@@ -280,7 +280,7 @@ export function Success({ job }: { job: Job }) {
             <div className="zip-glyph">ZIP</div>
             <div className="dl-main">
               <div className="dl-name">{res.bundle_name}</div>
-              <div className="dl-meta">{formatBytes(res.bundle_bytes)} · 4 files · model file {res.artifact_name} · SHA-256 {res.artifact_sha256.slice(0, 8)}…{res.artifact_sha256.slice(-4)}</div>
+              <div className="dl-meta">{formatBytes(res.bundle_bytes)} · {res.scripts ? 3 + Object.keys(res.scripts).length : 4} files · model file {res.artifact_name} · SHA-256 {res.artifact_sha256.slice(0, 8)}…{res.artifact_sha256.slice(-4)}</div>
             </div>
             <Button variant="primary" icon="download" onClick={download} disabled={job.bundle_deleted}>Download</Button>
           </div>
@@ -297,18 +297,20 @@ export function Success({ job }: { job: Job }) {
           />
         </div>
 
-        {res.guide && <LoadGuide guide={res.guide} metric={req.distance_metric} />}
+        {res.guide && <LoadGuide guide={res.guide} metric={req.distance_metric} scripts={res.scripts} />}
 
-        <div className="content" style={{ marginBottom: 18 }}>
-          <div className="section">
-            {res.guide ? (
-              <details className="full-script">
-                <summary>Show the full script (<span className="inline-code">load_model.sql</span>, also in the zip)</summary>
-                {fullScript}
-              </details>
-            ) : fullScript}
+        {res.sql !== undefined && (
+          <div className="content" style={{ marginBottom: 18 }}>
+            <div className="section">
+              {res.guide ? (
+                <details className="full-script">
+                  <summary>Show the full script (<span className="inline-code">load_model.sql</span>, also in the zip)</summary>
+                  {fullScript}
+                </details>
+              ) : fullScript}
+            </div>
           </div>
-        </div>
+        )}
 
         <ImportPanel job={job} />
 

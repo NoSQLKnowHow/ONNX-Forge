@@ -112,7 +112,10 @@ export interface JobResult {
   dimensions: number | null;
   dimensions_source: string;
   smoke: Smoke;
-  sql: string;
+  /** The single load_model.sql of conversions made before the guide existed. */
+  sql?: string;
+  /** One SQL script per guide target, keyed by file name (load_model_onprem.sql, load_model_adb.sql). */
+  scripts?: Record<string, string>;
   /** Step-by-step load instructions. Missing on conversions made before the guide existed. */
   guide?: LoadGuide;
 }
@@ -127,7 +130,8 @@ export interface GuideStep {
 }
 
 export interface LoadGuide {
-  targets: { id: string; label: string; detail: string; steps: GuideStep[] }[];
+  /** `script` names the target's SQL file in the bundle (absent in the first version of the guide). */
+  targets: { id: string; label: string; detail: string; script?: string; steps: GuideStep[] }[];
   /** Values the user can type once; each replaces its token in the steps of the targets it lists. */
   fields: { token: string; label: string; targets: string[] }[];
 }

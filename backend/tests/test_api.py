@@ -179,7 +179,13 @@ def test_full_conversion_lifecycle(client, config):
     assert d.status_code == 200
     assert "attachment" in d.headers["content-disposition"]
     with zipfile.ZipFile(BytesIO(d.content)) as z:
-        assert sorted(z.namelist()) == ["BGE_BASE.zip", "README.md", "load_model.sql", "manifest.json"]
+        assert sorted(z.namelist()) == [
+            "BGE_BASE.zip",
+            "README.md",
+            "load_model_adb.sql",
+            "load_model_onprem.sql",
+            "manifest.json",
+        ]
         manifest = json.loads(z.read("manifest.json"))
         inner = zipfile.ZipFile(BytesIO(z.read("BGE_BASE.zip")))  # the artifact is untouched, still a zip
         assert any(n.endswith("_external_data.json") for n in inner.namelist())
