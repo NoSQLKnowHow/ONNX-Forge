@@ -10,6 +10,20 @@ export interface Check {
   link_url?: string;
 }
 
+/** One Python file a model's custom code would load (from the model's auto_map). */
+export interface CodeFile {
+  file: string;
+  /** The model the file lives in: this model, or another one its config points to. */
+  model: string;
+  /** True when the file is in the checked model itself. Neither kind is pinned: conversion fetches the latest version. */
+  this_model: boolean;
+  revision: string;
+  url: string;
+  history_url: string;
+  classes: string[];
+  roles: string[];
+}
+
 export interface Report {
   model_id: string;
   revision: string;
@@ -21,6 +35,8 @@ export interface Report {
   hf_url: string;
   verdict: Verdict;
   requires_opt_in: boolean;
+  /** Present on reports from this version on; older saved reports lack it. */
+  custom_code?: CodeFile[];
   preconfigured: boolean | null;
   tokenizer: {
     class: string | null;

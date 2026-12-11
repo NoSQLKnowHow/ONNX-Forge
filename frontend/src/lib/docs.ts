@@ -5,3 +5,6 @@ export const DOCS_VECTOR_SQL_23 = "https://docs.oracle.com/en/database/oracle/or
 export const DOCS_AI_VECTOR_SEARCH = "https://www.oracle.com/database/ai-vector-search/";
 export const HF_DOCS_TOKENS = "https://huggingface.co/docs/hub/en/security-tokens";
 export const ONNX_OPSET_INTRO = "https://onnx.ai/onnx/intro/";
+export const HF_CUSTOM_MODELS = "https://huggingface.co/docs/transformers/en/models#custom-models";
+export const HF_BUILDING_CUSTOM_MODELS = "https://huggingface.co/docs/transformers/custom_models";
+export const HF_MALWARE_SCANNING = "https://huggingface.co/docs/hub/security-malware";

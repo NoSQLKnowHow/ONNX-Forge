@@ -15,7 +15,7 @@ from importlib import resources
 from typing import Any, Protocol
 
 from .hf import HFError
-from .names import REVISION_RE
+from .names import REVISION_RE, valid_model_id
 
 SIZE_ADVISORY_BYTES = 400 * 1024 * 1024  # Oracle recommends quantization above 400 MB
 
@@ -89,6 +89,63 @@ def _check(
     if link_text and link_url:
         row.update(link_text=link_text, link_url=link_url)
     return row
+
+
+# What each kind of auto_map entry is for, in words a reviewer can use.
+_CODE_ROLES = (
+    ("AutoConfig", "the model's settings (its configuration class)"),
+    ("AutoTokenizer", "how text is split into tokens (a tokenizer class)"),
+    ("Auto", "the network's layers (the model class the converter loads and traces)"),
+)
+
+
+def _role(auto_key: str) -> str:
+    return next(text for prefix, text in _CODE_ROLES if auto_key.startswith(prefix))
+
+
+def custom_code_files(model_id: str, revision: str, *configs: dict[str, Any]) -> list[dict[str, Any]]:
+    """The Python files a model's auto_map would load, each with the model it comes from.
+
+    An entry is "module.Class" (a file in this model) or "other/model--module.Class" (a file in
+    another model). Neither is pinned during conversion: OML4Py downloads the model itself at its
+    latest version, and transformers fetches another model's code at that model's latest version.
+    A file in this model links to the revision that was checked; one in another model links to main.
+    """
+    files: dict[tuple[str, str], dict[str, Any]] = {}
+    for cfg in configs:
+        auto_map = cfg.get("auto_map")
+        if not isinstance(auto_map, dict):
+            continue
+        for key, value in auto_map.items():
+            refs = value if isinstance(value, list) else [value]
+            for ref in refs:
+                if not isinstance(key, str) or not isinstance(ref, str) or "." not in ref:
+                    continue
+                repo, _, ref = ref.rpartition("--") if "--" in ref else ("", "", ref)
+                module, _, cls = ref.rpartition(".")
+                source = repo or model_id
+                if not valid_model_id(source) or not re.fullmatch(r"[A-Za-z0-9_]+", module):
+                    continue
+                name = module + ".py"
+                this_model = source == model_id
+                row = files.setdefault(
+                    (source, name),
+                    {
+                        "file": name,
+                        "model": source,
+                        "this_model": this_model,
+                        "revision": revision if this_model else "main",
+                        "url": f"https://huggingface.co/{source}/blob/{revision if this_model else 'main'}/{name}",
+                        "history_url": f"https://huggingface.co/{source}/commits/main/{name}",
+                        "classes": [],
+                        "roles": [],
+                    },
+                )
+                if cls not in row["classes"]:
+                    row["classes"].append(cls)
+                if _role(key) not in row["roles"]:
+                    row["roles"].append(_role(key))
+    return sorted(files.values(), key=lambda r: (not r["this_model"], r["model"], r["file"]))
 
 
 def detect_tokenizer(
@@ -208,15 +265,35 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
     # 3. Custom code.
     custom = "auto_map" in config or "auto_map" in tok_cfg
     requires_opt_in = custom
+    code_files = custom_code_files(model_id, revision, config, tok_cfg) if custom else []
     if custom:
-        checks.append(
-            _check(
-                "custom_code",
-                "Needs custom model code",
-                "warn",
-                "This repository ships Python code that would run on your machine. Allowed only with an explicit opt-in.",
+        listed = {f["file"] for f in code_files if f["this_model"]}
+        for name in sorted(n for n in names if n.endswith(".py") and n not in listed):
+            code_files.append(
+                {
+                    "file": name,
+                    "model": model_id,
+                    "this_model": True,
+                    "revision": revision,
+                    "url": f"https://huggingface.co/{model_id}/blob/{revision}/{name}",
+                    "history_url": f"https://huggingface.co/{model_id}/commits/main/{name}",
+                    "classes": [],
+                    "roles": ["other Python in this model; it runs only if one of the listed files imports it"],
+                }
             )
+        code_files.sort(key=lambda r: (not r["this_model"], r["model"], not r["classes"], r["file"]))
+    if custom:
+        others = sorted({f["model"] for f in code_files if not f["this_model"]})
+        detail = (
+            "This model needs Python code that isn't part of the standard Hugging Face libraries. "
+            "It runs once, during conversion, inside the ONNX Forge container on the machine that runs ONNX Forge. "
+            "It never runs in your browser or in the Oracle database: the ONNX file holds no Python. "
+            "It is allowed only if you review it and opt in on the next screen. "
+            "The conversion fetches the code at its latest version, so review it right before you convert."
         )
+        if others:
+            detail += f" Some of it comes from another model ({', '.join(others)}), not from this one."
+        checks.append(_check("custom_code", "Needs custom model code", "warn", detail))
     else:
         checks.append(_check("custom_code", "No custom code", "pass", "Loads with standard library code."))
 
@@ -299,6 +376,7 @@ async def evaluate(model_id: str, hf: HFLike, rules: TokenizerRules) -> dict[str
         "hf_url": f"https://huggingface.co/{model_id}",
         "verdict": verdict,
         "requires_opt_in": requires_opt_in,
+        "custom_code": code_files,
         "tokenizer": {
             **tok,
             "supported_families": list(rules.families),

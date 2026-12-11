@@ -54,9 +54,22 @@ export function OracleO({ className }: { className?: string }) {
 }
 
 /* ---------- rich, interactive tooltip (pure CSS, keyboard accessible) ---------- */
-export function Help({ label, children, up = false, right = false }: { label: ReactNode; children: ReactNode; up?: boolean; right?: boolean }) {
+export function Help({
+  label,
+  children,
+  up = false,
+  right = false,
+  wide = false,
+}: {
+  label: ReactNode;
+  children: ReactNode;
+  up?: boolean;
+  right?: boolean;
+  /** A larger bubble for longer explanations; it scrolls if taller than the window. */
+  wide?: boolean;
+}) {
   return (
-    <span className={`help${up ? " tip-up" : ""}${right ? " tip-right" : ""}`} tabIndex={0}>
+    <span className={`help${up ? " tip-up" : ""}${right ? " tip-right" : ""}${wide ? " tip-wide" : ""}`} tabIndex={0}>
       {label} <span className="q" aria-hidden="true">?</span>
       <span className="tip" role="tooltip">{children}</span>
     </span>
