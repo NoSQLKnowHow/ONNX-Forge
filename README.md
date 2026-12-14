@@ -848,6 +848,7 @@ Dependabot (`.github/dependabot.yml`) proposes weekly version updates for the fi
 
 ## Documents
 
+- [`docs/FEATURES.md`](docs/FEATURES.md): what ONNX Forge does, how it compares with writing OML4Py code by hand, and its current limits.
 - [`docs/SPEC.md`](docs/SPEC.md): the specification, the decisions behind it, what was verified, and what still needs your environment.
 - [`docs/images/`](docs/images/): the screenshots used in this README.
 - [`docs/archive/`](docs/archive/): the original v1.5 spec, design file and HTML mockup (the visual target for the UI).
