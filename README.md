@@ -3,6 +3,9 @@
 Convert Hugging Face embedding models into ONNX bundles that Oracle AI Database can load, using Oracle's
 OML4Py ONNX pipeline. A React web app in one container, with a JSON API behind it.
 
+**New here?** [docs/FEATURES.md](docs/FEATURES.md) is the overview: what ONNX Forge does, how it compares with writing
+OML4Py code by hand, the features in detail, and its current limits.
+
 1. Enter a Hugging Face model id.
 2. ONNX Forge checks whether Oracle can load it. A model is **eligible only if its tokenizer is one Oracle documents
    as supported** (BERT, GPT2, SentencePiece, CLIP, RoBERTa), and only if its architecture is one the `transformers`
