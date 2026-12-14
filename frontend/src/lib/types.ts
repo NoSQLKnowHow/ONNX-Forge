@@ -149,8 +149,11 @@ export interface GuideStep {
 }
 
 export interface LoadGuide {
-  /** `script` names the target's SQL file in the bundle (absent in the first version of the guide). */
-  targets: { id: string; label: string; detail: string; script?: string; steps: GuideStep[] }[];
+  /**
+   * `script` names the target's SQL file in the bundle (absent in the first version of the guide).
+   * `tested` says what has been run against a real database (absent on conversions made before it existed).
+   */
+  targets: { id: string; label: string; detail: string; script?: string; tested?: string; steps: GuideStep[] }[];
   /** Values the user can type once; each replaces its token in the steps of the targets it lists. */
   fields: { token: string; label: string; targets: string[] }[];
 }

@@ -82,6 +82,10 @@ def test_bundle_external_data_loads_with_the_exact_file_names(tmp_path):
     assert info["scripts"] == {"load_model_onprem.sql": onprem, "load_model_adb.sql": adb}
     assert "returns the expected number of dimensions" in sql  # only an estimate, so no number is promised
     assert "$" not in sql.replace("$#", "")  # no unsubstituted template placeholders
+    # Each file's header says what has been run on a real database, and no longer claims nothing was.
+    assert "-- These steps were tested on Oracle AI Database 26ai Free" in onprem
+    assert "have not yet been tested on Autonomous AI Database" in adb.split("\n\n")[0]
+    assert "not yet verified against a live database" not in sql + readme
     assert "not endorsed by Oracle" in readme
     assert [t["id"] for t in info["guide"]["targets"]] == ["onprem", "adb"]
 

@@ -194,14 +194,26 @@ steps never create it.
 - **Oracle AI Database (on-premises, 23ai or 26ai):** unpack; copy the model files to a server folder; as a DBA, check the release and grant `DB_DEVELOPER_ROLE` and `CREATE MINING MODEL` and create a directory object with READ for the schema; load with `DBMS_VECTOR.LOAD_ONNX_MODEL`; test; delete the copies; optionally grant other schemas access. [Oracle docs]
 - **Autonomous AI Database:** unpack; upload the files to Object Storage; as ADMIN, grant `DWROLE` (it includes `CREATE MINING MODEL`, READ/WRITE on `DATA_PUMP_DIR` and EXECUTE on `DBMS_CLOUD`); create a `DBMS_CLOUD` credential; copy the files into `DATA_PUMP_DIR` with `DBMS_CLOUD.GET_OBJECT`; load with `LOAD_ONNX_MODEL`; test; delete the copies with `DBMS_CLOUD.DELETE_FILE`; optionally grant other schemas access. [Oracle docs]
 - **External data** is loaded by `LOAD_ONNX_MODEL` when the external-data JSON and data files sit in the same directory as the `.onnx` file. [Oracle docs, 26ai] The generated call passes `external_data_file_name` with the JSON's real name from the archive, so it does not rely on Oracle's naming convention. External data stays the default: it is what lets the database share the
-model's load. **[Unverified]**: which 23ai release update first accepts `external_data_file_name`; the load step tells 23ai users
-to apply a newer update or convert with External data off if the call fails with PLS-00306.
+model's load. **[Tested]** on 26ai Free 23.26.4: `LOAD_ONNX_MODEL` has `external_data_file_name` (its directory overload is
+`directory, file_name, model_name, metadata, external_data_file_name`) and accepts the generated call. Its built-in ONNX
+Runtime refuses ONNX's standard external-data files ("File access is disabled"), so only OML4Py's own external-data layout can be
+loaded; a real OML4Py bundle with external data has **not** been loaded yet. **[Unverified]**: which 23ai release update first
+accepts `external_data_file_name`; the load step tells 23ai users to apply a newer update or convert with External data off if
+the call fails with PLS-00306.
 - **Cleanup** deletes the copied files after the test passes and runs the dimension check again, which confirms the model no
 longer needs them. **[Unverified]** that it doesn't; Oracle's documentation doesn't say either way.
 - **Other schemas** get `GRANT SELECT ON MINING MODEL` and then name the model with the owner's schema in front. [Oracle docs: GRANT]
 - **The test** lists the model in `user_mining_models`, checks the dimension count with `VECTOR_DIMENSION_COUNT`, and checks that "a cat" is closer to "a kitten" than to "a tax return" with the conversion's distance metric.
 
-The SQL is **[Unverified]** against a live database and is labeled as such in the bundle README until the owner tests it.
+**Tested on a live database (2026-12-11, Oracle AI Database 26ai Free 23.26.4 in a container, with Oracle's own OML4Py-converted
+all-MiniLM-L12-v2 as a single `.onnx`):** every on-premises step as generated, run in SQL*Plus. The DBA step works as SYS or
+SYSTEM; READ on the directory is enough (no WRITE); `DROP_ONNX_MODEL(force => TRUE)` is harmless when the model doesn't exist;
+the load, the listing, a 384-dimension check and the similarity check ("a cat" vs "a kitten" 0.18, vs "a tax return" 0.78,
+cosine) pass; loading again replaces the model; another schema gets ORA-40284 before `GRANT SELECT ON MINING MODEL` and works
+after it. ONNX Forge's own database import ran against the same database: staged import, dimension check, rename, and a backup on
+re-import, plus the plain-English messages for ORA-01017, an unknown service, an unreachable port and ORA-01031. **Still
+untested:** a real external-data bundle, Autonomous AI Database (DBMS_CLOUD, DATA_PUMP_DIR, the uploaded wallet). Each target's
+`tested` note in `guide.py` says exactly this on the result screen, in the bundle README and in each `.sql` header.
 
 ## 8. Screens
 
