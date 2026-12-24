@@ -7,13 +7,13 @@ pytest>=9.2.0,<10
 pytest-cov>=6
 # Starlette's TestClient wants httpx2 and warns when it falls back to httpx. Tests only: the app itself uses httpx.
 httpx2>=2
-ruff>=0.6
+ruff>=0.17.8
 bandit>=1.7
 pip-audit>=2.7
 # Regenerates the lock files from the .in files (see requirements.in); CI checks they match.
 pip-tools>=7.4
 # Used only so tests can exercise real ONNX validation against the mock converter.
-onnx>=1.16
+onnx>=1.24.0
 numpy>=1.26
 onnxruntime>=1.18
-pyyaml>=6
+pyyaml>=6.0.5
