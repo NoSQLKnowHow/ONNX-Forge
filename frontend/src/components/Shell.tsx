@@ -43,7 +43,10 @@ function Rail({ active }: { active: "models" | "history" | "settings" }) {
         <span className="tag">v{session.version}</span>
       </div>
       <div className="nav-label">Workspace</div>
-      <button type="button" className={`nav-item${active === "models" ? " active" : ""}`} aria-current={active === "models" ? "page" : undefined} onClick={() => navigate("/")}>
+      <button type="button" className="nav-item" onClick={() => navigate("/")}>
+        <Icon name="home" /> Home
+      </button>
+      <button type="button" className={`nav-item${active === "models" ? " active" : ""}`} aria-current={active === "models" ? "page" : undefined} onClick={() => navigate("/models")}>
         <Icon name="grid" /> Models
       </button>
       <button type="button" className={`nav-item${active === "history" ? " active" : ""}`} aria-current={active === "history" ? "page" : undefined} onClick={() => navigate("/history")}>

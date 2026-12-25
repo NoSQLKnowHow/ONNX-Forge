@@ -96,7 +96,9 @@ describe("server-sent events", () => {
 
 describe("routing", () => {
   it("maps paths to routes", () => {
-    expect(parseRoute("/").name).toBe("models");
+    expect(parseRoute("/").name).toBe("home");
+    expect(parseRoute("/models").name).toBe("models");
+    expect(parseRoute("/models", "?model=BAAI%2Fbge-small-en-v1.5")).toEqual({ name: "models", model: "BAAI/bge-small-en-v1.5" });
     expect(parseRoute("/configure").name).toBe("configure");
     expect(parseRoute("/history/").name).toBe("history");
     expect(parseRoute("/settings").name).toBe("settings");

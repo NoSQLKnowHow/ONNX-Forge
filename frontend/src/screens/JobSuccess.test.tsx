@@ -66,7 +66,7 @@ describe("Success view header (issue #10)", () => {
     expect(screen.queryByRole("button", { name: "Download bundle" })).toBeNull();
     expect(screen.getByRole("button", { name: "Download" })).toBeDisabled(); // the band further down, as before
     fireEvent.click(screen.getByRole("button", { name: "Re-convert from source" }));
-    expect(window.location.pathname).toBe("/");
+    expect(window.location.pathname).toBe("/models");
     expect(window.location.search).toBe("?model=sentence-transformers%2Fall-MiniLM-L12-v2");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByText("Something went wrong")).toBeNull();

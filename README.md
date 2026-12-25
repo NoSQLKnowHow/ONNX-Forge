@@ -15,6 +15,10 @@ OML4Py code by hand, the features in detail, and its current limits.
    `load_model_adb.sql`) and `manifest.json`.
 5. Load it into Oracle: import it straight from the result screen, or follow the step-by-step manual instructions.
 
+![The home page: a blacksmith's forge with a hammer striking glowing steel on an anvil, the headline "Raw model in. Oracle-ready ONNX out.", a field for a model id, and the latest conversions along the bottom](docs/images/00-home.jpg)
+
+*The home page. Type a model id and press **Check model**, or pick one of the suggestions. Your latest conversions are along the bottom.*
+
 ![The Models screen: BAAI/bge-base-en-v1.5 checked and shown as Eligible with a size advisory, with the full list of checks on the right](docs/images/01-models-eligible.png)
 
 *The Models screen. Type a Hugging Face model id, press **Check model**, and the report on the right says whether Oracle can load it and why. Models you've checked stay listed under **Checked models**, even after a restart; remove one with its **×**, or every Not eligible one with **Remove not eligible**.*
@@ -586,7 +590,7 @@ logs), it points to the command table at the end of your section:
 
 #### Step 6. Check eligibility (no conversion yet)
 
-In the browser:
+In the browser, open **Models** from the bar at the top of the home page:
 
 | Do this | You should see |
 |---|---|
@@ -736,6 +740,22 @@ Problems specific to Podman are listed at the end of [Deploy with Podman](#podma
 | Permission errors writing `/data` with a bind mount | Use the named volume from step 4, or `chown 10001:10001` the host folder (it is owned by UID 10001 inside the container). |
 | Apple Silicon | Add `--platform linux/amd64` to the build and run commands (in `docker-compose.yml`, add `platform: linux/amd64` to the service); Oracle's client is x86_64 only and runs under emulation. |
 | "The container name `/onnx-forge` is already in use" | A container from the other method (Compose versus `docker run`) still exists. Remove it with `docker rm -f onnx-forge` or `podman rm -f onnx-forge`, whichever you use, then start again. |
+
+## The home page
+
+Signing in opens the forge: a 3D blacksmith's shop, drawn live in your browser, where a glowing billet is hammered into
+the Oracle O. The sign-in page is the same forge with the fire banked; a correct token lights it.
+
+![The sign-in page: the access-token form beside the anvil, with the coals low and a hammer resting on dull red steel](docs/images/00-sign-in.jpg)
+
+- **It works, too.** **Check model** takes the model id straight to the Models screen, and the bar along the bottom holds
+  your four newest conversions, including the step a running one is on.
+- **Pause the forge** freezes it, and your browser remembers the choice. If your system asks for reduced motion, it starts
+  as a still picture; **Light the forge** starts it.
+- **Sound** is off until you turn it on. Click the anvil (or press Space on it) to strike.
+- **On a slow machine** it lowers its own resolution, and falls back to the still picture if that isn't enough.
+  Everything else on the page works the same without it.
+- Nothing is loaded from outside: the scene, its textures and its sounds are all part of the app.
 
 ## Settings
 

@@ -170,10 +170,15 @@ Code: `jobs.py`, `cache.py`, `storage.py`; `frontend/src/screens/History.tsx`, `
 
 ### 8. Settings and the interface
 
-- **Theme:** follows the operating system by default (System), or Light or Dark.
+- **Home page:** a live 3D forge in Oracle's Redwood colours, where the hammer turns a hot billet into the Oracle O. It
+  takes a model id straight to the eligibility check and shows the four newest conversions. It can be paused, respects the
+  system's reduced-motion setting, and falls back to a still picture without a capable GPU. The sign-in page is the same
+  forge, unlit.
+- **Theme:** follows the operating system by default (System), or Light or Dark. Home and sign-in are always dark.
 - **Hugging Face:** one section holds the access token (with a **Test** button) and the proxy.
 - **Storage** and **About** sections, and a side nav that tracks the section on screen.
-- **Stack:** React 19, TypeScript, Vite 8; no UI framework, a strict Content-Security-Policy, and keyboard-accessible
+- **Stack:** React 19, TypeScript, Vite 8, and three.js for the home page only (a separate file the working screens
+  never download); no UI framework, a strict Content-Security-Policy, and keyboard-accessible
   controls.
 
 ### 9. Security and operations
@@ -194,7 +199,7 @@ Code: `security.py`, `__main__.py`, `Dockerfile`, `docker-compose.yml`, `scripts
 
 ### 10. Engineering quality
 
-- **Tests:** about 480 backend tests (95% coverage, the converter subprocess included) and about 140 frontend tests.
+- **Tests:** about 480 backend tests (95% coverage, the converter subprocess included) and about 155 frontend tests.
 - **CI on every pull request:**
   - lint: `ruff`, ESLint with security and React Hooks rules
   - type checks

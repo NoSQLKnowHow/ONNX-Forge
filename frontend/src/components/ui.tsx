@@ -4,7 +4,7 @@ import type { CheckStatus, JobStatus, Verdict } from "../lib/types";
 /* ---------- icons (paths from the mockup's sprite) ---------- */
 type IconName =
   | "check" | "warn" | "block" | "search" | "chevron-down" | "download" | "history" | "settings" | "grid"
-  | "arrow" | "moon" | "sun" | "star" | "x" | "dot" | "info";
+  | "arrow" | "moon" | "sun" | "star" | "x" | "dot" | "info" | "home" | "pause" | "play" | "sound" | "mute";
 
 const S = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const ICONS: Record<IconName, { props: Record<string, unknown>; body: ReactNode }> = {
@@ -27,6 +27,11 @@ const ICONS: Record<IconName, { props: Record<string, unknown>; body: ReactNode 
   moon: { props: { fill: "none", stroke: "currentColor", strokeWidth: 1.4 }, body: <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" /> },
   sun: { props: { ...S, strokeWidth: 1.4 }, body: (<><circle cx="8" cy="8" r="3" /><path d="M8 1v1.5M8 13.5V15M15 8h-1.5M2.5 8H1M12.9 3.1l-1 1M4.1 11.9l-1 1M12.9 12.9l-1-1M4.1 4.1l-1-1" /></>) },
   star: { props: { fill: "currentColor" }, body: <path d="M8 1.5l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.3 4.2 13.3l.7-4.3-3.1-3 4.3-.6z" /> },
+  home: { props: { ...S, strokeWidth: 1.5 }, body: (<><path d="M2 5h9.5c1.4 0 2.5-.6 3-1.5v3.2c0 1-1.6 1.8-3.5 1.8H9.5v2l2 2.5h-7l2-2.5v-2C4 8.5 2.5 7 2 5z" /></>) },
+  pause: { props: { ...S, strokeWidth: 1.8 }, body: (<><line x1="5.5" y1="3.5" x2="5.5" y2="12.5" /><line x1="10.5" y1="3.5" x2="10.5" y2="12.5" /></>) },
+  play: { props: { ...S, strokeWidth: 1.5 }, body: <path d="M4.5 3l8 5-8 5z" /> },
+  sound: { props: { ...S, strokeWidth: 1.5 }, body: (<><path d="M2.5 6h2.5l3-2.5v9L5 10H2.5z" /><path d="M10.5 6a3 3 0 0 1 0 4M12.5 4.2a5.5 5.5 0 0 1 0 7.6" /></>) },
+  mute: { props: { ...S, strokeWidth: 1.5 }, body: (<><path d="M2.5 6h2.5l3-2.5v9L5 10H2.5z" /><line x1="10.5" y1="6.2" x2="14" y2="9.8" /><line x1="14" y1="6.2" x2="10.5" y2="9.8" /></>) },
   x: { props: { ...S, strokeWidth: 1.6 }, body: (<><line x1="4" y1="4" x2="12" y2="12" /><line x1="12" y1="4" x2="4" y2="12" /></>) },
   dot: { props: { fill: "currentColor" }, body: <circle cx="8" cy="8" r="2.5" /> },
   info: { props: { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" }, body: (<><circle cx="8" cy="8" r="6" /><line x1="8" y1="7.2" x2="8" y2="11" /><circle cx="8" cy="5" r="0.5" fill="currentColor" /></>) },

@@ -15,6 +15,7 @@ function fakeSystem(dark: boolean) {
     removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
   };
   vi.stubGlobal("matchMedia", (q: string) => {
+    if (q === "(prefers-reduced-motion: reduce)") return { matches: false }; // asked by the forge
     expect(q).toBe("(prefers-color-scheme: dark)");
     return mq;
   });
@@ -35,7 +36,7 @@ const signIn = (theme: ThemeChoice) => {
     "GET /api/checked": () => json({ models: [] }),
     "PATCH /api/settings": () => json(settings({ theme })),
   });
-  window.history.replaceState(null, "", `/#token=${TOKEN}`);
+  window.history.replaceState(null, "", `/models#token=${TOKEN}`);
   render(<App />);
   return fetchMock;
 };
