@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { CheckStatus, JobStatus, Verdict } from "../lib/types";
 
 /* ---------- icons (paths from the mockup's sprite) ---------- */
@@ -73,8 +73,11 @@ export function Help({
   /** A larger bubble for longer explanations; it scrolls if taller than the window. */
   wide?: boolean;
 }) {
+  // Escape closes the bubble without moving the focus; leaving the label arms it again.
+  const [shut, setShut] = useState(false);
+  const arm = () => setShut(false);
   return (
-    <span className={`help${up ? " tip-up" : ""}${right ? " tip-right" : ""}${wide ? " tip-wide" : ""}`} tabIndex={0}>
+    <span onKeyDown={(e) => e.key === "Escape" && setShut(true)} onBlur={arm} onMouseEnter={arm} className={`help${shut ? " shut" : ""}${up ? " tip-up" : ""}${right ? " tip-right" : ""}${wide ? " tip-wide" : ""}`} tabIndex={0}>
       {label} <span className="q" aria-hidden="true">?</span>
       <span className="tip" role="tooltip">{children}</span>
     </span>
@@ -103,7 +106,7 @@ export function PreconfiguredChip() {
 }
 
 export function JobChip({ status, evicted }: { status: JobStatus; evicted?: boolean }) {
-  if (status === "completed" && evicted) return <span className="status neutral"><Icon name="history" />Evicted</span>;
+  if (status === "completed" && evicted) return <span className="status neutral"><Icon name="history" />Bundle removed</span>;
   if (status === "completed") return <span className="status ok"><Icon name="check" />Completed</span>;
   if (status === "failed") return <span className="status block"><Icon name="block" />Failed</span>;
   if (status === "cancelled") return <span className="status neutral"><Icon name="x" />Cancelled</span>;
@@ -126,13 +129,26 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   label: string;
 }) {
+  // One Tab stop for the group; the arrow keys choose, as in any set of radio buttons.
+  const move = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    let n = i;
+    do n = (n + by + options.length) % options.length; while (options[n].disabled && n !== i);
+    if (n === i) return;
+    onChange(options[n].value);
+    (e.currentTarget.parentElement?.children[n] as HTMLElement | undefined)?.focus();
+  };
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
+          tabIndex={value === o.value ? 0 : -1}
+          onKeyDown={(e) => move(e, i)}
           aria-checked={value === o.value}
           disabled={o.disabled}
           className={`seg${value === o.value ? " active" : ""}`}
@@ -204,7 +220,7 @@ export function Callout({ kind, title, children }: { kind: "warn" | "danger" | "
 }
 
 export function Button({ variant = "secondary", small, icon, children, ...rest }: {
-  variant?: "primary" | "secondary" | "ghost" | "danger"; small?: boolean; icon?: IconName; children: ReactNode;
+  variant?: "primary" | "secondary" | "ghost" | "danger"; small?: boolean; icon?: IconName; children: ReactNode; ref?: Ref<HTMLButtonElement>;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" {...rest} className={`btn btn-${variant}${small ? " btn-sm" : ""}${rest.className ? ` ${rest.className}` : ""}`}>
@@ -218,13 +234,13 @@ export function Skeleton({ width = "100%" }: { width?: string }) {
   return <div className="skeleton" style={{ width }} />;
 }
 
-export function MetricBand({ items }: { items: { label: string; value: ReactNode; sub?: string; ok?: boolean }[] }) {
+export function MetricBand({ items }: { items: { label: string; value: ReactNode; sub?: string; ok?: boolean; warn?: boolean }[] }) {
   return (
     <div className="metric-band">
       {items.map((m) => (
         <div className="metric" key={m.label}>
           <div className="l">{m.label}</div>
-          <div className={`v${m.ok ? " ok" : ""}`}>{m.value}</div>
+          <div className={`v${m.ok ? " ok" : m.warn ? " warn" : ""}`}>{m.value}</div>
           {m.sub && <div className="sub">{m.sub}</div>}
         </div>
       ))}

@@ -12,9 +12,9 @@ describe("verdict and job chips", () => {
     rerender(<VerdictChip verdict="not_eligible" />);
     expect(screen.getByText("Not eligible")).toBeInTheDocument();
   });
-  it("shows evicted instead of completed when the bundle is gone", () => {
+  it("says the bundle was removed instead of completed when the bundle is gone", () => {
     render(<JobChip status="completed" evicted />);
-    expect(screen.getByText("Evicted")).toBeInTheDocument();
+    expect(screen.getByText("Bundle removed")).toBeInTheDocument();
   });
 });
 
@@ -33,6 +33,16 @@ describe("segmented control", () => {
     render(<Segmented label="x" value="a" onChange={onChange} options={[{ value: "a", label: "A" }, { value: "b", label: "B", disabled: true }]} />);
     fireEvent.click(screen.getByRole("radio", { name: "B" }));
     expect(onChange).not.toHaveBeenCalled();
+  });
+  it("moves with the arrow keys, wraps around, and skips a disabled option", () => {
+    const onChange = vi.fn();
+    render(<Segmented label="x" value="a" onChange={onChange} options={[{ value: "a", label: "A" }, { value: "b", label: "B", disabled: true }, { value: "c", label: "C" }]} />);
+    expect(screen.getAllByRole("radio").map((r) => r.tabIndex)).toEqual([0, -1, -1]); // one Tab stop
+    fireEvent.keyDown(screen.getByRole("radio", { name: "A" }), { key: "ArrowRight" });
+    expect(onChange).toHaveBeenLastCalledWith("c");
+    expect(screen.getByRole("radio", { name: "C" })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("radio", { name: "C" }), { key: "ArrowDown" });
+    expect(onChange).toHaveBeenLastCalledWith("a");
   });
 });
 

@@ -53,6 +53,7 @@ ONNX Forge is a containerized, single-user web app. The user enters a Hugging Fa
 | D26 | The app must not claim more than it measured. The success screen says "L2 verified" only when normalization was requested and the smoke test measured an output norm of about 1; the job log carries a WARN when normalization was requested but the measured norm is not about 1. Reason: OML4Py's pipeline summary printed `mean_pooling,mean_pooling`, so it is not known whether the Normalize step is applied. | [Decision] |
 | D27 | The first page after signing in is a **home page themed as a working forge** (heat, hammer, steel), in Redwood colours on the dark side. Built as a live 3D scene with three.js, the one runtime dependency beyond React, bundled and fetched only for home and sign-in. The Models screen moved from `/` to `/models`; old `/?model=` links still work. | [Owner request] |
 | D28 | **The ten interface changes from the first UI review** (2026-12-25), all accepted by the owner. Rules that follow from them: the answer and the next action come first on a report; no screen shows another model's answer; a reply appears beside the control that asked for it; progress is one part per real step, with **no percentage**, because OML4Py reports none (in the spirit of D26); permission to run custom code is **never** copied when a run is tried again. See section 8. | [Owner request] |
+| D29 | **The ten refinements from the second UI review** (2026-12-26), all accepted by the owner. Rules that follow from them: stopping a conversion asks first, with the harmless answer selected; **the screens say "ready" only for a real bundle whose test sentence ran and whose vector length is as asked** (`frontend/src/lib/proof.ts` is the one place that decides, for the result page, Home, the end notice and the tab title); a model that is in the database says so, also when the job is reopened; one word per thing (Bundle removed, Convert again, Not run, Int8); text on status colours meets 4.5:1; every screen can be worked with the keyboard, starting at its title. Details in 16.2. | [Decision] |
 | D14 | "Secure" means three things: the app answers on **one port only**, the code has **no known security problems** (checked, section 9), and it **never runs as root**. Anything beyond those three in section 9 is a proposal until confirmed. | [Decision] |
 
 Proposals awaiting owner confirmation are marked **[Proposal]** where they appear.
@@ -223,14 +224,14 @@ Built to the mockup. The browser screen's search and filters are replaced by a m
 
 | Screen | Archetype | Notes |
 |---|---|---|
-| Home (`/`) | Launch page | Model id entry and three featured shortcuts, which hand over to the Model screen; links to Models, History and Settings; the four newest jobs, with the running step's name. Only real job data: no statistics or progress estimates. See below. [Decision D27] |
+| Home (`/`) | Launch page | Model id entry and three featured shortcuts, which hand over to the Model screen; links to Models, History and Settings; the four newest jobs; the running one shows its step, one mark per real step and a timer, and one that ends while Home is open is marked Just forged. Only real job data: no statistics or progress estimates. See below. [Decision D27] |
 | Sign-in | Form | The access-token form over the same forge with the fire banked. A correct token lights it. |
 | Model | Master-detail (mockup "Models") | Id entry, featured shortcuts, a verdict band that stays in view with the answer, what to review and the Configure action (absent when Not eligible), and the checks list. Models checked before are listed under "Checked models", remembered on the server (`/data/checked-models.json`, the 50 newest), each with a × to remove it and a "Remove not eligible" link for all Not eligible ones at once. The stored result is only for display: starting a conversion always checks the model again. [Owner request] |
 | Configure | Form | Section 6.2 fields, live conversion summary. While Start conversion is unavailable, a list under it says what is missing and leads to each field. Read-only Output model file field follows the External data choice, with the bundle name beneath it. |
 | Progress | Operational view | A five-part bar (one part per step, no percentage), each step's own time, log tail, Cancel. |
 | Failed or cancelled | Brief | What happened in plain words with the error code in small print, the settings used, steps, log with Copy log, and Try again. |
 | Success | Brief | One band with the model name, Download, and the measured results (smoke test, dimensions, output norm with an honest note, D26). (A failed smoke test ends the job as failed, so it never reaches this screen.) Below it, database import and the manual steps. |
-| History | Dashboard | Past jobs, status, download, log. Retention fixed at 5 bundles. |
+| History | Dashboard | Past jobs by day, status, download, log; filters with counts; 15 rows first, then 20 more at a time. Retention fixed at 5 bundles. |
 | Settings | Form | HF token, proxy, theme, storage (download cache size, limit and a Clear button). |
 
 - On the Model screen's report, checks that block or warn are drawn as boxed rows (red with a "Blocks conversion" tag, yellow with a "Warning" tag), listed before the checks that passed, so the reason a model is not eligible cannot be missed. The tag text means colour is not the only cue. (Owner request after `Qwen/Qwen3-Embedding-8B` came back Not eligible with an easily missed reason: its tokenizer class `Qwen2Tokenizer` is not in any family Oracle documents.)
@@ -315,7 +316,7 @@ C. **Partly resolved:** it installs cleanly next to Oracle's pinned libraries an
 3. **Partly resolved.** `export2file` with `use_external_data=true` yields a zip with `<NAME>.onnx`, `<NAME>_0.data` and `*_external_data.json` (observed with `all-MiniLM-L12-v2`). Still unknown: what `LOAD_ONNX_MODEL` accepts for each layout, and the single-file layout on the real client.
 4. Whether pooling other than mean and FP16 are usable.
 5. (Resolved by D23: the image is our own, so the user, pip index and our dependencies are ours.)
-6. Whether local `onnxruntime` smoke inference works on the augmented graph (needs a run on the fixed build: result PASS or SKIPPED with a reason).
+6. Whether local `onnxruntime` smoke inference works on the augmented graph (needs a run on the fixed build: result PASS, or NOT RUN with a reason).
 6a. Whether the Normalize post-processor is applied (`mean_pooling,mean_pooling` in the summary); the smoke test's output norm will show it (D26).
 7. The project license, to be chosen before the repo or image is shared (no LICENSE file exists today). [Decision D22]
 
@@ -365,12 +366,17 @@ Findings from running the code against the real Hugging Face API, a real browser
 - **Preconfigured badge.** Read at startup by a subprocess that calls `ONNXPipelineConfig.show_preconfigured()`. Until that works (it needs OML4Py), no model is labelled preconfigured.
 - **Settings storage.** The Hugging Face token is stored in `settings.json` (mode 0600) on the data volume, masked in every API response.
 - **Telemetry.** Removed. No stub module was added: an unused file with nothing behind it would only be dead code.
-- **The four stages.** Model, Configure, Progress and Success carry a band with the stages Check the model, Configure, Convert and Load into Oracle, in place of the crumb trail. It shows where you are; the stages are not links.
+- **The four stages.** Model, Configure, Progress and Success carry a band with the stages Check the model, Configure, Convert and Load into Oracle, in place of the crumb trail. The finished stages before the current one are links: Check the model opens the report, and Configure opens the form with the same settings (after checking the model again). A failed or cancelled run keeps the band, with Convert marked as stopped. The sidebar stays on Models throughout and marks the open job.
 - **While a check runs,** the report area shows the new model's name and what is being looked at, with nothing ticked, since the answers arrive together. If the user picks another model meanwhile, a late answer updates the list only.
-- **Trying again.** Try again and Re-convert check the model again and open Configure with the earlier run's settings (kept in the tab's memory). The custom-code opt-in is always asked again. A model that is no longer eligible goes to its report.
+- **Trying again.** Try again and Convert again check the model again and open Configure with the earlier run's settings (kept in the tab's memory). The custom-code opt-in is always asked again. A model that is no longer eligible goes to its report.
 - **A running conversion** shows in the sidebar on every working screen, with its step and time, and in the browser tab's title. When it ends while another screen is open, a notice stays until it is opened or dismissed; cancelled runs say nothing. It uses the job list the app already refreshes, and no browser notifications.
 - **Narrow windows.** At 1080 px and below, History rows stack and picking a model scrolls to its report. At 880 px and below the sidebar becomes a top bar.
-- **Movement.** Changing screens is a short cross-fade where the browser supports it. With reduced motion turned on, nothing moves.
+- **Stopping a run.** Cancel conversion opens a question in the page; Keep converting has the focus and Escape closes it. Nothing is sent to the server until Stop it.
+- **What a finished run claims.** Ready for Oracle; Converted, but not test-run; Converted, with one thing to check (L2 was asked for and the length isn't 1); placeholder; or bundle no longer on disk. Once the database has run the model, the page stops saying it never ran, but still says when the vector length was not measured.
+- **After an import** the title is Your model is in Oracle, from the import record the backend already keeps. The form is put away; Import again brings it back without taking the statement back. The server reports the import's steps only at the end, so the page shows elapsed time and no step progress.
+- **The log** (`components/Log.tsx`) groups lines under the step that was running. It follows new lines only while the reader is at the end.
+- **Keyboard and screen readers.** Changing screens moves the focus to the new title, as does a run that ends in place. There is a skip link, arrow keys in choice groups (skipping disabled options), Escape for help bubbles, and table roles in History with a button per row. Checked by keyboard and by reading the page structure, not with a real screen reader.
+- **Movement.** Where the browser supports view transitions, the forge dims and the model id travels to the Models screen, and the step marker slides to the next step; other changes are a short cross-fade, as is any change from a scrolled page. With reduced motion turned on, nothing moves.
 - **Default target name.** From the part after the slash only (D24). Spec 6.2 and the v1.5 spec derived it from the whole id.
 - **Output field.** The read-only field on Configure names the model file inside the bundle, not the bundle (D25). Earlier builds showed the bundle name with a fixed `.zip`.
 
@@ -379,9 +385,10 @@ Findings from running the code against the real Hugging Face API, a real browser
 | Verified here | How |
 |---|---|
 | Eligibility rules, security layer, job lifecycle, cancel-by-kill, retention, bundles, importer SQL flow (fake cursor) | 238 backend tests |
-| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 169 frontend tests |
+| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 182 frontend tests |
 | Full flow in a real browser: login, eligibility against the real Hugging Face API, Configure, progress, success, download, history, settings, dark theme, no CSP violations | Playwright run against the server running as an unprivileged user |
 | Image builds, non-root, one port, no capabilities, read-only root filesystem, health check, `--user 0` refused | Docker build on a stand-in base plus `scripts/container-smoke.sh` |
+| The ten refinements (D29): asking before a stop, keyboard focus and Tab count, Home while a run ends, links back, the finished page in each state, an import (simulated answer), a 43-job History, dark theme, widths from 320 to 1920 px, no CSP violations and no outside requests | Playwright against the real server with the placeholder converter; the states it can't produce were fed in as sample records |
 | The ten interface changes (D28) together: check, custom-code opt-in, Configure, progress, the running card and end notice from another screen, success, cancel, Try again, dark theme, widths from 320 to 1920 px, no CSP violations and no outside requests | Playwright against the real server with the placeholder converter |
 | Home page and sign-in: token to home, model id to the check, keyboard use, five trips between home and Models, widths from 320 to 2560 px, reduced motion, fallback to the still picture, no CSP violations and no outside requests | Playwright against the real server. The scene was drawn by a **software renderer** (no GPU here), so its smoothness on real graphics hardware has not been measured |
 | **On the owner's Oracle Linux machine (Podman, SELinux enforcing), 2026-12-02:** the build installs Oracle's real OML4Py 2.1.1 client from the downloaded zip, `ONNXPipeline` and `ONNXPipelineConfig` import, the client runs as UID 10001, `show_templates()` returns `image_convnext, image_vit, multimodal_clip, text` and `show_preconfigured()` returns 38 models | The owner ran the build and the probe command. Found on the way: a bind mount unreadable under SELinux (fixed) and a harmless Matplotlib warning because the app user has no home folder (fixed with `MPLCONFIGDIR`). `oml.automl` and `oml.mlx` also print an "import failed" warning; they are not used by the ONNX pipeline. |
@@ -390,7 +397,7 @@ Findings from running the code against the real Hugging Face API, a real browser
 
 | **Needs your environment** | Why it cannot be checked here |
 |---|---|
-| A full real conversion through the fixed app: validation, smoke test PASS or SKIPPED, the measured output norm, the bundle contents, and the single-file layout | Needs Oracle's real client, which cannot be downloaded here (licensed); the owner is retrying on the fixed build |
+| A full real conversion through the fixed app: validation, smoke test PASS or NOT RUN, the measured output norm, the bundle contents, and the single-file layout | Needs Oracle's real client, which cannot be downloaded here (licensed); the owner is retrying on the fixed build |
 | Whether a conversion needs Oracle Instant Client, and whether it works with only `/data` and `/tmp` writable (the read-only root filesystem is now on by default; a mock conversion passes with it) | Needs a real conversion on the owner's machine |
 | `show_preconfigured()` contents and which tokenizer classes OML4Py accepts (to grow the mapping table) | Same |
 | The custom-code approval mechanism | Same |

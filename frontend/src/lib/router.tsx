@@ -21,6 +21,24 @@ export function parseRoute(pathname: string, search = ""): Route {
   return { name: "models", model: model && model.length <= 200 ? model : null };
 }
 
+/**
+ * Change the screen as one movement where the browser can: what both screens share (the model id, the step marker)
+ * travels to its new place while the rest cross-fades. Otherwise, or with reduced motion, it switches at once.
+ * "in" is the way from the forge into the working screens.
+ */
+let latest: ViewTransition | null = null;
+export function glide(show: () => void, kind: "in" | "plain" = "plain"): void {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (typeof document.startViewTransition !== "function" || reduce) return show();
+  const root = document.documentElement;
+  // From a scrolled page the marker would fly in from off screen, so then it only fades.
+  root.dataset.move = kind === "plain" && window.scrollY > 20 ? "scrolled" : kind;
+  const t = document.startViewTransition(show);
+  latest = t;
+  void t.ready.catch(() => undefined); // a skipped movement still switches the screen
+  void t.finished.catch(() => undefined).then(() => { if (latest === t) delete root.dataset.move; }); // a newer move has its own mark
+}
+
 interface RouterCtx {
   route: Route;
   /** `replace` is for redirects: the page left behind is not kept, so Back doesn't return to it. */
@@ -36,15 +54,15 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", on);
   }, []);
   const navigate = useCallback((path: string, opts?: { replace?: boolean }) => {
+    const fromHome = parseRoute(window.location.pathname, window.location.search).name === "home";
     window.history[opts?.replace ? "replaceState" : "pushState"](null, "", path);
     const show = () => {
       flushSync(() => setLoc({ path: window.location.pathname, search: window.location.search }));
       window.scrollTo(0, 0);
+      // Start the keyboard and the screen reader at the new screen's title, not back at the top of the sidebar.
+      document.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
     };
-    // Cross-fade the work area where the browser can (the sidebar stays still); otherwise switch at once, as before.
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (typeof document.startViewTransition === "function" && !reduce) void document.startViewTransition(show).ready.catch(() => undefined); // a skipped fade still switches the screen
-    else show();
+    glide(show, fromHome ? "in" : "plain");
   }, []);
   const route = useMemo(() => parseRoute(loc.path, loc.search), [loc]);
   return <Ctx.Provider value={{ route, navigate }}>{children}</Ctx.Provider>;

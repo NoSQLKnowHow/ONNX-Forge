@@ -1,14 +1,23 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useApp } from "../app-context";
+import { LogRow } from "../components/Log";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, Icon, JobChip, MetricBand } from "../components/ui";
 import { api, ApiError, downloadBundle, fetchAllEvents } from "../lib/api";
-import { clockTime, countWord, durationSeconds, formatBytes, formatDate, formatDuration, relativeTime } from "../lib/format";
+import { clockTime, countWord, dayLabel, durationSeconds, FAILURE, formatBytes, formatDate, formatDuration, precision, relativeTime } from "../lib/format";
 import { useRetry } from "../lib/retry";
 import { useRouter } from "../lib/router";
 import type { Job, JobEvent } from "../lib/types";
 
-type Filter = "all" | "completed" | "failed" | "disk";
+type Filter = "all" | "completed" | "failed" | "cancelled" | "disk";
+const PAGE = 15;
+const FILTERS: [Filter, string, (j: Job) => boolean][] = [
+  ["all", "All", () => true],
+  ["completed", "Completed", (j) => j.status === "completed"],
+  ["failed", "Failed", (j) => j.status === "failed"],
+  ["cancelled", "Cancelled", (j) => j.status === "cancelled"],
+  ["disk", "Bundle on disk", onDisk],
+];
 
 function onDisk(j: Job): boolean {
   return j.status === "completed" && !j.bundle_deleted;
@@ -21,6 +30,7 @@ export function History() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [limit, setLimit] = useState(PAGE);
 
   useEffect(() => {
     void refreshJobs();
@@ -42,14 +52,14 @@ export function History() {
     };
   }, [jobs]);
 
-  const shown = jobs.filter((j) => {
-    const text = `${j.request.model_id} ${j.request.target_name}`.toLowerCase();
-    if (q && !text.includes(q.toLowerCase())) return false;
-    if (filter === "completed") return j.status === "completed";
-    if (filter === "failed") return j.status === "failed";
-    if (filter === "disk") return onDisk(j);
-    return true;
-  });
+  const found = jobs.filter((j) => !q || `${j.request.model_id} ${j.request.target_name}`.toLowerCase().includes(q.toLowerCase()));
+  const matching = found.filter(FILTERS.find(([k]) => k === filter)![2]);
+  const days = new Map<string, Job[]>();
+  for (const j of matching.slice(0, limit)) {
+    const day = dayLabel(j.created_at);
+    days.set(day, [...(days.get(day) ?? []), j]);
+  }
+  const left = matching.length - limit;
 
   const toggle = (id: string) =>
     setOpen((s) => {
@@ -69,8 +79,6 @@ export function History() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const chips: [Filter, string][] = [["all", "All"], ["completed", "Completed"], ["failed", "Failed"], ["disk", "On disk"]];
-
   return (
     <Shell active="history">
       <PageHeader
@@ -78,7 +86,7 @@ export function History() {
         title="History"
         sub={`Every conversion on this install. The ${kept} newest bundles are kept on disk; the records and logs stay.`}
         actions={<>
-          <Button variant="ghost" icon="download" onClick={exportLog} disabled={jobs.length === 0}>Export log</Button>
+          <Button variant="ghost" icon="download" onClick={exportLog} disabled={jobs.length === 0}>Export history</Button>
           <Button variant="secondary" icon="grid" onClick={() => navigate("/models")}>Browse models</Button>
         </>}
       />
@@ -105,17 +113,28 @@ export function History() {
             <div className="content">
               <div className="toolbar">
                 <label className="search"><Icon name="search" /><input aria-label="Search history" placeholder="Search by model or target name..." value={q} onChange={(e) => setQ(e.target.value)} /></label>
-                {chips.map(([k, label]) => (
-                  <button key={k} type="button" className={`chip${filter === k ? " active" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}</button>
+                {FILTERS.map(([k, label, test]) => (
+                  <button key={k} type="button" className={`chip${filter === k ? " active" : ""}`} aria-pressed={filter === k} onClick={() => { setFilter(k); setLimit(PAGE); }}>{label} <span className="chip-n">{found.filter(test).length}</span></button>
                 ))}
               </div>
               <div className="table" role="table" aria-label="Conversions">
                 <div className="tr head hist-cols" role="row">
-                  <div>Date</div><div>Model · target</div><div>Parameters</div><div>Duration</div><div>Size</div><div>Status</div><div>Action</div><div />
+                  <div role="columnheader">Time</div><div role="columnheader">Model · target</div><div role="columnheader">Parameters</div><div role="columnheader">Duration</div><div role="columnheader">Size</div><div role="columnheader">Status</div><div role="columnheader">Action</div><div role="columnheader"><span className="sr-only">Details</span></div>
                 </div>
-                {shown.length === 0 && <div style={{ padding: 22, color: "var(--muted)", fontSize: 13 }}>No conversions match. <button type="button" className="chip" onClick={() => { setQ(""); setFilter("all"); }}>Clear filters</button></div>}
-                {shown.map((j) => <Row key={j.id} job={j} expanded={open.has(j.id)} onToggle={() => toggle(j.id)} />)}
+                {matching.length === 0 && <div style={{ padding: 22, color: "var(--muted)", fontSize: 13 }}>No conversions match. <button type="button" className="chip" onClick={() => { setQ(""); setFilter("all"); }}>Clear filters</button></div>}
+                {[...days].map(([day, list]) => (
+                  <Fragment key={day}>
+                    <div className="day" role="row"><div role="cell"><h2>{day}</h2></div></div>
+                    {list.map((j) => <Row key={j.id} job={j} expanded={open.has(j.id)} onToggle={() => toggle(j.id)} />)}
+                  </Fragment>
+                ))}
               </div>
+              {left > 0 && (
+                <div className="more">
+                  <Button variant="secondary" onClick={() => setLimit(limit + 20)}>Show {Math.min(20, left)} older</Button>
+                  <span className="muted">Showing {limit} of {matching.length}</span>
+                </div>
+              )}
             </div>
           </>
         )}
@@ -140,13 +159,6 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
     if (expanded && events === null) void fetchAllEvents(job.id).then(setEvents);
   }, [expanded, events, job.id]);
 
-  const key = (e: KeyboardEvent) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onToggle();
-    }
-  };
   const stop = (fn: () => void) => (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
     fn();
@@ -172,34 +184,33 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
     job.status === "completed" && !evicted ? <Button variant="secondary" small icon="download" onClick={stop(dl)}>Download</Button>
     : job.status === "failed" ? <Button variant="secondary" small onClick={stop(onToggle)}>View log</Button>
     : job.status === "queued" || job.status === "running" ? <Button variant="secondary" small onClick={stop(() => navigate(`/jobs/${job.id}`))}>Open</Button>
-    : <Button variant="secondary" small disabled={busy} onClick={stop(() => void retry())}>{busy ? "Checking…" : "Re-convert"}</Button>;
+    : <Button variant="secondary" small disabled={busy} onClick={stop(() => void retry())}>{busy ? "Checking…" : job.status === "cancelled" ? "Try again" : "Convert again"}</Button>;
 
   return (
     <>
       <div
         className={`tr body hist-cols${expanded ? " expanded" : ""}`}
         role="row"
-        tabIndex={0}
-        aria-expanded={expanded}
         onClick={onToggle}
-        onKeyDown={key}
       >
-        <div className="cell"><div className="c1">{formatDate(job.created_at)}</div><div className="c2">{relativeTime(job.created_at)}</div></div>
-        <div className="cell"><div className="c1 mono">{req.target_name}</div><div className="c2">from {req.model_id}{job.mock ? " · mock" : ""}</div></div>
-        <div className="cell"><div className="c1">{res?.dimensions ?? job.eligibility.estimates.dimensions ?? "?"} · {req.max_sequence_length}</div><div className="c2">mean · {req.normalize ? "L2" : "no norm"} · {req.quantization === "int8" ? "INT8" : "FP32"}</div></div>
-        <div className="cell"><div className="c1 mono">{formatDuration(secs)}</div></div>
-        <div className="cell">
-          {res && !evicted ? <div className="c1 mono">{formatBytes(res.bundle_bytes)}</div> : <><div className="c1 mono">-</div><div className="c2">{evicted ? "Evicted" : "No bundle"}</div></>}
+        <div className="cell" role="cell"><div className="c1">{clockTime(job.created_at).slice(0, 5)}</div>{dayLabel(job.created_at) === "Today" && <div className="c2">{relativeTime(job.created_at)}</div>}</div>
+        <div className="cell" role="cell"><div className="c1 mono">{req.target_name}</div><div className="c2">from {req.model_id}{job.mock ? " · mock" : ""}</div></div>
+        <div className="cell" role="cell"><div className="c1">{res?.dimensions ?? job.eligibility.estimates.dimensions ?? "?"} · {req.max_sequence_length}</div><div className="c2">mean · {req.normalize ? "L2" : "L2 off"} · {precision(req.quantization)}</div></div>
+        <div className="cell" role="cell"><div className="c1 mono">{formatDuration(secs)}</div></div>
+        <div className="cell" role="cell">
+          {res && !evicted ? <div className="c1 mono">{formatBytes(res.bundle_bytes)}</div> : <><div className="c1 mono">-</div><div className="c2">{evicted ? "Removed" : "No bundle"}</div></>}
         </div>
-        <div className="cell"><JobChip status={job.status} evicted={evicted} />{job.status === "failed" && job.error && <div className="c2" style={{ marginTop: 3 }}>{job.error.code}</div>}</div>
-        <div className="cell">
+        <div className="cell" role="cell"><JobChip status={job.status} evicted={evicted} />{job.status === "failed" && job.error && <div className="c2" style={{ marginTop: 3 }}>{FAILURE[job.error.code] ?? "Something went wrong"}</div>}</div>
+        <div className="cell" role="cell">
           {action}
           {(problem ?? retryProblem) && !expanded && <div className="c2" role="alert" style={{ color: "var(--danger)", marginTop: 3 }}>{problem ?? retryProblem}</div>}
         </div>
-        <div className="chev"><Icon name="chevron-down" /></div>
+        <div className="chev" role="cell">
+          <button type="button" aria-expanded={expanded} aria-label={`Details of ${req.target_name}, ${formatDate(job.created_at)}`} onClick={stop(onToggle)}><Icon name="chevron-down" /></button>
+        </div>
       </div>
       {expanded && (
-        <div className="tr-detail open">
+        <div className="tr-detail open" role="row"><div role="cell">
           {job.status === "failed" && job.error && (
             <div className="dbox" style={{ borderColor: "color-mix(in srgb, var(--danger) 30%, transparent)", marginBottom: 14 }}>
               <h5 style={{ color: "var(--danger)" }}>Error</h5>
@@ -219,7 +230,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
             <div className="dbox">
               <h5>Smoke test</h5>
               <div className="kv">
-                <div className="kvr"><span className="k">Result</span><span className={`v${res?.smoke.status === "passed" ? " ok" : ""}`}>{res ? res.smoke.status.toUpperCase() : "-"}</span></div>
+                <div className="kvr"><span className="k">Result</span><span className={`v${res?.smoke.status === "passed" ? " ok" : ""}`}>{res ? { passed: "PASS", failed: "FAIL", skipped: "NOT RUN" }[res.smoke.status] : "-"}</span></div>
                 <div className="kvr"><span className="k">Output</span><span className="v">{res?.dimensions ? `[1, ${res.dimensions}]${res.dimensions_source === "smoke_test" ? "" : " est."}` : "-"}</span></div>
                 <div className="kvr"><span className="k">Norm</span><span className="v">{res?.smoke.status === "passed" ? `${res.smoke.norm}` : "-"}</span></div>
                 <div className="kvr"><span className="k">Source</span><span className="v">{job.eligibility.revision.slice(0, 10)}</span></div>
@@ -231,16 +242,16 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
             {events === null ? <div className="muted" style={{ fontSize: 12 }}>Loading…</div> : (
               <div className="log" style={{ maxHeight: 150 }}>
                 {logTail.length === 0 && <div className="muted">No log lines.</div>}
-                {logTail.map((e) => <div key={e.seq} className={e.level === "ERROR" ? "row-error" : undefined}><span className="ts">{clockTime(e.ts)}</span><span className={`lv-${(e.level ?? "INFO").toLowerCase()}`}>{e.level}</span>{e.msg}</div>)}
+                {logTail.map((e) => <LogRow key={e.seq} e={e} />)}
               </div>
             )}
           </div>
           {(problem ?? retryProblem) && <div style={{ marginTop: 14 }}><Callout kind="danger">{problem ?? retryProblem}</Callout></div>}
           <div className="dactions hist-actions">
             {job.status === "completed" && !evicted && <Button variant="primary" small icon="download" onClick={dl}>Download bundle</Button>}
-            {job.status === "completed" && !evicted && <Button variant="secondary" small onClick={() => navigate(`/jobs/${job.id}`)}>Open success view</Button>}
-            {job.status !== "completed" && job.status !== "queued" && job.status !== "running" && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Re-convert</Button>}
-            {evicted && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Re-convert from source</Button>}
+            {job.status === "completed" && !evicted && <Button variant="secondary" small onClick={() => navigate(`/jobs/${job.id}`)}>Open result</Button>}
+            {job.status !== "completed" && job.status !== "queued" && job.status !== "running" && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Try again</Button>}
+            {evicted && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Convert again</Button>}
             {job.status !== "queued" && job.status !== "running" && (confirm ? (
               <span className="confirm">Delete this record and its bundle?
                 <Button variant="danger" small onClick={remove}>Yes, delete</Button>
@@ -248,7 +259,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
               </span>
             ) : <Button variant="danger" small className="spacer" onClick={() => setConfirm(true)}>Delete</Button>)}
           </div>
-        </div>
+        </div></div>
       )}
     </>
   );

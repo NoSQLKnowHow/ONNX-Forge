@@ -114,6 +114,7 @@ describe("The job list while a conversion runs (issue #19)", () => {
 describe("A conversion that runs while you are on another screen", () => {
   const step = (key: string, status: "done" | "running" | "pending") => ({ key, label: key, status, started_at: null, ended_at: null });
   const active = job({ status: "running", finished_at: null, result: null, steps: [step("check", "done"), step("convert", "running"), step("package", "pending")] });
+  const finished = { status: "completed", finished_at: "2026-12-10T10:01:00.000Z" } as const;
   let list: ReturnType<typeof job>[];
   const open = async () => {
     list = [active];
@@ -137,12 +138,20 @@ describe("A conversion that runs while you are on another screen", () => {
     await open();
     expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("2/3 ALL_MINILM_L12_V2 · ONNX Forge"));
-    await finish({ status: "completed", finished_at: "2026-12-10T10:01:00.000Z" });
+    await finish({ ...finished, mock: false, result: { ...job().result!, smoke: { status: "passed", dimensions: 384, norm: 1, latency_ms: 5 } } });
     expect(screen.getByText(/is ready\. Converted in/)).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Ready: ALL_MINILM_L12_V2 · ONNX Forge"));
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(/is ready\. Converted in/)).toBeNull();
     await waitFor(() => expect(document.title).toBe("History. ONNX Forge"));
+  });
+
+  it("does not call a model ready when its test did not run", async () => {
+    await open();
+    await finish({ ...finished, mock: false, result: job().result }); // the smoke test was skipped
+    expect(screen.getByText(/was converted in/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See the result" })).toBeInTheDocument();
+    expect(screen.queryByText(/is ready/)).toBeNull();
   });
 
   it("says when it failed, and stays quiet about one you cancelled", async () => {

@@ -4,7 +4,7 @@ import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, DocLink, Help, Icon, PreconfiguredChip, Segmented, Toggle, VerdictChip } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
-import { countWord, formatBytes, formatDate, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
+import { countWord, formatBytes, formatDate, modelFileName, isLangCode, precision, sanitizeTarget, TARGET_RE } from "../lib/format";
 import { clearRetry, retrySource } from "../lib/retry";
 import { useRouter } from "../lib/router";
 import type { ConversionRequest } from "../lib/types";
@@ -116,6 +116,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
       <PageHeader
         crumbs={["Models", report.model_id, "Configure"]}
         stage={2}
+        links={[onCancel]}
         title="Configure conversion"
         sub="Set the conversion parameters. Defaults match the proven demo settings; most people only change the target name."
         actions={<><Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>{startBtn()}</>}
@@ -250,7 +251,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                     <p>Oracle recommends quantization for models over 400 MB. {report.recommended_quantization === "int8" ? "This model is over that size, so Int8 is recommended." : "This model is under that size, so None is recommended."} Quantized embeddings can differ from the original, so compare them on your data.</p>
                     <DocLink href={docs.DOCS_ONNX_PIPELINE_26}>ONNX Pipeline Models</DocLink>
                   </Help>
-                  <span className="opt">{report.recommended_quantization === "int8" ? "int8 recommended" : "none recommended"}</span>
+                  <span className="opt">{report.recommended_quantization === "int8" ? "Int8 recommended" : "None recommended"}</span>
                 </div>
                 <Segmented
                   label="Quantization"
@@ -343,11 +344,11 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                 <div className="kvr"><span className="k">Target</span><span className="v">{name || "-"}</span></div>
                 <div className="kvr"><span className="k">Dimensions</span><span className="v">{est.dimensions ? `~${est.dimensions}` : "?"}</span></div>
                 <div className="kvr"><span className="k">Max tokens</span><span className="v">{lenOk ? lenNum : "-"}</span></div>
-                <div className="kvr"><span className="k">Pooling</span><span className="v">mean</span></div>
-                <div className="kvr"><span className="k">Normalize</span><span className="v">{normalize ? "L2 · on" : "off"}</span></div>
-                <div className="kvr"><span className="k">Quantization</span><span className="v">{quant === "int8" ? "int8" : "none"}</span></div>
+                <div className="kvr"><span className="k">Pooling</span><span className="v">Mean</span></div>
+                <div className="kvr"><span className="k">Normalize</span><span className="v">{normalize ? "L2" : "Off"}</span></div>
+                <div className="kvr"><span className="k">Quantization</span><span className="v">{precision(quant)}</span></div>
                 <div className="kvr"><span className="k">Model file</span><span className="v">{artifact}</span></div>
-                <div className="kvr"><span className="k">Distance</span><span className="v">{metric.toLowerCase()}</span></div>
+                <div className="kvr"><span className="k">Distance</span><span className="v">{metric}</span></div>
               </div>
               <div className="sr-note">Conversion runs on CPU and can take a few minutes. You can cancel at any time; nothing is kept from a cancelled run.</div>
             </div>

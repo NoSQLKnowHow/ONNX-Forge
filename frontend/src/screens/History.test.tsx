@@ -17,7 +17,8 @@ const shown = () => {
   const table = screen.getByRole("table", { name: "Conversions" });
   return ["BGE_BASE", "E5_SMALL", "MPNET"].filter((t) => within(table).queryByText(t));
 };
-const chip = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+// The filter names end in how many rows they match.
+const chip = (name: string) => fireEvent.click(screen.getByRole("button", { name: (n) => n.replace(/ \d+$/, "") === name }));
 
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
 afterEach(() => vi.unstubAllGlobals());
@@ -37,8 +38,8 @@ describe("History list (issue #26)", () => {
     expect(shown()).toEqual(["BGE_BASE", "E5_SMALL"]);
     chip("Failed");
     expect(shown()).toEqual(["MPNET"]);
-    chip("On disk");
-    expect(shown()).toEqual(["BGE_BASE"]); // E5_SMALL's bundle was evicted
+    chip("Bundle on disk");
+    expect(shown()).toEqual(["BGE_BASE"]); // E5_SMALL's bundle was removed
     chip("All");
     expect(shown()).toEqual(["BGE_BASE", "E5_SMALL", "MPNET"]);
   });
@@ -61,6 +62,37 @@ describe("History list (issue #26)", () => {
     chip("Clear filters");
     expect(shown()).toEqual(["BGE_BASE", "E5_SMALL", "MPNET"]);
     expect(screen.getByLabelText("Search history")).toHaveValue("");
+  });
+});
+
+describe("A long history", () => {
+  const now = Date.now();
+  const many = Array.from({ length: 40 }, (_, i) => job({
+    id: i.toString(16).padStart(32, "0"), request: request("BAAI/bge-base-en-v1.5", `M_${i}`),
+    created_at: new Date(now - i * 86_400_000).toISOString(), status: i % 10 === 9 ? "cancelled" : "completed",
+  }));
+  const rows = () => within(screen.getByRole("table")).getAllByText(/^M_\d+$/).length;
+
+  it("shows the newest 15 under their days, and 20 older ones at a time", () => {
+    renderWithApp(<History />, appState({ jobs: many }));
+    expect(rows()).toBe(15);
+    expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Yesterday" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show 20 older" }));
+    expect(rows()).toBe(35);
+    fireEvent.click(screen.getByRole("button", { name: "Show 5 older" }));
+    expect(rows()).toBe(40);
+    expect(screen.queryByRole("button", { name: /older$/ })).toBeNull();
+  });
+
+  it("counts what each filter would show, within the search", () => {
+    renderWithApp(<History />, appState({ jobs: many }));
+    expect(screen.getByRole("button", { name: "Cancelled 4" })).toBeInTheDocument();
+    chip("Cancelled");
+    expect(rows()).toBe(4);
+    fireEvent.change(screen.getByLabelText("Search history"), { target: { value: "M_39" } });
+    expect(screen.getByRole("button", { name: "Cancelled 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Completed 0" })).toBeInTheDocument();
   });
 });
 

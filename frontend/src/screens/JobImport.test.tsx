@@ -75,6 +75,10 @@ describe("Database import tab", () => {
     fireEvent.click(importButton());
     expect(await screen.findByText("Imported as M")).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([, init]) => (init as RequestInit).method)).toEqual(["POST"]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your model is in Oracle");
+    expect(screen.queryByLabelText("Database password")).toBeNull(); // the form is put away
+    fireEvent.click(screen.getByRole("button", { name: "Import again" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your model is in Oracle"); // it still is
     expect(screen.getByLabelText("Database password")).toHaveValue(""); // never kept
   });
 
@@ -142,6 +146,7 @@ describe("Database import tab", () => {
     expect(await screen.findByText("Imported as M")).toBeInTheDocument();
     const post = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
     expect(post).toEqual({ password: "pw", wallet_zip: btoa(String.fromCharCode(80, 75, 3, 4, 255, 0)), wallet_password: "wpw" }); // pragma: allowlist secret
+    fireEvent.click(screen.getByRole("button", { name: "Import again" }));
     expect(screen.getByText("Wallet_mydb.zip")).toBeInTheDocument(); // kept for the next import in this tab
   });
 
@@ -172,5 +177,51 @@ describe("Database import tab", () => {
     expect(screen.getByText(/It stays in this browser tab:/)).toBeInTheDocument();
     expect(screen.getByText(/deleted as soon as the import finishes/)).toBeInTheDocument();
     expect(screen.getByText(/never saved on the server/)).toBeInTheDocument();
+  });
+});
+
+describe("What the finished page claims", () => {
+  const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+  const withSmoke = (smoke: NonNullable<Job["result"]>["smoke"], over: Partial<Job> = {}) => {
+    const base = realJob(over);
+    return { ...base, result: { ...base.result!, smoke, ...(smoke.status === "passed" ? {} : { dimensions_source: "config" as const }) } };
+  };
+  const landed: Job["db_import"] = { status: "completed", at: "2026-12-10T11:00:00Z", model_name: "M", backup_name: null, dimensions: 768, steps: ["Connected to the database."] } as Job["db_import"];
+
+  it("says ready only when the test sentence ran and the length is right", () => {
+    renderSuccess(realJob());
+    expect(title()).toBe("Your model is ready for Oracle");
+    expect(screen.getByText("PASS")).toBeInTheDocument();
+  });
+
+  it("says the test did not run, instead of ready", () => {
+    renderSuccess(withSmoke({ status: "skipped", reason: "RuntimeException" }));
+    expect(title()).toBe("Converted, but not test-run");
+    expect(screen.getByText("NOT RUN")).toBeInTheDocument();
+    expect(screen.getByText("The test sentence could not be run on this model here")).toBeInTheDocument();
+  });
+
+  it("says when the vectors are not unit length although that was asked for", () => {
+    renderSuccess(withSmoke({ status: "passed", dimensions: 768, norm: 7.31, latency_ms: 5 }));
+    expect(title()).toBe("Converted, with one thing to check");
+    expect(screen.getByText(/test vector's length is 7.31, not 1/)).toBeInTheDocument();
+  });
+
+  it("does not ask for unit length when normalization is off", () => {
+    renderSuccess(withSmoke({ status: "passed", dimensions: 768, norm: 7.31, latency_ms: 5 }, { request: { ...makeJob().request, normalize: false } }));
+    expect(title()).toBe("Your model is ready for Oracle");
+  });
+
+  it("still says the model is in Oracle when the job is opened again", () => {
+    renderSuccess(realJob({ db_import: landed }));
+    expect(title()).toBe("Your model is in Oracle");
+    expect(screen.getByText("Imported as M")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Database password")).toBeNull();
+  });
+
+  it("no longer says the model never ran once the database has run it, but keeps the open question about length", () => {
+    renderSuccess(withSmoke({ status: "skipped", reason: "RuntimeException" }, { db_import: landed }));
+    expect(screen.queryByText("The test sentence could not be run on this model here")).toBeNull();
+    expect(screen.getByText("The vector's length has not been checked")).toBeInTheDocument();
   });
 });
