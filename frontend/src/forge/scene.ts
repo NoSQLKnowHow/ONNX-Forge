@@ -36,6 +36,7 @@ const rad = THREE.MathUtils.degToRad;
 export function createForge(canvas: HTMLCanvasElement, events: ForgeEvents = {}, initial: Mood = "lit", patient = false): Forge {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", alpha: false });
   renderer.toneMapping = THREE.NoToneMapping;
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // the check makes the browser wait for every shader
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
@@ -490,11 +491,16 @@ export function createForge(canvas: HTMLCanvasElement, events: ForgeEvents = {},
       resize();
     }
   };
-  const start = () => { if (!raf && running && !document.hidden) { last = 0; pace.rest(); raf = requestAnimationFrame(frame); } };
+  let warm = false; // the shaders are ready
+  const start = () => { if (!raf && warm && running && !document.hidden) { last = 0; pace.rest(); raf = requestAnimationFrame(frame); } };
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
   const onVisible = () => (document.hidden ? stop() : start());
   document.addEventListener("visibilitychange", onVisible);
-  start();
+  // Let the graphics driver prepare the shaders in the background, where it can, so the page stays responsive meanwhile.
+  renderer.setRenderTarget(target); // they are made for where they will draw
+  const compiled = renderer.compileAsync(scene, camera);
+  renderer.setRenderTarget(null);
+  void compiled.then(() => { warm = true; start(); });
 
   return {
     setMood(m) {

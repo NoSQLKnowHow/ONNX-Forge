@@ -82,3 +82,13 @@ describe("Dropping a wallet beside its box", () => {
     expect(fireEvent.drop(document.body)).toBe(true);
   });
 });
+
+describe("On a phone", () => {
+  it("puts the download before the ways to convert again", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width: 720px"), addEventListener() {}, removeEventListener() {} }));
+    renderSuccess(completedJob(false));
+    const names = screen.getAllByRole("button").map((b) => b.textContent ?? "");
+    expect(names.findIndex((n) => n.startsWith("Download bundle"))).toBeLessThan(names.indexOf("Convert another"));
+    expect(names.filter((n) => n === "Convert another")).toHaveLength(1);
+  });
+});

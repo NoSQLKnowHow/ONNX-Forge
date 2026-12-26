@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useApp } from "../app-context";
+import { Runs } from "../components/Runs";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, Help, Icon, MetricBand, Tabs } from "../components/ui";
 import { api, ApiError, downloadBundle, followEvents, onConnection } from "../lib/api";
 import { useCopy } from "../lib/copy";
 import { countWord, durationSeconds, FAILURE, formatBytes, formatDate, formatDuration, longDuration, normNote, precision, whatNext } from "../lib/format";
+import { useNarrow } from "../lib/narrow";
 import { canNotify, notifyOn, setNotify } from "../lib/notify";
 import { useRetry } from "../lib/retry";
 import { glide, useRouter } from "../lib/router";
@@ -365,6 +367,19 @@ export function Success({ job }: { job: Job }) {
     </>
   );
   const dimsText = res.dimensions ? `${res.dimensions}` : "?";
+  const loading = !landed || again; // the ways to load it are on the page
+  const narrow = useNarrow();
+  const actions = (
+    <>
+      {checking && !job.bundle_deleted && <span className="muted" role="status">Checking the model…</span>}
+      <Button variant="secondary" onClick={() => navigate("/models")}>Convert another</Button>
+      {job.bundle_deleted
+        ? <Button variant="primary" onClick={retry} disabled={checking}>{checking ? "Checking the model…" : "Convert again"}</Button>
+        : <Button variant="secondary" onClick={retry} disabled={checking}>Change settings and convert again</Button>}
+    </>
+  );
+  // On a phone these would push the download off the first screen, so they wait below it, unless converting again is all there is to do.
+  const later = narrow && !job.bundle_deleted;
 
   return (
     <Shell active="models">
@@ -374,15 +389,9 @@ export function Success({ job }: { job: Job }) {
         links={[() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`), () => void retry()]}
         title={landed ? "Your model is in Oracle" : claim.title}
         sub={`Converted in ${longDuration(secs)}${landed ? ", loaded, and checked in the database with a test sentence." : `. ${claim.next}`}`}
-        actions={<>
-          {checking && !job.bundle_deleted && <span className="muted" role="status">Checking the model…</span>}
-          <Button variant="secondary" onClick={() => navigate("/models")}>Convert another</Button>
-          {job.bundle_deleted
-            ? <Button variant="primary" onClick={retry} disabled={checking}>{checking ? "Checking the model…" : "Convert again"}</Button>
-            : <Button variant="secondary" onClick={retry} disabled={checking}>Change settings and convert again</Button>}
-        </>}
+        actions={later ? undefined : actions}
       />
-      <div className="workspace narrow">
+      <div className={`workspace narrow${loading ? " result" : ""}`}>
         {problem && <Callout kind="danger" title="Could not check the model again">{problem}</Callout>}
         {job.mock && <Callout kind="warn" title="Mock output">This bundle came from the mock converter. It is a placeholder, not a usable model.</Callout>}
         {dlError && <Callout kind="danger" title="Something went wrong">{dlError}</Callout>}
@@ -392,6 +401,8 @@ export function Success({ job }: { job: Job }) {
 
         {landed && <InOracle landed={landed} onAgain={again ? undefined : () => { setAgain(true); setTab("db"); }} />}
 
+        <div className="result-grid">
+        <div className="result-side">
         <section className="finish" aria-label="The finished bundle">
           <div className="fi-top">
             <span className={`fi-mark${claim.proved ? "" : " open"}`}><Icon name={claim.proved ? "check" : job.bundle_deleted ? "history" : "warn"} /></span>
@@ -419,8 +430,11 @@ export function Success({ job }: { job: Job }) {
             </button>
           </div>
         </section>
+        {later && <div className="later-actions">{actions}</div>}
+        <Runs job={job} />
+        </div>
 
-        {(!landed || again) && <div className="content" style={{ marginBottom: 18 }}>
+        {loading && <div className="content" style={{ marginBottom: 18 }}>
           <div className="section">
             <div className="section-h">Load it into Oracle</div>
             <Tabs
@@ -454,6 +468,7 @@ export function Success({ job }: { job: Job }) {
             </div>
           </div>
         </div>}
+        </div>
       </div>
     </Shell>
   );
@@ -505,7 +520,7 @@ function InOracle({ landed, onAgain }: { landed: Landed; onAgain?: () => void })
 
 /* ---------------- database import tab ---------------- */
 /** What the server said when an import failed: a plain sentence, plus the database's own message when there is one. */
-type ImportError = { message: string; technical?: string };
+type ImportError = { message: string; technical?: string; field?: string };
 
 function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void }) {
   const { settings, session, refreshJobs, refreshSettings } = useApp();
@@ -527,6 +542,17 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const elapsed = useElapsed(startedAt, busy);
   const [error, setError] = useState<ImportError | null>(null);
+  // Go to the field the database had trouble with, ready to be typed over.
+  const failedField = error?.field;
+  useEffect(() => {
+    const el = failedField ? document.getElementById(`import-${failedField}`) : null;
+    el?.focus();
+    if (el instanceof HTMLInputElement && el.type !== "file") el.select();
+  }, [failedField]);
+  /** For the field that needs another look: marked, and tied to the message for screen readers. */
+  const mark = (key: string) => (failedField === key ? { "aria-invalid": true, "aria-describedby": "import-problem" } : {});
+  const bad = (key: string) => (failedField === key ? " invalid" : "");
+  const touched = (key: string) => { if (failedField === key) setError((e) => e && { ...e, field: undefined }); };
   const blocked = job.mock || job.bundle_deleted;
   const ready = conn.dsn.trim() !== "" && conn.user.trim() !== "" && password !== "";
 
@@ -549,7 +575,7 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
     } catch (e) {
       if (e instanceof ApiError) {
         const technical = typeof e.details.technical === "string" ? e.details.technical : undefined;
-        setError({ message: e.message, technical });
+        setError({ message: e.message, technical, field: typeof e.details.field === "string" ? e.details.field : undefined });
       } else {
         setError({ message: "The import could not start. Reload the page and try again." });
       }
@@ -559,6 +585,7 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
   };
 
   const pickWallet = (file: File | null) => {
+    touched("wallet");
     const problem = file ? walletProblem(file) : null;
     setWalletIssue(problem);
     const keep = problem ? null : file;
@@ -569,8 +596,8 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
   const field = (key: keyof typeof conn, label: string, placeholder: string, help: ReactNode) => (
     <div className="field">
       <div className="field-label"><Help label={label}>{help}</Help></div>
-      <div className="field-input">
-        <input aria-label={label} placeholder={placeholder} value={conn[key]} spellCheck={false} autoComplete="off" onChange={(e) => setConn({ ...conn, [key]: e.target.value })} />
+      <div className={`field-input${bad(key)}`}>
+        <input id={`import-${key}`} {...mark(key)} aria-label={label} placeholder={placeholder} value={conn[key]} spellCheck={false} autoComplete="off" onChange={(e) => { touched(key); setConn({ ...conn, [key]: e.target.value }); }} />
       </div>
     </div>
   );
@@ -589,7 +616,7 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
             {field("user", "Database user", "VECTOR_APP", <>The schema that will own the model. It needs the <code>CREATE MINING MODEL</code> privilege. On Autonomous AI Database the <code>DWROLE</code> role includes it.</>)}
             <div className="field">
               <div className="field-label">Database password</div>
-              <div className="field-input"><input type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+              <div className={`field-input${bad("password")}`}><input id="import-password" {...mark("password")} type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => { touched("password"); setPassword(e.target.value); }} /></div>
             </div>
             <div className="field">
               <div className="field-label">
@@ -602,14 +629,14 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
                 <span className="opt">optional</span>
               </div>
               {wallet ? (
-                <div className="wallet-box chosen">
+                <div className={`wallet-box chosen${bad("wallet")}`}>
                   <Icon name="check" />
                   <span className="wb-name">{wallet.name}</span>
-                  <button type="button" className="wb-x" aria-label="Remove" onClick={() => pickWallet(null)}><Icon name="x" /></button>
+                  <button id="import-wallet" {...mark("wallet")} type="button" className="wb-x" aria-label="Remove" onClick={() => pickWallet(null)}><Icon name="x" /></button>
                 </div>
               ) : (
-                <label className={`wallet-box${over ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); pickWallet(e.dataTransfer.files[0] ?? null); }}>
-                  <input type="file" className="sr-only" aria-label="Wallet" accept=".zip,application/zip" onChange={(e) => { pickWallet(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                <label className={`wallet-box${over ? " over" : ""}${bad("wallet")}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); pickWallet(e.dataTransfer.files[0] ?? null); }}>
+                  <input id="import-wallet" {...mark("wallet")} type="file" className="sr-only" aria-label="Wallet" accept=".zip,application/zip" onChange={(e) => { pickWallet(e.target.files?.[0] ?? null); e.target.value = ""; }} />
                   <span className="wb-pick">{over ? "Drop it here" : "Choose or drop wallet .zip"}</span>
                 </label>
               )}
@@ -620,12 +647,27 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
                 <Help label="Wallet password" up>If your wallet has one: on Autonomous AI Database, the password you chose when you downloaded it.</Help>
                 <span className="opt">optional</span>
               </div>
-              <div className="field-input"><input type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => setWalletPw(e.target.value)} /></div>
+              <div className={`field-input${bad("wallet_password")}`}><input id="import-wallet_password" {...mark("wallet_password")} type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => { touched("wallet_password"); setWalletPw(e.target.value); }} /></div>
             </div>}
           </div>
           <div className="import-go">
             <Button type="submit" variant="primary" disabled={busy || blocked || !ready}>{busy ? "Importing…" : "Import into database"}</Button>
             <a href={`${session.source_url}#step-11-database-import-optional`} target="_blank" rel="noopener noreferrer">How to set up a wallet</a>
+          </div>
+          <div aria-live="polite" id="import-problem">
+            {error && (
+              <div className="import-error">
+                <Callout kind="danger" title="The import didn't work">
+                  {error.message}
+                  {error.technical && (
+                    <details className="details">
+                      <summary>Details</summary>
+                      <pre>{error.technical}</pre>
+                    </details>
+                  )}
+                </Callout>
+              </div>
+            )}
           </div>
           <div className="field-help">Passwords and the wallet are used for this import only. The server never saves them.</div>
         </div>
@@ -646,21 +688,6 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
           <p>Oracle AI Database 23ai or 26ai, and Autonomous AI Database.</p>
         </div>
       </form>
-      <div aria-live="polite" style={{ marginTop: 14 }}>
-        {error && (
-          <div className="import-error">
-            <Callout kind="danger" title="The import didn't work">
-              {error.message}
-              {error.technical && (
-                <details className="details">
-                  <summary>Details</summary>
-                  <pre>{error.technical}</pre>
-                </details>
-              )}
-            </Callout>
-          </div>
-        )}
-      </div>
       {job.db_import && !error && (
         <div className="field-help">Last import attempt: {job.db_import.status}{job.db_import.message ? ` · ${job.db_import.message}` : ""}</div>
       )}

@@ -101,6 +101,7 @@ Code: `eligibility.py` (custom-code detection), `frontend/src/components/CustomC
   model), normalization, distance metric, lowercase input, and the smoke-test text.
 - **Live summary:** the output file name and bundle name update as you change options. If something still stops the start,
   a list under the button says what and takes you there.
+- **Compare versions:** the finished page puts the FP32 and Int8 runs of a model side by side: size, latency and norm.
 - **Your settings stay put:** changes survive stepping back or reloading, are marked in the summary, and can be reset. A name
   already used for a different model is pointed out.
 - **Runs in its own subprocess:** one conversion at a time, with a scrubbed environment. Progress and the log stream to the
@@ -149,7 +150,7 @@ On the result screen, **Load it into Oracle** has two tabs.
   **Import into database**.
 - The model is uploaded under a temporary name, its dimension count is checked, and only then is it renamed into place.
   Any previous model is kept as a backup.
-- **Errors are in plain English**, for example "The user name or password was not accepted". The raw Oracle message is
+- **Errors take you to the field to fix**, where there is one, and are in plain English, for example "The user name or password was not accepted". The raw Oracle message is
   folded under **Details**.
 - **Nothing sensitive is kept:**
   - passwords are typed for each import and never stored or logged
@@ -189,6 +190,7 @@ Code: `jobs.py`, `cache.py`, `storage.py`; `frontend/src/screens/History.tsx`, `
 - **Sign-in** takes the token or the whole sign-in link, and shows the command that prints it with a **Copy** button.
 - **When something goes wrong:** a notice says when the server isn't answering and clears itself once it is back, and a
   fault in one screen shows a way on instead of a blank page.
+- **Quick over a tunnel:** the interface's files are compressed and kept by the browser, so later visits fetch only a few KB.
 - **Theme:** follows the operating system by default (System), or Light or Dark. Home and sign-in are always dark.
 - **Hugging Face:** one section holds the access token (with a **Test** button) and the proxy.
 - **Storage** and **About** sections, and a side nav that tracks the section on screen.

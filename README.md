@@ -662,6 +662,9 @@ its own; the reason is shown. Please note which one you get.
 
 *The success screen. This capture used the placeholder converter, so the dimensions (`~8`), the smoke test that was not run and the "Mock output" notice are placeholders. With a real model you see its real dimensions, the measured output norm and the smoke test result.*
 
+Convert the same model again with **Quantization: Int8** and the finished page compares the two under **Your versions of
+this model**: size, latency and output norm.
+
 Then repeat step 7 with **External data: Single file** and a different target name (for example `BGE_BASE_SINGLE`). Expected:
 a `.onnx` model file instead of a `.zip`, and load steps with no external-data parts (no inner unzip and no
 `external_data_file_name`).

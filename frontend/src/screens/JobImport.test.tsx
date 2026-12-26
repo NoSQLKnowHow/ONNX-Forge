@@ -115,6 +115,20 @@ describe("Database import tab", () => {
     await waitFor(() => expect(importButton()).toBeEnabled()); // try again straight away
   });
 
+  it("goes to the field the database had trouble with, and clears the mark once it is changed", async () => {
+    mockApi({ "POST /api/conversions/": json({ error: { code: "database_error", message: "Not accepted.", details: { technical: "x", field: "password" } } }, 502) });
+    renderSuccess(realJob());
+    const password = screen.getByLabelText("Database password");
+    fireEvent.change(password, { target: { value: "wrong" } });
+    fireEvent.click(importButton());
+    await waitFor(() => expect(password).toHaveFocus());
+    expect(password).toBeInvalid();
+    expect(password).toHaveAccessibleDescription(/Not accepted/);
+    fireEvent.change(password, { target: { value: "right" } });
+    expect(password).toBeValid();
+    expect(screen.getByText("Not accepted.")).toBeInTheDocument();
+  });
+
   it("shows an error without Details when there is no database message", async () => {
     mockApi({ "POST /api/conversions/": apiError(400, "db_import_failed", "The wallet .zip has no ewallet.pem file.") });
     renderSuccess(realJob());

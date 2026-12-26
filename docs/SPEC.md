@@ -378,6 +378,10 @@ Findings from running the code against the real Hugging Face API, a real browser
 - **When the server doesn't answer,** a notice says so, asks `/api/session` every 3 seconds, and catches up when it is back. It appears when a request fails; an idle page does not poll.
 - **When a screen faults,** an error page offers Reload and History instead of a blank window.
 - **After a failure** the page adds what is known to help (an exit code that means out of memory, a restart, a package that needs a rebuild), and makes Try again the main button only where another try could go better.
+- **The finished page.** At 1400 px and wider the bundle sits beside the ways to load it and stays in view through the steps. At 720 px and below Download comes before the buttons for converting again.
+- **Versions of one model.** The finished page compares this run with the newest completed run of the same model for each other combination of precision, length, normalization and external data (up to three): size, latency and norm, as measured. It says that none of this measures search quality.
+- **A failed import** names the form field to look at when there is one (`field` in the error's details, from `db_errors.py`). The form marks it, moves the cursor there and shows the message under the button. An error nothing in the form would fix, such as a missing privilege, marks nothing.
+- **Loading over a slow link.** `/assets` is compressed and cached for good, since the build puts a content hash in each name. Pages and API answers stay `no-store`, and API answers are not compressed. The 3D scene is fetched at once but started only after the page's own content is on screen.
 - **Narrow windows.** At 1080 px and below, History rows stack and picking a model scrolls to its report. At 880 px and below the sidebar becomes a top bar.
 - **Stopping a run.** Cancel conversion opens a question in the page; Keep converting has the focus and Escape closes it. Nothing is sent to the server until Stop it.
 - **What a finished run claims.** Ready for Oracle; Converted, but not test-run; Converted, with one thing to check (L2 was asked for and the length isn't 1); placeholder; or bundle no longer on disk. Once the database has run the model, the page stops saying it never ran, but still says when the vector length was not measured.
@@ -393,7 +397,7 @@ Findings from running the code against the real Hugging Face API, a real browser
 | Verified here | How |
 |---|---|
 | Eligibility rules, security layer, job lifecycle, cancel-by-kill, retention, bundles, importer SQL flow (fake cursor) | 238 backend tests |
-| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 221 frontend tests |
+| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 227 frontend tests |
 | Full flow in a real browser: login, eligibility against the real Hugging Face API, Configure, progress, success, download, history, settings, dark theme, no CSP violations | Playwright run against the server running as an unprivileged user |
 | Image builds, non-root, one port, no capabilities, read-only root filesystem, health check, `--user 0` refused | Docker build on a stand-in base plus `scripts/container-smoke.sh` |
 | The ten refinements (D29): asking before a stop, keyboard focus and Tab count, Home while a run ends, links back, the finished page in each state, an import (simulated answer), a 43-job History, dark theme, widths from 320 to 1920 px, no CSP violations and no outside requests | Playwright against the real server with the placeholder converter; the states it can't produce were fed in as sample records |

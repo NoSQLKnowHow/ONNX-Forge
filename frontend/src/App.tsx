@@ -190,7 +190,7 @@ function Root() {
   // Sign-in and home share one forge: cold while signing in, lit once you are in.
   if (!token || !state || route.name === "home") {
     return (
-      <ForgeStage mood={token && state ? "lit" : "banked"}>
+      <ForgeStage mood={token && state ? "lit" : "banked"} ready={!token || state !== null}>
         {!token ? (
           <Login error={loginError} onSubmit={(t) => { setLoginError(null); setSigningIn(true); setToken(toToken(t)); }} />
         ) : !state ? (
