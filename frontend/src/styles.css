@@ -1514,10 +1514,10 @@ h1.login-brand { font: inherit; }
 .fi-file button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .fi-file button u { text-underline-offset: 2px; }
 .fi-file button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-/* While it runs: the steps and the log side by side where there is room, so neither has to be scrolled to. */
-.live { display: grid; gap: 16px; max-width: 880px; }
+/* While it runs, or once it has stopped: the steps and the log side by side where there is room, so neither has to be scrolled to. */
+.live { display: grid; gap: 16px; }
 @media (min-width: 1240px) {
-  .live { grid-template-columns: minmax(340px, 5fr) minmax(0, 8fr); max-width: none; align-items: start; }
+  .live { grid-template-columns: minmax(340px, 5fr) minmax(0, 8fr); align-items: start; }
   .live-log .log { max-height: max(340px, calc(100vh - 390px)); min-height: 340px; }
 }
 /* Narrow windows */
@@ -1603,3 +1603,4 @@ h1.login-brand { font: inherit; }
 }
 .waiting { display: grid; gap: 16px; }
 .waiting .skeleton { animation-delay: 300ms; }
+.log .row-warn .ts, .log .row-error .ts { color: var(--text); }

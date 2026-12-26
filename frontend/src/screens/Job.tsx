@@ -284,7 +284,7 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
           <Button variant={next.again ? "primary" : "secondary"} onClick={retry} disabled={busy}>{busy ? "Checking the model…" : "Try again"} {next.again && <Icon name="arrow" />}</Button>
         </>}
       />
-      <div className="workspace narrow">
+      <div className="workspace">
         {problem && <Callout kind="danger" title="Could not try again">{problem}</Callout>}
         {failed && job.error && (
           <Callout kind="danger" title={FAILURE[job.error.code] ?? "Something went wrong"}>
@@ -303,12 +303,16 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
           <span>{req.external_data ? "with external data" : "single file"}</span>
           <span className="rw-r">Try again keeps these</span>
         </div>
+        <div className="live">
         <div className="content">
           <div className="section"><div className="section-h">Steps</div><Stepper job={job} /></div>
+        </div>
+        <div className="content live-log">
           <div className="section">
             <div className="section-h">Log<Button variant="ghost" small className="copy-btn" onClick={copyLog}>{copied ? "Copied" : "Copy log"}</Button></div>
             <LogView events={events} steps={job.steps} tall />
           </div>
+        </div>
         </div>
       </div>
     </Shell>

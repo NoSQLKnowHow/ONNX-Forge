@@ -158,7 +158,7 @@ export function whatNext(error: { code: string; message: string } | null): { tex
         ? { text: "This exit code usually means the machine ran out of memory. Close other programs or give the container more memory, then try again.", again: true }
         : { again: true };
     case "conversion_failed":
-    case "validation_failed": return { text: "The log below shows what the converter reported. Copy log takes all of it, for a bug report.", again: true };
+    case "validation_failed": return { text: "The log shows what the converter reported. Copy log takes all of it, for a bug report.", again: true };
     default: return { again: true };
   }
 }

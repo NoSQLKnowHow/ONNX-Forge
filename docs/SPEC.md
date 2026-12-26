@@ -380,6 +380,7 @@ Findings from running the code against the real Hugging Face API, a real browser
 - **When a screen faults,** an error page offers Reload and History instead of a blank window.
 - **After a failure** the page adds what is known to help (an exit code that means out of memory, a restart, a package that needs a rebuild), and makes Try again the main button only where another try could go better.
 - **The finished page.** At 1240 px and wider the bundle sits beside the ways to load it and stays in view through the steps. At 720 px and below Download comes before the buttons for converting again.
+- **A stopped run.** On wide windows a failed or cancelled run shows its log beside its steps, as the progress screen does, so the error line needs no scrolling.
 - **History keeps its place.** The search, filter, open rows and list length are kept with the browser's history entry, so Back from a result returns to them. A new visit starts fresh.
 - **Versions of one model.** The finished page compares this run with the newest completed run of the same model for each other combination of precision, length, normalization and external data (up to three): size, latency and norm, as measured. It says that none of this measures search quality.
 - **A failed import** names the form field to look at when there is one (`field` in the error's details, from `db_errors.py`). The form marks it, moves the cursor there and shows the message under the button. An error nothing in the form would fix, such as a missing privilege, marks nothing.
