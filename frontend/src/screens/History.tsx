@@ -79,7 +79,7 @@ export function History() {
         sub={`Every conversion on this install. The ${kept} newest bundles are kept on disk; the records and logs stay.`}
         actions={<>
           <Button variant="ghost" icon="download" onClick={exportLog} disabled={jobs.length === 0}>Export log</Button>
-          <Button variant="secondary" icon="grid" onClick={() => navigate("/")}>Browse models</Button>
+          <Button variant="secondary" icon="grid" onClick={() => navigate("/models")}>Browse models</Button>
         </>}
       />
       <div className="workspace medium">
@@ -88,7 +88,7 @@ export function History() {
             <div className="eg"><Icon name="history" /></div>
             <div className="et">No conversions yet</div>
             <div className="es">Once you convert a model it appears here with its bundle, log, and SQL script. The {kept} newest bundles are kept on disk; records and logs stay.</div>
-            <Button variant="primary" icon="grid" onClick={() => navigate("/")}>Browse models</Button>
+            <Button variant="primary" icon="grid" onClick={() => navigate("/models")}>Browse models</Button>
           </div>
         ) : (
           <>
@@ -171,7 +171,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
     job.status === "completed" && !evicted ? <Button variant="secondary" small icon="download" onClick={stop(dl)}>Download</Button>
     : job.status === "failed" ? <Button variant="secondary" small onClick={stop(onToggle)}>View log</Button>
     : job.status === "queued" || job.status === "running" ? <Button variant="secondary" small onClick={stop(() => navigate(`/jobs/${job.id}`))}>Open</Button>
-    : <Button variant="secondary" small onClick={stop(() => navigate(`/?model=${encodeURIComponent(req.model_id)}`))}>Re-convert</Button>;
+    : <Button variant="secondary" small onClick={stop(() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`))}>Re-convert</Button>;
 
   return (
     <>
@@ -239,8 +239,8 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
           <div className="dactions hist-actions">
             {job.status === "completed" && !evicted && <Button variant="primary" small icon="download" onClick={dl}>Download bundle</Button>}
             {job.status === "completed" && !evicted && <Button variant="secondary" small onClick={() => navigate(`/jobs/${job.id}`)}>Open success view</Button>}
-            {job.status !== "completed" && job.status !== "queued" && job.status !== "running" && <Button variant="secondary" small onClick={() => navigate(`/?model=${encodeURIComponent(req.model_id)}`)}>Re-convert</Button>}
-            {evicted && <Button variant="secondary" small onClick={() => navigate(`/?model=${encodeURIComponent(req.model_id)}`)}>Re-convert from source</Button>}
+            {job.status !== "completed" && job.status !== "queued" && job.status !== "running" && <Button variant="secondary" small onClick={() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`)}>Re-convert</Button>}
+            {evicted && <Button variant="secondary" small onClick={() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`)}>Re-convert from source</Button>}
             {job.status !== "queued" && job.status !== "running" && (confirm ? (
               <span className="confirm">Delete this record and its bundle?
                 <Button variant="danger" small onClick={remove}>Yes, delete</Button>

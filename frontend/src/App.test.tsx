@@ -25,12 +25,19 @@ describe("Signing in (issue #26)", () => {
     window.history.replaceState(null, "", `/#token=${TOKEN}`);
     render(<App />);
     expect(window.location.hash).toBe(""); // gone before anything else happens
-    expect(await screen.findByText("Convert an embedding model for Oracle")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Raw model in. Oracle-ready ONNX out." })).toBeInTheDocument();
     expect(stored()).toBe(TOKEN);
     const [, init] = fetchMock.mock.calls.find(([url]) => String(url) === "/api/session")!;
     expect((init as RequestInit).headers).toMatchObject({ Authorization: `Bearer ${TOKEN}` });
     // The theme is applied by an effect just after that render, so wait for it rather than racing it.
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "dark")); // the saved theme applies
+  });
+
+  it("opens the page the link points at, not always home", async () => {
+    mockApi({ ...signedIn, "GET /api/checked": () => json({ models: [] }) });
+    window.history.replaceState(null, "", `/models#token=${TOKEN}`);
+    render(<App />);
+    expect(await screen.findByText("Convert an embedding model for Oracle")).toBeInTheDocument();
   });
 
   it("asks for a token when there is none, and signs in with the one typed", async () => {
@@ -41,7 +48,7 @@ describe("Signing in (issue #26)", () => {
     expect(go).toBeDisabled();
     fireEvent.change(field, { target: { value: `  ${TOKEN}  ` } });
     fireEvent.click(go);
-    expect(await screen.findByText("Convert an embedding model for Oracle")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Raw model in. Oracle-ready ONNX out." })).toBeInTheDocument();
     expect(stored()).toBe(TOKEN); // trimmed
   });
 

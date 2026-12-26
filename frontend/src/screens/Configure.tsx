@@ -16,9 +16,9 @@ export function Configure() {
   const { navigate } = useRouter();
   if (!report || report.verdict === "not_eligible") {
     // Reached without an eligible model (a refresh, or a typed URL). Send the user back to choose one.
-    return <Redirect to="/" />;
+    return <Redirect to="/models" />;
   }
-  return <Form key={report.model_id} sessionMock={session.mock} onCancel={() => navigate("/")} />;
+  return <Form key={report.model_id} sessionMock={session.mock} onCancel={() => navigate("/models")} />;
 }
 
 function Redirect({ to }: { to: string }) {

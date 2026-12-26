@@ -200,7 +200,7 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
         crumbs={["History", job.request.target_name]}
         title={failed ? "The conversion failed" : "The conversion was cancelled"}
         sub={failed ? `${job.request.model_id} could not be converted.` : "No bundle was produced and nothing was kept."}
-        actions={<Button variant="secondary" onClick={() => navigate(`/?model=${encodeURIComponent(job.request.model_id)}`)}>Back to models</Button>}
+        actions={<Button variant="secondary" onClick={() => navigate(`/models?model=${encodeURIComponent(job.request.model_id)}`)}>Back to models</Button>}
       />
       <div className="workspace narrow">
         {failed && job.error && <Callout kind="danger" title={`Error: ${job.error.code}`}>{job.error.message}</Callout>}
@@ -265,9 +265,9 @@ export function Success({ job }: { job: Job }) {
         title="Your model is ready for Oracle"
         sub={`Converted in ${longDuration(secs)}. Import it straight into your database below, or download it and follow the manual steps.`}
         actions={<>
-          <Button variant="secondary" onClick={() => navigate("/")}>Convert another</Button>
+          <Button variant="secondary" onClick={() => navigate("/models")}>Convert another</Button>
           {job.bundle_deleted
-            ? <Button variant="primary" onClick={() => navigate(`/?model=${encodeURIComponent(req.model_id)}`)}>Re-convert from source</Button>
+            ? <Button variant="primary" onClick={() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`)}>Re-convert from source</Button>
             : <Button variant="primary" icon="download" onClick={download}>Download bundle</Button>}
         </>}
       />

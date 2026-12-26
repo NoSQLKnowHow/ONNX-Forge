@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppCtx, type AppState } from "./app-context";
+import { ForgeStage } from "./forge/ForgeStage";
 import { api, ApiError, configureApi } from "./lib/api";
 import { RouterProvider, useRouter } from "./lib/router";
 import { clearToken, loadToken, saveToken } from "./lib/token";
 import type { Job, Report, Session, Settings, ThemeChoice } from "./lib/types";
 import { Configure } from "./screens/Configure";
 import { History } from "./screens/History";
+import { Home } from "./screens/Home";
 import { JobScreen } from "./screens/Job";
 import { Login, type LoginError } from "./screens/Login";
 import { Models } from "./screens/Models";
@@ -154,8 +156,22 @@ function Root() {
     [session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout],
   );
 
-  if (!token) return <Login error={loginError} onSubmit={(t) => { setLoginError(null); setToken(t); }} />;
-  if (!state) return <div className="login-wrap" role="status" aria-live="polite"><div className="muted">Connecting…</div></div>;
+  // Sign-in and home share one forge: cold while signing in, lit once you are in.
+  if (!token || !state || route.name === "home") {
+    return (
+      <ForgeStage mood={token && state ? "lit" : "banked"}>
+        {!token ? (
+          <Login error={loginError} onSubmit={(t) => { setLoginError(null); setToken(t); }} />
+        ) : !state ? (
+          <div className="login-wrap" role="status" aria-live="polite"><div className="muted">Lighting the forge…</div></div>
+        ) : (
+          <AppCtx.Provider value={state}>
+            <Routes />
+          </AppCtx.Provider>
+        )}
+      </ForgeStage>
+    );
+  }
   return (
     <AppCtx.Provider value={state}>
       <Routes />
@@ -166,10 +182,11 @@ function Root() {
 function Routes() {
   const { route } = useRouter();
   useEffect(() => {
-    const names = { models: "Models", configure: "Configure", job: "Conversion", history: "History", settings: "Settings" } as const;
+    const names = { home: "Home", models: "Models", configure: "Configure", job: "Conversion", history: "History", settings: "Settings" } as const;
     document.title = `${names[route.name]}. ONNX Forge`;
   }, [route]);
   switch (route.name) {
+    case "home": return <Home />;
     case "configure": return <Configure />;
     case "job": return <JobScreen key={route.id} id={route.id} />;
     case "history": return <History />;
