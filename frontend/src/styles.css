@@ -950,6 +950,8 @@ button { font-family: var(--font); }
 
 /* callouts */
 .callout { display: flex; gap: 11px; align-items: flex-start; padding: 12px 15px; border: 1px solid; border-radius: var(--r); font-size: 12.5px; line-height: 1.55; margin-bottom: 16px; }
+.callout > div { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.code-files code, .code-files .muted { overflow-wrap: anywhere; }
 .callout svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; }
 .callout .co-t { font-weight: 700; color: var(--ink); }
 .callout p, .callout .co-p { margin: 6px 0 0; }
