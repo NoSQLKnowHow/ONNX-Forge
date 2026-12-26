@@ -20,7 +20,7 @@ import { SettingsScreen } from "./screens/Settings";
 const THEME_KEY = "onnxforge.theme";
 const REPORT_KEY = "onnxforge.report";
 
-const TOKEN_REFUSED: LoginError = { title: "That token was not accepted", message: "The access token was not accepted." };
+const TOKEN_REFUSED: LoginError = { title: "That token was not accepted", message: "Copy the whole token or link and try again. The command below prints the current one." };
 
 /** A failed sign-in that wasn't a refused token: the server couldn't be reached, or answered with an error. */
 function signInFailure(e: unknown): LoginError {

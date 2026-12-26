@@ -57,7 +57,7 @@ describe("Signing in (issue #26)", () => {
     window.history.replaceState(null, "", `/#token=${TOKEN}`);
     render(<App />);
     expect(await screen.findByText("That token was not accepted")).toBeInTheDocument();
-    expect(screen.getByText("The access token was not accepted.")).toBeInTheDocument();
+    expect(screen.getByText("Copy the whole token or link and try again. The command below prints the current one.")).toBeInTheDocument();
     expect(stored()).toBeNull();
   });
 
