@@ -134,14 +134,24 @@ function Root() {
   }, []);
 
   // Keep the sidebar, History and Settings current while a job runs. A job's own screen follows its event stream
-  // and refreshes this list when the job ends, so there is nothing to poll while you watch it.
+  // and refreshes this list when the job ends, so there is nothing to poll while you watch it. Only the running job is
+  // asked about: the whole list grows with every conversion, and may be coming over a slow link.
   const { route, navigate } = useRouter();
-  const pollJobs = jobs.some((j) => (j.status === "queued" || j.status === "running") && !(route.name === "job" && route.id === j.id));
+  const watched = jobs.find((j) => (j.status === "queued" || j.status === "running") && !(route.name === "job" && route.id === j.id))?.id;
   useEffect(() => {
-    if (!pollJobs || !session) return;
-    const t = setInterval(() => void refreshJobs(), 3000);
+    if (!watched || !session) return;
+    const look = async () => {
+      try {
+        const now = await api.job(watched);
+        if (now.status === "queued" || now.status === "running") setJobs((all) => all.map((j) => (j.id === now.id ? now : j)));
+        else await refreshJobs(); // it ended, which may also have removed an older bundle
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) await refreshJobs(); // deleted meanwhile
+      }
+    };
+    const t = setInterval(() => void look(), 3000);
     return () => clearInterval(t);
-  }, [pollJobs, session, refreshJobs]);
+  }, [watched, session, refreshJobs]);
 
   // Notice a job that ended while its own screen wasn't open.
   const [justEnded, setJustEnded] = useState<Job | null>(null);

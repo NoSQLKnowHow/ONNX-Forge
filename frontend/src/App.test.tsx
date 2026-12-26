@@ -83,9 +83,10 @@ describe("Signing in (issue #26)", () => {
 describe("The job list while a conversion runs (issue #19)", () => {
   const ID = "a".repeat(32);
   const active = job({ status: "running", finished_at: null, result: null, steps: [] });
-  const listReads = (f: ReturnType<typeof mockApi>) => f.mock.calls.filter(([u]) => String(u) === "/api/conversions").length;
+  const reads = (f: ReturnType<typeof mockApi>, path: string) => f.mock.calls.filter(([u]) => String(u) === path).length;
+  const LIST = "/api/conversions", JOB = `/api/conversions/${ID}`;
 
-  it("is not polled on that job's own screen, and is polled again once you leave it", async () => {
+  it("asks about nothing on that job's own screen, and only about that job once you leave it", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const fetchMock = mockApi({
@@ -98,13 +99,15 @@ describe("The job list while a conversion runs (issue #19)", () => {
       window.history.replaceState(null, "", `/jobs/${ID}`);
       render(<App />);
       expect(await screen.findByText("Converting ALL_MINILM_L12_V2")).toBeInTheDocument();
-      const atStart = listReads(fetchMock);
+      await waitFor(() => expect(reads(fetchMock, JOB)).toBe(1)); // the screen's own read
+      const lists = reads(fetchMock, LIST), jobs = reads(fetchMock, JOB);
       await act(() => vi.advanceTimersByTimeAsync(10_000));
-      expect(listReads(fetchMock)).toBe(atStart); // the screen follows the stream instead
+      expect([reads(fetchMock, LIST), reads(fetchMock, JOB)]).toEqual([lists, jobs]); // the screen follows the stream instead
 
       fireEvent.click(screen.getByRole("button", { name: "History" }));
       await act(() => vi.advanceTimersByTimeAsync(7_000));
-      expect(listReads(fetchMock)).toBeGreaterThanOrEqual(atStart + 3); // History's own read, then every 3 s
+      expect(reads(fetchMock, JOB)).toBeGreaterThanOrEqual(jobs + 2); // every 3 s
+      expect(reads(fetchMock, LIST)).toBe(lists + 1); // History's own read: the whole list may be long
     } finally {
       vi.useRealTimers();
     }
@@ -121,6 +124,7 @@ describe("A conversion that runs while you are on another screen", () => {
     mockApi({
       ...signedIn,
       "GET /api/conversions": () => json({ jobs: list, running_job: null }),
+      [`GET /api/conversions/${active.id}`]: () => json(list[0]),
     });
     sessionStorage.setItem("onnxforge.token", TOKEN);
     window.history.replaceState(null, "", "/history");
