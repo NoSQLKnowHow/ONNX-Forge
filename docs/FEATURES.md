@@ -51,7 +51,7 @@ afternoon:
   assumed.
 - **Safe to run on a shared machine.** A hardened container (no root, read-only filesystem, one port, access token)
   and passwords that are never stored.
-- **Maintained like a product.** About 480 backend and 140 frontend automated tests, 95% backend code coverage, pinned
+- **Maintained like a product.** About 490 backend and 230 frontend automated tests, 95% backend code coverage, pinned
   and hash-checked dependencies, and security scans in CI on every change.
 
 ## Features in detail
@@ -218,7 +218,7 @@ Code: `security.py`, `__main__.py`, `Dockerfile`, `docker-compose.yml`, `scripts
 
 ### 10. Engineering quality
 
-- **Tests:** about 480 backend tests (95% coverage, the converter subprocess included) and about 220 frontend tests.
+- **Tests:** about 490 backend tests (95% coverage, the converter subprocess included) and about 230 frontend tests.
 - **CI on every pull request:**
   - lint: `ruff`, ESLint with security and React Hooks rules
   - type checks

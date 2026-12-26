@@ -636,6 +636,10 @@ when the test sentence ran and the vector had the right length. Otherwise the ti
 real exercise of OML4Py, so if the job **fails**, open it, press **Copy log**, and keep that and the error. That is the most
 useful output of the whole exercise. **Try again** checks the model again and opens Configure with the same settings.
 
+![A failed run: a red box saying the converter stopped unexpectedly and that exit code -9 usually means the machine ran out of memory, the settings used, and the five steps with the third marked as failed beside the log](docs/images/08-failed-run.png)
+
+*A failed run: the reason and what usually helps, the settings used, and the log beside the step that stopped. For this capture the placeholder converter was killed on purpose, which is what the system does when memory runs out.*
+
 #### Step 8. Check the bundle
 
 Click **Download bundle** and unzip it:
@@ -664,6 +668,10 @@ its own; the reason is shown. Please note which one you get.
 
 Convert the same model again with **Quantization: Int8** and the finished page compares the two under **Your versions of
 this model**: size, latency and output norm.
+
+<img src="docs/images/09-versions.png" width="431" alt="The &quot;Your versions of this model&quot; table: an FP32 run and an Int8 run with their model size, latency and output norm">
+
+*Two versions of one model side by side. These are sample figures, not measurements; your own runs fill in the real ones.*
 
 Then repeat step 7 with **External data: Single file** and a different target name (for example `BGE_BASE_SINGLE`). Expected:
 a `.onnx` model file instead of a `.zip`, and load steps with no external-data parts (no inner unzip and no
