@@ -658,7 +658,7 @@ On the success screen, look at the numbers in the band at the top. The **Output 
 could run the converted model locally. **NOT RUN** (`skipped` in the manifest) is acceptable and expected if onnxruntime cannot run the Oracle graph on
 its own; the reason is shown. Please note which one you get.
 
-![The success screen: a deep teal band with the model name, its dimensions, output norm, latency and smoke test and a Download button, and below it the database import form](docs/images/05-success.png)
+![The success screen: a deep teal band with the model name, its dimensions, output norm, latency and smoke test and a Download button, and beside it the database import form](docs/images/05-success.png)
 
 *The success screen. This capture used the placeholder converter, so the dimensions (`~8`), the smoke test that was not run and the "Mock output" notice are placeholders. With a real model you see its real dimensions, the measured output norm and the smoke test result.*
 

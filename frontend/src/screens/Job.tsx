@@ -632,7 +632,7 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
                 <div className={`wallet-box chosen${bad("wallet")}`}>
                   <Icon name="check" />
                   <span className="wb-name">{wallet.name}</span>
-                  <button id="import-wallet" {...mark("wallet")} type="button" className="wb-x" aria-label="Remove" onClick={() => pickWallet(null)}><Icon name="x" /></button>
+                  <button id="import-wallet" aria-describedby={failedField === "wallet" ? "import-problem" : undefined} type="button" className="wb-x" aria-label="Remove" onClick={() => pickWallet(null)}><Icon name="x" /></button>
                 </div>
               ) : (
                 <label className={`wallet-box${over ? " over" : ""}${bad("wallet")}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); pickWallet(e.dataTransfer.files[0] ?? null); }}>
