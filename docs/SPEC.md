@@ -398,7 +398,7 @@ Findings from running the code against the real Hugging Face API, a real browser
 | Verified here | How |
 |---|---|
 | Eligibility rules, security layer, job lifecycle, cancel-by-kill, retention, bundles, importer SQL flow (fake cursor) | 238 backend tests |
-| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 228 frontend tests |
+| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 229 frontend tests |
 | Full flow in a real browser: login, eligibility against the real Hugging Face API, Configure, progress, success, download, history, settings, dark theme, no CSP violations | Playwright run against the server running as an unprivileged user |
 | Image builds, non-root, one port, no capabilities, read-only root filesystem, health check, `--user 0` refused | Docker build on a stand-in base plus `scripts/container-smoke.sh` |
 | The ten refinements (D29): asking before a stop, keyboard focus and Tab count, Home while a run ends, links back, the finished page in each state, an import (simulated answer), a 43-job History, dark theme, widths from 320 to 1920 px, no CSP violations and no outside requests | Playwright against the real server with the placeholder converter; the states it can't produce were fed in as sample records |

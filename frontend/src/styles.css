@@ -1566,6 +1566,8 @@ h1.login-brand { font: inherit; }
   .result .result-grid { display: grid; grid-template-columns: minmax(360px, 5fr) minmax(0, 9fr); gap: 18px; align-items: start; }
   .result .fi-top .btn { flex-basis: 100%; justify-content: center; padding: 11px; }
   .result .fi-main { min-width: 0; }
+  .result .fi-gone { flex-basis: 100%; }
+  .result .fi-name { font-size: 18px; }
   .result .fi-file { flex-direction: column; align-items: flex-start; }
   .result .fi-file span { overflow-wrap: anywhere; }
   .result .metric-band { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }

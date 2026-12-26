@@ -92,3 +92,8 @@ describe("On a phone", () => {
     expect(names.filter((n) => n === "Convert another")).toHaveLength(1);
   });
 });
+
+it("does not call a bundle ready once it has been removed", () => {
+  renderSuccess(completedJob(true)); // a placeholder one, too
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Converted, but the bundle is no longer on disk");
+});
