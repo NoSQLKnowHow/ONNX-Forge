@@ -174,6 +174,7 @@ describe("Reloading a working screen", () => {
     window.history.replaceState(null, "", "/history");
     const { container } = render(<App />);
     expect(screen.getByText("Connecting…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "History" })).toHaveAttribute("aria-current", "page"); // the frame is up already
     expect(container.querySelector(".forge")).toBeNull();
     go();
     expect(await screen.findByRole("heading", { name: "History" })).toBeInTheDocument();

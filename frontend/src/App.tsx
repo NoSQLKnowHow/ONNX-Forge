@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppCtx, useApp, type AppState } from "./app-context";
 import { ConnectionNotice, ScreenGuard } from "./components/Safety";
+import { ShellWaiting } from "./components/Shell";
 import { ForgeStage } from "./forge/ForgeStage";
 import { api, ApiError, configureApi } from "./lib/api";
 import { announce } from "./lib/notify";
@@ -182,9 +183,9 @@ function Root() {
     [session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout, noteJob, shownEnded, dismissEnded],
   );
 
-  // Reloading a working screen: wait quietly in the app's own theme. The forge is for sign-in and home.
+  // Reloading a working screen: wait in the app's own frame. The forge is for sign-in and home.
   if (token && !state && route.name !== "home" && !signingIn) {
-    return <div className="login-wrap" role="status" aria-live="polite"><div className="muted">Connecting…</div></div>;
+    return <ShellWaiting active={route.name === "history" || route.name === "settings" ? route.name : "models"} />;
   }
 
   // Sign-in and home share one forge: cold while signing in, lit once you are in.

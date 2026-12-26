@@ -21,7 +21,7 @@ const shown = () => {
 const chip = (name: string) => fireEvent.click(screen.getByRole("button", { name: (n) => n.replace(/ \d+$/, "") === name }));
 
 beforeEach(() => vi.stubGlobal("scrollTo", () => {}));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
 describe("History list (issue #26)", () => {
   it("says so when there are no conversions yet, and refreshes on open", () => {
@@ -51,6 +51,20 @@ describe("History list (issue #26)", () => {
     expect(shown()).toEqual(["E5_SMALL"]);
     fireEvent.change(search, { target: { value: "mpnet" } });
     expect(shown()).toEqual(["MPNET"]);
+  });
+
+  it("is as you left it when you come back, and fresh on a new visit", () => {
+    const first = renderWithApp(<History />, appState({ jobs: JOBS }));
+    fireEvent.change(screen.getByLabelText("Search history"), { target: { value: "bge" } });
+    chip("Completed");
+    first.unmount();
+    const back = renderWithApp(<History />, appState({ jobs: JOBS }));
+    expect(screen.getByLabelText("Search history")).toHaveValue("bge");
+    expect(shown()).toEqual(["BGE_BASE"]);
+    back.unmount();
+    window.history.pushState(null, "", "/history");
+    renderWithApp(<History />, appState({ jobs: JOBS }));
+    expect(shown()).toEqual(["BGE_BASE", "E5_SMALL", "MPNET"]);
   });
 
   it("offers to clear filters when nothing matches", () => {

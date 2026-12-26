@@ -43,6 +43,14 @@ TICKET_TTL_S = 60
 HFFactory = Callable[[dict[str, Any]], AbstractAsyncContextManager[HFLike]]
 
 
+def _brief(job: dict[str, Any]) -> dict[str, Any]:
+    """A job for the list, without its load guide and scripts: most of its size, and only its own page shows them."""
+    result = job.get("result")
+    if not result:
+        return job
+    return {**job, "result": {k: v for k, v in result.items() if k not in ("guide", "scripts")}}
+
+
 class _Assets(StaticFiles):
     """The UI's scripts, styles and fonts. Their names change with their contents, so a browser may keep them for good."""
 
@@ -226,7 +234,7 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
 
     @api.get("/conversions")
     async def list_conversions() -> dict[str, Any]:
-        return {"jobs": jobs.list_jobs(), "running_job": jobs.running_id()}
+        return {"jobs": [_brief(job) for job in jobs.list_jobs()], "running_job": jobs.running_id()}
 
     @api.get("/conversions/{job_id}")
     async def get_conversion(job_id: str) -> dict[str, Any]:

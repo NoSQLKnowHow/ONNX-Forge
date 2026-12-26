@@ -1547,17 +1547,23 @@ h1.login-brand { font: inherit; }
 @media (min-width: 1081px) and (max-width: 1360px) { .tr.hist-cols > :nth-child(6) { padding-right: 0; } .tr.hist-cols > :nth-child(6) .status { font-size: 10.5px; padding-inline: 5px; } }
 /* The finished page: the bundle beside the ways to load it where there is room, so Download stays in view through the steps. */
 .later-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: -4px 0 18px; }
-@media (max-width: 1399.98px) {
+@media (max-width: 1239.98px) {
   .result .result-grid { display: flex; flex-direction: column; }
   .result .result-side { display: contents; }
   .result .runs { order: 1; }
 }
-@media (min-width: 1400px) and (min-height: 760px) { .result .result-side { position: sticky; top: 18px; } }
+@media (min-width: 1240px) and (min-height: 760px) { .result .result-side { position: sticky; top: 18px; } }
 @media (min-width: 1400px) {
   .result .import-form { grid-template-columns: minmax(0, 1fr) 205px; gap: 20px; }
   .result .import-does { padding-left: 18px; }
+}
+@media (min-width: 1240px) and (max-width: 1399.98px) {
+  .result .import-form { grid-template-columns: minmax(0, 1fr); }
+  .result .import-does { border-left: 0; border-top: 1px solid var(--border); padding: 16px 0 0; }
+}
+@media (min-width: 1240px) {
   .workspace.result { max-width: 1420px; }
-  .result .result-grid { display: grid; grid-template-columns: minmax(390px, 5fr) minmax(0, 9fr); gap: 18px; align-items: start; }
+  .result .result-grid { display: grid; grid-template-columns: minmax(360px, 5fr) minmax(0, 9fr); gap: 18px; align-items: start; }
   .result .fi-top .btn { flex-basis: 100%; justify-content: center; padding: 11px; }
   .result .fi-main { min-width: 0; }
   .result .fi-file { flex-direction: column; align-items: flex-start; }
@@ -1593,3 +1599,5 @@ h1.login-brand { font: inherit; }
   .section-nav button.active { box-shadow: inset 0 -2px 0 var(--teal); }
   .section-nav button .nd { display: none; }
 }
+.waiting { display: grid; gap: 16px; }
+.waiting .skeleton { animation-delay: 300ms; }
