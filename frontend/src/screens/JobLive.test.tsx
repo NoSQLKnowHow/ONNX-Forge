@@ -48,7 +48,12 @@ describe("Job screen while a conversion runs (issue #26)", () => {
     renderWithApp(<JobScreen id={ID} />);
     expect(await screen.findByText("Converting ALL_MINILM_L12_V2")).toBeInTheDocument();
     expect(screen.getByText(/Step 2 of 4 · Export to ONNX/)).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "Conversion progress" })).toHaveAttribute("aria-valuenow", "38");
+    expect(screen.getByRole("progressbar", { name: "Conversion progress" })).toHaveAttribute("aria-valuetext", "Step 2 of 4 · Export to ONNX");
+
+    // One part per real step, and no percentage: the converter doesn't report progress within a step.
+    const parts = [...screen.getByRole("progressbar").children].map((c) => c.className.replace("tr-seg", "").trim());
+    expect(parts).toEqual(["done", "active", "", ""]);
+    expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
 
     const log = screen.getByRole("log", { name: "Conversion log" });
     expect(within(log).getByText("Waiting for output…")).toBeInTheDocument();
@@ -81,6 +86,7 @@ describe("Job screen while a conversion runs (issue #26)", () => {
     renderWithApp(<JobScreen id={ID} />);
     expect(await screen.findByText("Conversion not found")).toBeInTheDocument();
     expect(screen.getByText("No such conversion.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open History" })).toBeInTheDocument(); // a way on
   });
 
 });
@@ -101,7 +107,7 @@ describe("Job screen follows the stream instead of polling (issue #19)", () => {
       await stream.send({ seq: 1, ts: T2, type: "step", key: "export", status: "done" });
       await stream.send({ seq: 2, ts: T2, type: "step", key: "validate", status: "running" });
       expect(await screen.findByText(/Step 3 of 4 · Validate/)).toBeInTheDocument();
-      expect(screen.getByRole("progressbar", { name: "Conversion progress" })).toHaveAttribute("aria-valuenow", "63");
+      expect(screen.getByRole("progressbar", { name: "Conversion progress" })).toHaveAttribute("aria-valuetext", "Step 3 of 4 · Validate");
       await act(() => vi.advanceTimersByTimeAsync(10_000));
       expect(recordReads(fetchMock)).toBe(1); // no polling while it runs
 

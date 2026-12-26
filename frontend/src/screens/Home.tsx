@@ -43,7 +43,18 @@ export function Home() {
     });
   }, [onStrike]);
 
-  const go = (id: string) => forge.strike(() => navigate(`/models?model=${encodeURIComponent(id)}`));
+  // The hammer lands first, then the check starts: once, and only if the user is still here by then.
+  const pending = useRef(false);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  const go = (id: string) => {
+    if (pending.current) return;
+    pending.current = true;
+    forge.strike(() => { if (here.current) navigate(`/models?model=${encodeURIComponent(id)}`); });
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const id = input.trim();

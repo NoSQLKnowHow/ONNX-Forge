@@ -167,7 +167,7 @@ def test_the_list_check_gets_no_secrets(tmp_path, monkeypatch):
 def alive(pid: int) -> bool:
     try:
         state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-    except (FileNotFoundError, IndexError):
+    except (FileNotFoundError, ProcessLookupError, IndexError):  # the second: it exited between open and read
         return False
     return state != "Z"  # a zombie has exited; only its exit status is left
 

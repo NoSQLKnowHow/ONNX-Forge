@@ -19,7 +19,7 @@ OML4Py code by hand, the features in detail, and its current limits.
 
 *The home page. Type a model id and press **Check model**, or pick one of the suggestions. Your latest conversions are along the bottom.*
 
-![The Models screen: BAAI/bge-base-en-v1.5 checked and shown as Eligible with a size advisory, with the full list of checks on the right](docs/images/01-models-eligible.png)
+![The Models screen: BAAI/bge-base-en-v1.5 checked, with a band at the top of its report saying it is eligible, what to review, and a Configure button, and the full list of checks below](docs/images/01-models-eligible.png)
 
 *The Models screen. Type a Hugging Face model id, press **Check model**, and the report on the right says whether Oracle can load it and why. Models you've checked stay listed under **Checked models**, even after a restart; remove one with its **×**, or every Not eligible one with **Remove not eligible**.*
 
@@ -595,24 +595,28 @@ In the browser, open **Models** from the bar at the top of the home page:
 | Do this | You should see |
 |---|---|
 | Click `BAAI/bge-base-en-v1.5` | **Eligible, review**. Tokenizer family BERT, supported. Size 418 MB with a "quantization recommended" advisory. License MIT. |
-| Type `Qwen/Qwen3-Embedding-0.6B` and press **Check model** | **Not eligible**: its tokenizer class (Qwen2Tokenizer) is not one ONNX Forge can match to Oracle's supported families. **Configure conversion** is greyed out. |
+| Type `Qwen/Qwen3-Embedding-0.6B` and press **Check model** | **Not eligible**: its tokenizer class (Qwen2Tokenizer) is not one ONNX Forge can match to Oracle's supported families. The report has no **Configure** button. |
 | Type `nomic-ai/nomic-embed-text-v1.5` and press **Check model** | **Eligible, review** with a "needs custom model code" row. On the Configure screen the start button stays disabled until you tick the opt-in. Try converting it only after bge-base works; it runs the model's own code. |
 | Type `not-a-real-org/not-a-model` | An error saying the model may not exist or may be gated or private. |
 
 ![The Models screen showing Qwen/Qwen3-Embedding-8B as Not eligible: a red box says the tokenizer is not supported, a yellow box warns that the model is large](docs/images/02-models-not-eligible.png)
 
-*A model that cannot be converted. Anything that blocks conversion is a red box listed first; warnings are yellow boxes. The size warning links to the Oracle page that states the 400 MB guidance.*
+*A model that cannot be converted. The band at the top gives the answer and the reason. Below it, anything that blocks conversion is a red box listed first; warnings are yellow boxes. The size warning links to the Oracle page that states the 400 MB guidance.*
 
 `sentence-transformers/all-mpnet-base-v2` is **Eligible** (and shows a **Preconfigured** badge once the client has been asked): Oracle lists it as preconfigured. If the tokenizer verdict for a model you care about looks wrong, note the model id. The class-to-family table is
 deliberately conservative and is meant to grow with your evidence.
 
 #### Step 7. Convert a model for real
 
-1. Check `BAAI/bge-base-en-v1.5` and click **Configure conversion**.
+1. Check `BAAI/bge-base-en-v1.5` and click **Configure** in the band at the top of its report.
 2. Leave the defaults: target name `BGE_BASE_EN_V1_5`, max length 512, L2 normalization on, **Quantization: None**,
-   **External data: With external data**. Press **Start conversion**.
+   **External data: With external data**. Press **Start conversion**. If it is greyed out, the list under it says what is
+   still needed; click an item to go to it.
 3. Watch the five steps. The first run downloads the model from Hugging Face, so allow several minutes on CPU.
-   The live log shows the converter's own output.
+   The live log shows the converter's own output. The bar has one part per step and shows no percentage, because OML4Py
+   doesn't report how far along it is within a step.
+4. You can leave the page. The sidebar keeps showing the running step, and a notice appears on whichever screen you are on
+   when the conversion ends.
 
 ![The Configure screen with the target name BGE_BASE_EN_V1_5, max sequence length 512, L2 normalization on, quantization None and external data selected, plus a live conversion summary](docs/images/03-configure.png)
 
@@ -623,8 +627,8 @@ deliberately conservative and is meant to grow with your evidence.
 *The progress screen (step 3 above): five steps with a live log. This capture used the placeholder converter, so the log says so; a real run shows OML4Py's own output.*
 
 Expected: the screen moves to **Your model is ready for Oracle**, and the file shows a `.zip` model file. This is the first
-real exercise of OML4Py, so if the job **fails**, open **History**, expand the failed row, and copy the error and the last
-log lines. That is the most useful output of the whole exercise.
+real exercise of OML4Py, so if the job **fails**, open it, press **Copy log**, and keep that and the error. That is the most
+useful output of the whole exercise. **Try again** checks the model again and opens Configure with the same settings.
 
 #### Step 8. Check the bundle
 
@@ -642,13 +646,13 @@ Expected: five files: `BGE_BASE_EN_V1_5.zip` (the model, kept exactly as OML4Py 
 sha256sum bundle/BGE_BASE_EN_V1_5.zip
 ```
 
-On the success screen, look at the verification band. The **Output norm** tile says "L2 verified" only when L2 normalization was on and the measured length is about 1.0. If it says "expected 1.0: not normalized?", the job log also carries a WARN: OML4Py's pipeline summary printed `mean_pooling,mean_pooling`, so please report that value.
+On the success screen, look at the numbers in the band at the top. The **Output norm** tile says "L2 verified" only when L2 normalization was on and the measured length is about 1.0. If it says "expected 1.0: not normalized?", the job log also carries a WARN: OML4Py's pipeline summary printed `mean_pooling,mean_pooling`, so please report that value.
 
 **Smoke test: PASS** with a measured dimension (768) means ONNX Forge
 could run the converted model locally. **SKIPPED** is acceptable and expected if onnxruntime cannot run the Oracle graph on
 its own; the reason is shown. Please note which one you get.
 
-![The success screen: the downloadable bundle, a verification band with dimensions, output norm, latency and smoke test, and a preview of load_model.sql](docs/images/05-success.png)
+![The success screen: a deep teal band with the model name, its dimensions, output norm, latency and smoke test and a Download button, and below it the database import form](docs/images/05-success.png)
 
 *The success screen. This capture used the placeholder converter, so the dimensions (`~8`), the skipped smoke test and the "Mock output" notice are placeholders. With a real model you see its real dimensions, the measured output norm and the smoke test result.*
 

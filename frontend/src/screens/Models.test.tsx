@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCtx } from "../app-context";
@@ -60,7 +60,7 @@ describe("Models screen (issue #26)", () => {
     expect(JSON.parse(String((eligibilityCalls(fetchMock)[0][1] as RequestInit).body))).toEqual({
       model_id: "sentence-transformers/all-MiniLM-L12-v2", // trimmed
     });
-    fireEvent.click(screen.getByRole("button", { name: /Configure conversion/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Configure" }));
     await waitFor(() => expect(window.location.pathname).toBe("/configure"));
   });
 
@@ -69,7 +69,69 @@ describe("Models screen (issue #26)", () => {
     show();
     checkModel("someone/not-an-embedding-model");
     expect((await screen.findAllByText("Not eligible")).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Configure conversion/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Configure" })).toBeNull();
+  });
+
+  it("puts the answer in a band: what stands out, and the tokenizer rule only when the tokenizer is the problem", async () => {
+    const check = (key: string, title: string, status: "warn" | "block") => ({ key, title, status, detail: "" });
+    answer = () => json(report({ verdict: "eligible_with_warnings", checks: [check("size", "Large model", "warn"), check("license", "Unusual license", "warn")] }));
+    show();
+    checkModel("someone/big");
+    const band = () => document.querySelector(".verdict-band") as HTMLElement;
+    await waitFor(() => expect(band()).toHaveTextContent("Eligible, 2 to review"));
+    expect(band()).toHaveTextContent("Large model · Unusual license");
+
+    answer = () => json(report({ verdict: "not_eligible", checks: [check("architecture", "Architecture not supported", "block")] }));
+    checkModel("someone/other");
+    await waitFor(() => expect(band()).toHaveTextContent("Architecture not supported"));
+    expect(band()).not.toHaveTextContent(/tokenizer rule/);
+
+    answer = () => json(report({ verdict: "not_eligible", checks: [check("tokenizer", "Tokenizer is not supported", "block")] }));
+    checkModel("someone/third");
+    await waitFor(() => expect(band()).toHaveTextContent(/no override for the tokenizer rule/));
+  });
+
+  it("never shows one model's answer while another is being checked, whichever reply comes first", async () => {
+    const replies: Record<string, (r: Response) => void> = {};
+    mockApi({
+      "GET /api/featured": () => json({ models: [{ id: "slow/one", summary: "" }, { id: "quick/two", summary: "" }] }),
+      "GET /api/checked": () => json({ models: [] }),
+      "POST /api/eligibility": (init) => new Promise<Response>((done) => { replies[JSON.parse(String(init.body)).model_id] = done; }),
+    });
+    show();
+    const shown = () => document.querySelector(".detail-pane .dh-name")?.textContent;
+    fireEvent.click(await screen.findByText("slow/one"));
+    expect(shown()).toBe("slow/one");
+    fireEvent.click(screen.getByText("quick/two"));
+    expect(shown()).toBe("quick/two");
+    await act(async () => replies["slow/one"](json(report({ model_id: "slow/one" })))); // late answer for the model left behind
+    expect(shown()).toBe("quick/two");
+    expect(document.querySelector(".checking")).not.toBeNull();
+    expect(document.querySelector(".verdict-band")).toBeNull();
+    await act(async () => replies["quick/two"](json(report({ model_id: "quick/two" }))));
+    expect(shown()).toBe("quick/two");
+    expect(document.querySelector(".verdict-band")).not.toBeNull();
+  });
+
+  it("does not run a link's check again when you come back with the browser's Back button", async () => {
+    window.history.replaceState(null, "", "/models?model=sentence-transformers%2Fall-MiniLM-L12-v2");
+    show("sentence-transformers/all-MiniLM-L12-v2");
+    expect((await screen.findAllByText("Eligible")).length).toBeGreaterThan(0);
+    expect(window.location.pathname + window.location.search).toBe("/models"); // so the page left behind names no model
+  });
+
+  it("offers another go when the shortcuts can't be loaded", async () => {
+    let up = false;
+    mockApi({
+      "GET /api/featured": () => (up ? json({ models: [{ id: "quick/two", summary: "" }] }) : apiError(500, "internal", "no")),
+      "GET /api/checked": () => json({ models: [] }),
+    });
+    show();
+    expect(await screen.findByText(/shortcuts could not be loaded/)).toBeInTheDocument();
+    up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("quick/two")).toBeInTheDocument();
+    expect(screen.queryByText(/shortcuts could not be loaded/)).toBeNull();
   });
 
   it("shows why a check failed", async () => {

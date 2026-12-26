@@ -75,7 +75,7 @@ describe("Models: the checked list is remembered and can be tidied", () => {
   it("clears the detail pane when the model shown there is removed", async () => {
     show();
     fireEvent.click(await screen.findByText(MISTRAL));
-    expect(await screen.findByText("Not eligible", { selector: ".detail-head *" })).toBeInTheDocument();
+    expect(await screen.findByText("Not eligible", { selector: ".verdict-band *" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: `Remove ${MISTRAL} from the list` }));
     await screen.findByText(/Pick a featured model/);
   });
@@ -84,7 +84,9 @@ describe("Models: the checked list is remembered and can be tidied", () => {
     deleteAnswer = () => apiError(500, "internal", "Something broke.");
     show();
     fireEvent.click(await screen.findByRole("button", { name: `Remove ${MISTRAL} from the list` }));
-    await screen.findByText(/Could not remove it from the list: Something broke/);
+    await screen.findByText("Could not remove it from the list");
+    expect(screen.getByText("Something broke.")).toBeInTheDocument();
+    expect(screen.queryByText("Could not check this model")).toBeNull();
     expect(screen.getByText(MISTRAL)).toBeInTheDocument();
   });
 

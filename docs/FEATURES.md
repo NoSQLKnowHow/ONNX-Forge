@@ -70,7 +70,8 @@ check.
 - **Missing or gated models** get a clear error instead of a report: it names both causes (a typo, or a gated or private
   model) and points to the access token in Settings.
 - **Advisory checks** (warnings only): size, license, and whether it's on OML4Py's preconfigured list.
-- **Display:** blocking and warning rows are boxed, labelled and listed first, so the reason a model fails can't be missed.
+- **Display:** a band at the top gives the answer, what to review and the Configure button, and stays in view. Below it,
+  blocking and warning rows are boxed, labelled and listed first, so the reason a model fails can't be missed.
 - **Checked models** are remembered on the server (the 50 newest), each with a **×**, plus **Remove not eligible** to clear
   the rejects in one click.
 - **Network:** Hugging Face rate limits get a plain explanation, and an optional HTTP(S) proxy and access token apply to
@@ -97,9 +98,14 @@ Code: `eligibility.py` (custom-code detection), `frontend/src/components/CustomC
 - **Form:** target name (a valid Oracle identifier, suggested from the model id), quantization (none or Int8), **external
   data** (on by default, so the database can share the model's memory), maximum sequence length (prefilled from the
   model), normalization, distance metric, lowercase input, and the smoke-test text.
-- **Live summary:** the output file name and bundle name update as you change options.
+- **Live summary:** the output file name and bundle name update as you change options. If something still stops the start,
+  a list under the button says what and takes you there.
 - **Runs in its own subprocess:** one conversion at a time, with a scrubbed environment. Progress and the log stream to the
   browser over Server-Sent Events and reconnect if the stream drops.
+- **Honest progress:** one part of the bar per real step, with that step's own time, and no invented percentage.
+- **Go and do something else:** the running step stays in the sidebar and the browser tab, and a notice says when it ends.
+- **Try again** after a failure or a cancel opens Configure with the same settings. Permission to run custom code is always
+  asked again.
 - **Cancel** kills the whole process tree, even mid-download or mid-packaging. A configurable timeout (30 minutes by
   default) does the same.
 
@@ -199,7 +205,7 @@ Code: `security.py`, `__main__.py`, `Dockerfile`, `docker-compose.yml`, `scripts
 
 ### 10. Engineering quality
 
-- **Tests:** about 480 backend tests (95% coverage, the converter subprocess included) and about 155 frontend tests.
+- **Tests:** about 480 backend tests (95% coverage, the converter subprocess included) and about 170 frontend tests.
 - **CI on every pull request:**
   - lint: `ruff`, ESLint with security and React Hooks rules
   - type checks

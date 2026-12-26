@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Route =
@@ -22,7 +23,8 @@ export function parseRoute(pathname: string, search = ""): Route {
 
 interface RouterCtx {
   route: Route;
-  navigate: (path: string) => void;
+  /** `replace` is for redirects: the page left behind is not kept, so Back doesn't return to it. */
+  navigate: (path: string, opts?: { replace?: boolean }) => void;
 }
 const Ctx = createContext<RouterCtx>({ route: { name: "home" }, navigate: () => {} });
 
@@ -33,10 +35,16 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
-  const navigate = useCallback((path: string) => {
-    window.history.pushState(null, "", path);
-    setLoc({ path: window.location.pathname, search: window.location.search });
-    window.scrollTo(0, 0);
+  const navigate = useCallback((path: string, opts?: { replace?: boolean }) => {
+    window.history[opts?.replace ? "replaceState" : "pushState"](null, "", path);
+    const show = () => {
+      flushSync(() => setLoc({ path: window.location.pathname, search: window.location.search }));
+      window.scrollTo(0, 0);
+    };
+    // Cross-fade the work area where the browser can (the sidebar stays still); otherwise switch at once, as before.
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (typeof document.startViewTransition === "function" && !reduce) void document.startViewTransition(show).ready.catch(() => undefined); // a skipped fade still switches the screen
+    else show();
   }, []);
   const route = useMemo(() => parseRoute(loc.path, loc.search), [loc]);
   return <Ctx.Provider value={{ route, navigate }}>{children}</Ctx.Provider>;

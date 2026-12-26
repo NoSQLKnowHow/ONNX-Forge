@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useApp } from "../app-context";
-import { shortAge } from "../lib/format";
+import { durationSeconds, formatDuration, longDuration, shortAge } from "../lib/format";
 import { useRouter } from "../lib/router";
-import { Icon, OracleO } from "./ui";
+import type { Job } from "../lib/types";
+import { Button, Icon, OracleO } from "./ui";
 
 export function Crumbs({ items }: { items: string[] }) {
   return (
@@ -17,23 +18,88 @@ export function Crumbs({ items }: { items: string[] }) {
   );
 }
 
-export function PageHeader({ crumbs, title, sub, actions }: { crumbs: string[]; title: string; sub?: ReactNode; actions?: ReactNode }) {
+const STAGES = ["Check the model", "Configure", "Convert", "Load into Oracle"];
+
+/** Where you are on the way from a Hugging Face id to a model in the database. */
+export function Journey({ stage }: { stage: number }) {
   return (
+    <ol className="journey" aria-label="Steps from model id to database">
+      {STAGES.map((label, i) => {
+        const n = i + 1;
+        const state = n < stage ? "done" : n === stage ? "here" : "next";
+        return (
+          <li key={label} className={state} aria-current={state === "here" ? "step" : undefined}>
+            <span className="j-n">{state === "done" ? <Icon name="check" /> : n}</span>
+            <span className="j-l">{label}</span>
+            {state === "done" && <span className="sr-only">done</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function PageHeader({ crumbs, stage, title, sub, actions }: { crumbs: string[]; stage?: number; title: string; sub?: ReactNode; actions?: ReactNode }) {
+  return (
+    <>
+    {stage !== undefined && <Journey stage={stage} />}
     <header className="page-header">
       <div>
-        <Crumbs items={crumbs} />
+        {stage === undefined && <Crumbs items={crumbs} />}
         <h1 className="ph-title">{title}</h1>
         {sub && <div className="ph-sub">{sub}</div>}
       </div>
       {actions && <div className="ph-actions">{actions}</div>}
     </header>
+    </>
+  );
+}
+
+/** The conversion in progress, on every screen: which step, for how long, and one click back to it. */
+function RunningJob({ job }: { job: Job }) {
+  const { navigate } = useRouter();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const done = job.steps.filter((s) => s.status === "done").length;
+  const current = job.steps.find((s) => s.status === "running");
+  const n = Math.min(done + 1, job.steps.length);
+  return (
+    <button type="button" className="run-card" onClick={() => navigate(`/jobs/${job.id}`)} title={current?.label}>
+      <span className="rc-top"><span className="rc-nm">{job.request.target_name}</span></span>
+      <span className="rc-sub"><span>Step {n} of {job.steps.length}</span><span className="rc-time">{formatDuration(Math.max(0, (now - Date.parse(job.started_at ?? job.created_at)) / 1000))}</span></span>
+      <span className="rc-track" aria-hidden="true">{job.steps.map((s) => <span key={s.key} className={s.status} />)}</span>
+    </button>
+  );
+}
+
+/** Said once, on whatever screen the user is on, when a conversion ends. Stays until opened or dismissed. */
+function EndedNotice() {
+  const { justEnded: job, dismissEnded } = useApp();
+  const { navigate } = useRouter();
+  if (!job) return <div role="status" />;
+  const ok = job.status === "completed";
+  return (
+    <div role="status">
+      <div className={`ended ${ok ? "ok" : "bad"}`}>
+        <Icon name={ok ? "check" : "warn"} />
+        <span className="en-text">
+          <b>{job.request.target_name}</b> {ok ? `is ready. Converted in ${longDuration(durationSeconds(job.started_at, job.finished_at))}.` : "could not be converted."}
+        </span>
+        <Button variant="primary" small onClick={() => navigate(`/jobs/${job.id}`)}>{ok ? "Load it into Oracle" : "See what happened"} <Icon name="arrow" /></Button>
+        <button type="button" className="en-x" aria-label="Dismiss" onClick={dismissEnded}><Icon name="x" /></button>
+      </div>
+    </div>
   );
 }
 
 function Rail({ active }: { active: "models" | "history" | "settings" }) {
   const { navigate } = useRouter();
   const { session, jobs, theme, setTheme } = useApp();
-  const recent = jobs.slice(0, 3);
+  const running = jobs.find((j) => j.status === "queued" || j.status === "running");
+  const recent = jobs.filter((j) => j !== running).slice(0, 3);
   const dot = (s: string) => (s === "failed" ? "dot fail" : s === "completed" ? "dot" : "dot warn");
   return (
     <nav className="rail" aria-label="Main">
@@ -55,6 +121,7 @@ function Rail({ active }: { active: "models" | "history" | "settings" }) {
       <button type="button" className={`nav-item${active === "settings" ? " active" : ""}`} aria-current={active === "settings" ? "page" : undefined} onClick={() => navigate("/settings")}>
         <Icon name="settings" /> Settings
       </button>
+      {running && <><div className="nav-label">Converting now</div><RunningJob job={running} /></>}
       {recent.length > 0 && (
         <>
           <div className="nav-label">Recent jobs</div>
@@ -101,6 +168,7 @@ export function Shell({ active, children }: { active: "models" | "history" | "se
       <Rail active={active} />
       <div className="main">
         <div className="strip" />
+        <EndedNotice />
         {session.mock && (
           <div className="mock-banner" role="status">
             <b>Mock converter.</b> Bundles made in this mode are placeholders, not usable embedding models. Run the OML4Py image for real conversions.

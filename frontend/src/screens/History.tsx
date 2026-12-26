@@ -3,12 +3,12 @@ import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, Icon, JobChip, MetricBand } from "../components/ui";
 import { api, ApiError, downloadBundle, fetchAllEvents } from "../lib/api";
-import { countWord, durationSeconds, formatBytes, formatDate, formatDuration, relativeTime } from "../lib/format";
+import { clockTime, countWord, durationSeconds, formatBytes, formatDate, formatDuration, relativeTime } from "../lib/format";
+import { useRetry } from "../lib/retry";
 import { useRouter } from "../lib/router";
 import type { Job, JobEvent } from "../lib/types";
 
 type Filter = "all" | "completed" | "failed" | "disk";
-const COLS = "1.1fr 2fr 1fr 0.8fr 0.9fr 1fr 1fr 24px";
 
 function onDisk(j: Job): boolean {
   return j.status === "completed" && !j.bundle_deleted;
@@ -110,7 +110,7 @@ export function History() {
                 ))}
               </div>
               <div className="table" role="table" aria-label="Conversions">
-                <div className="tr head" role="row" style={{ gridTemplateColumns: COLS }}>
+                <div className="tr head hist-cols" role="row">
                   <div>Date</div><div>Model · target</div><div>Parameters</div><div>Duration</div><div>Size</div><div>Status</div><div>Action</div><div />
                 </div>
                 {shown.length === 0 && <div style={{ padding: 22, color: "var(--muted)", fontSize: 13 }}>No conversions match. <button type="button" className="chip" onClick={() => { setQ(""); setFilter("all"); }}>Clear filters</button></div>}
@@ -127,6 +127,7 @@ export function History() {
 function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggle: () => void }) {
   const { navigate } = useRouter();
   const { refreshJobs } = useApp();
+  const { retry, busy, problem: retryProblem } = useRetry(job);
   const secs = durationSeconds(job.started_at, job.finished_at);
   const res = job.result;
   const req = job.request;
@@ -171,16 +172,15 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
     job.status === "completed" && !evicted ? <Button variant="secondary" small icon="download" onClick={stop(dl)}>Download</Button>
     : job.status === "failed" ? <Button variant="secondary" small onClick={stop(onToggle)}>View log</Button>
     : job.status === "queued" || job.status === "running" ? <Button variant="secondary" small onClick={stop(() => navigate(`/jobs/${job.id}`))}>Open</Button>
-    : <Button variant="secondary" small onClick={stop(() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`))}>Re-convert</Button>;
+    : <Button variant="secondary" small disabled={busy} onClick={stop(() => void retry())}>{busy ? "Checking…" : "Re-convert"}</Button>;
 
   return (
     <>
       <div
-        className={`tr body${expanded ? " expanded" : ""}`}
+        className={`tr body hist-cols${expanded ? " expanded" : ""}`}
         role="row"
         tabIndex={0}
         aria-expanded={expanded}
-        style={{ gridTemplateColumns: COLS }}
         onClick={onToggle}
         onKeyDown={key}
       >
@@ -194,7 +194,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
         <div className="cell"><JobChip status={job.status} evicted={evicted} />{job.status === "failed" && job.error && <div className="c2" style={{ marginTop: 3 }}>{job.error.code}</div>}</div>
         <div className="cell">
           {action}
-          {problem && !expanded && <div className="c2" role="alert" style={{ color: "var(--danger)", marginTop: 3 }}>{problem}</div>}
+          {(problem ?? retryProblem) && !expanded && <div className="c2" role="alert" style={{ color: "var(--danger)", marginTop: 3 }}>{problem ?? retryProblem}</div>}
         </div>
         <div className="chev"><Icon name="chevron-down" /></div>
       </div>
@@ -231,16 +231,16 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
             {events === null ? <div className="muted" style={{ fontSize: 12 }}>Loading…</div> : (
               <div className="log" style={{ maxHeight: 150 }}>
                 {logTail.length === 0 && <div className="muted">No log lines.</div>}
-                {logTail.map((e) => <div key={e.seq} className={e.level === "ERROR" ? "row-error" : undefined}><span className="ts">{e.ts.slice(11, 19)}</span><span className={`lv-${(e.level ?? "INFO").toLowerCase()}`}>{e.level}</span>{e.msg}</div>)}
+                {logTail.map((e) => <div key={e.seq} className={e.level === "ERROR" ? "row-error" : undefined}><span className="ts">{clockTime(e.ts)}</span><span className={`lv-${(e.level ?? "INFO").toLowerCase()}`}>{e.level}</span>{e.msg}</div>)}
               </div>
             )}
           </div>
-          {problem && <div style={{ marginTop: 14 }}><Callout kind="danger">{problem}</Callout></div>}
+          {(problem ?? retryProblem) && <div style={{ marginTop: 14 }}><Callout kind="danger">{problem ?? retryProblem}</Callout></div>}
           <div className="dactions hist-actions">
             {job.status === "completed" && !evicted && <Button variant="primary" small icon="download" onClick={dl}>Download bundle</Button>}
             {job.status === "completed" && !evicted && <Button variant="secondary" small onClick={() => navigate(`/jobs/${job.id}`)}>Open success view</Button>}
-            {job.status !== "completed" && job.status !== "queued" && job.status !== "running" && <Button variant="secondary" small onClick={() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`)}>Re-convert</Button>}
-            {evicted && <Button variant="secondary" small onClick={() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`)}>Re-convert from source</Button>}
+            {job.status !== "completed" && job.status !== "queued" && job.status !== "running" && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Re-convert</Button>}
+            {evicted && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Re-convert from source</Button>}
             {job.status !== "queued" && job.status !== "running" && (confirm ? (
               <span className="confirm">Delete this record and its bundle?
                 <Button variant="danger" small onClick={remove}>Yes, delete</Button>
