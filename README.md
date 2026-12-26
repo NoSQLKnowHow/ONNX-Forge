@@ -92,7 +92,7 @@ real machine. Pick **Docker** if the machine already runs Docker.
 - A Linux x86_64 machine (for example an OCI compute instance with Oracle Linux 8, 9 or 10), with `sudo` rights to install
   packages. Allow several GB of free disk for the image, which includes PyTorch (the exact size hasn't been measured).
 - Internet access to Hugging Face from that machine, directly or through a proxy.
-- Read access to this repository. It is private, so clone with your own credentials (for example `gh repo clone`).
+- Internet access to GitHub, to clone this repository. It is public, so no account is needed.
 - For the optional database import test only: an Autonomous Database wallet and a user with `CREATE MINING MODEL`.
 
 #### Get the code
