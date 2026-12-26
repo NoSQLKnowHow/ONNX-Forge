@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppCtx, useApp, type AppState } from "./app-context";
 import { ForgeStage } from "./forge/ForgeStage";
 import { api, ApiError, configureApi } from "./lib/api";
+import { isReady } from "./lib/proof";
 import { RouterProvider, useRouter } from "./lib/router";
 import { clearToken, loadToken, saveToken } from "./lib/token";
 import type { Job, Report, Session, Settings, ThemeChoice } from "./lib/types";
@@ -207,7 +208,7 @@ function Routes() {
   const { jobs, justEnded } = useApp();
   const running = jobs.find((j) => j.status === "queued" || j.status === "running");
   const step = running && Math.min(running.steps.filter((s) => s.status === "done").length + 1, running.steps.length);
-  const lead = running ? `${step}/${running.steps.length} ${running.request.target_name}` : justEnded ? `${justEnded.status === "completed" ? "Ready" : "Failed"}: ${justEnded.request.target_name}` : null;
+  const lead = running ? `${step}/${running.steps.length} ${running.request.target_name}` : justEnded ? `${isReady(justEnded) ? "Ready" : justEnded.status === "completed" ? "Converted" : "Failed"}: ${justEnded.request.target_name}` : null;
   useEffect(() => {
     const names = { home: "Home", models: "Models", configure: "Configure", job: "Conversion", history: "History", settings: "Settings" } as const;
     document.title = lead ? `${lead} · ONNX Forge` : `${names[route.name]}. ONNX Forge`;

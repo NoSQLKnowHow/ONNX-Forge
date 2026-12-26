@@ -613,10 +613,11 @@ deliberately conservative and is meant to grow with your evidence.
    **External data: With external data**. Press **Start conversion**. If it is greyed out, the list under it says what is
    still needed; click an item to go to it.
 3. Watch the five steps. The first run downloads the model from Hugging Face, so allow several minutes on CPU.
-   The live log shows the converter's own output. The bar has one part per step and shows no percentage, because OML4Py
+   The live log shows the converter's own output under the step it belongs to, with warnings in yellow and errors in red.
+   Scroll up to read and it stays where you are; a button takes you back to the newest line. The bar has one part per step and shows no percentage, because OML4Py
    doesn't report how far along it is within a step.
-4. You can leave the page. The sidebar keeps showing the running step, and a notice appears on whichever screen you are on
-   when the conversion ends.
+4. You can leave the page. The sidebar (and the home page) keeps showing the running step, and you are told on whichever
+   screen you are on when the conversion ends.
 
 ![The Configure screen with the target name BGE_BASE_EN_V1_5, max sequence length 512, L2 normalization on, quantization None and external data selected, plus a live conversion summary](docs/images/03-configure.png)
 
@@ -626,7 +627,9 @@ deliberately conservative and is meant to grow with your evidence.
 
 *The progress screen (step 3 above): five steps with a live log. This capture used the placeholder converter, so the log says so; a real run shows OML4Py's own output.*
 
-Expected: the screen moves to **Your model is ready for Oracle**, and the file shows a `.zip` model file. This is the first
+Expected: the screen moves to **Your model is ready for Oracle**, and the file shows a `.zip` model file. It says so only
+when the test sentence ran and the vector had the right length. Otherwise the title is **Converted, but not test-run** or
+**Converted, with one thing to check**, and a yellow box says what to do. This is the first
 real exercise of OML4Py, so if the job **fails**, open it, press **Copy log**, and keep that and the error. That is the most
 useful output of the whole exercise. **Try again** checks the model again and opens Configure with the same settings.
 
@@ -649,12 +652,12 @@ sha256sum bundle/BGE_BASE_EN_V1_5.zip
 On the success screen, look at the numbers in the band at the top. The **Output norm** tile says "L2 verified" only when L2 normalization was on and the measured length is about 1.0. If it says "expected 1.0: not normalized?", the job log also carries a WARN: OML4Py's pipeline summary printed `mean_pooling,mean_pooling`, so please report that value.
 
 **Smoke test: PASS** with a measured dimension (768) means ONNX Forge
-could run the converted model locally. **SKIPPED** is acceptable and expected if onnxruntime cannot run the Oracle graph on
+could run the converted model locally. **NOT RUN** (`skipped` in the manifest) is acceptable and expected if onnxruntime cannot run the Oracle graph on
 its own; the reason is shown. Please note which one you get.
 
 ![The success screen: a deep teal band with the model name, its dimensions, output norm, latency and smoke test and a Download button, and below it the database import form](docs/images/05-success.png)
 
-*The success screen. This capture used the placeholder converter, so the dimensions (`~8`), the skipped smoke test and the "Mock output" notice are placeholders. With a real model you see its real dimensions, the measured output norm and the smoke test result.*
+*The success screen. This capture used the placeholder converter, so the dimensions (`~8`), the smoke test that was not run and the "Mock output" notice are placeholders. With a real model you see its real dimensions, the measured output norm and the smoke test result.*
 
 Then repeat step 7 with **External data: Single file** and a different target name (for example `BGE_BASE_SINGLE`). Expected:
 a `.onnx` model file instead of a `.zip`, and load steps with no external-data parts (no inner unzip and no
@@ -671,14 +674,14 @@ not, the difference between the two outputs is what to investigate.
 
 ![The History screen: totals, a search box with filters, and one completed conversion with a Download button](docs/images/06-history.png)
 
-*History lists every conversion, with its log. The five newest bundles stay on disk. (This capture shows a placeholder-converter run, marked "mock".)*
+*History lists every conversion by day, with its log; each filter shows how many it matches. The 15 newest rows show first. The five newest bundles stay on disk. (This capture shows a placeholder-converter run, marked "mock".)*
 
 | Test | You should see |
 |---|---|
 | Start a second conversion while one is running | The start is refused with "A conversion is already running". |
-| Start one, then press **Cancel** on the progress screen | It stops within a few seconds and shows **Cancelled**. No bundle, no leftover files. |
+| Start one, press **Cancel conversion** on the progress screen, then **Stop it** | It asks first, and the run carries on until you confirm. Then it stops within a few seconds and shows **Cancelled**. No bundle, no leftover files. |
 | Restart it (**Restart** in your command table), then reload the page | You are still signed in with the same link, and **History** still lists your conversions. |
-| Convert six models in total | Only the five newest bundles stay on disk; the oldest row shows **Evicted** but keeps its log. |
+| Convert six models in total | Only the five newest bundles stay on disk; the oldest row shows **Bundle removed** but keeps its log. |
 | Settings, press **Dark** | The whole interface switches and the choice survives a reload. |
 
 #### Step 11. Database import (optional)
@@ -689,7 +692,9 @@ not, the difference between the two outputs is what to investigate.
 3. If your database needs a wallet (Autonomous AI Database with mutual TLS), choose the wallet `.zip` under **Wallet**,
    exactly as you downloaded it from the database console (Database connection, then Download wallet). Don't unzip it.
    Databases reached with a plain connect string need no wallet.
-4. Type the database password (and the wallet password, if your wallet has one) and press **Import into database**.
+4. Type the database password (and the wallet password, if your wallet has one) and press **Import into database**. The panel counts the time while the database works.
+5. When it has worked, the title changes to **Your model is in Oracle**, with what was done and a short SQL query to try.
+   It is still there when you open the job again. **Import again** brings the form back.
 
 **What happens to the wallet.** It stays in your browser tab's memory and is sent with each import. On the server it is
 unpacked into a private folder under `/tmp`, which is memory-backed in the container, used for that one import, and

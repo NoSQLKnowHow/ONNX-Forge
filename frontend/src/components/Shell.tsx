@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useApp } from "../app-context";
 import { durationSeconds, formatDuration, longDuration, shortAge } from "../lib/format";
+import { isReady } from "../lib/proof";
 import { useRouter } from "../lib/router";
 import type { Job } from "../lib/types";
 import { Button, Icon, OracleO } from "./ui";
@@ -21,17 +22,24 @@ export function Crumbs({ items }: { items: string[] }) {
 const STAGES = ["Check the model", "Configure", "Convert", "Load into Oracle"];
 
 /** Where you are on the way from a Hugging Face id to a model in the database. */
-export function Journey({ stage }: { stage: number }) {
+export function Journey({ stage, stopped, links = [] }: { stage: number; stopped?: "failed" | "cancelled"; links?: (() => void)[] }) {
   return (
     <ol className="journey" aria-label="Steps from model id to database">
       {STAGES.map((label, i) => {
         const n = i + 1;
-        const state = n < stage ? "done" : n === stage ? "here" : "next";
-        return (
-          <li key={label} className={state} aria-current={state === "here" ? "step" : undefined}>
-            <span className="j-n">{state === "done" ? <Icon name="check" /> : n}</span>
-            <span className="j-l">{label}</span>
+        const state = n < stage ? "done" : n > stage ? "next" : stopped ? "stopped" : "here";
+        const go = state === "done" ? links[i] : undefined;
+        const body = (
+          <>
+            <span className="j-n">{state === "done" ? <Icon name="check" /> : state === "stopped" ? <Icon name="x" /> : n}</span>
+            <span className="j-l">{label}{state === "stopped" && <span className="j-s"> {stopped}</span>}</span>
             {state === "done" && <span className="sr-only">done</span>}
+          </>
+        );
+        return (
+          <li key={label} className={state} aria-current={n === stage ? "step" : undefined}>
+            {go ? <button type="button" onClick={go}>{body}</button> : body}
+            {state === "here" && <span className="j-bar" aria-hidden="true" />}
           </li>
         );
       })}
@@ -39,14 +47,14 @@ export function Journey({ stage }: { stage: number }) {
   );
 }
 
-export function PageHeader({ crumbs, stage, title, sub, actions }: { crumbs: string[]; stage?: number; title: string; sub?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ crumbs, stage, stopped, links, title, sub, actions }: { crumbs: string[]; stage?: number; stopped?: "failed" | "cancelled"; links?: (() => void)[]; title: string; sub?: ReactNode; actions?: ReactNode }) {
   return (
     <>
-    {stage !== undefined && <Journey stage={stage} />}
+    {stage !== undefined && <Journey stage={stage} stopped={stopped} links={links} />}
     <header className="page-header">
       <div>
         {stage === undefined && <Crumbs items={crumbs} />}
-        <h1 className="ph-title">{title}</h1>
+        <h1 className="ph-title" tabIndex={-1}>{title}</h1>
         {sub && <div className="ph-sub">{sub}</div>}
       </div>
       {actions && <div className="ph-actions">{actions}</div>}
@@ -81,14 +89,15 @@ function EndedNotice() {
   const { navigate } = useRouter();
   if (!job) return <div role="status" />;
   const ok = job.status === "completed";
+  const ready = isReady(job);
   return (
     <div role="status">
       <div className={`ended ${ok ? "ok" : "bad"}`}>
         <Icon name={ok ? "check" : "warn"} />
         <span className="en-text">
-          <b>{job.request.target_name}</b> {ok ? `is ready. Converted in ${longDuration(durationSeconds(job.started_at, job.finished_at))}.` : "could not be converted."}
+          <b>{job.request.target_name}</b> {ok ? `${ready ? "is ready. Converted" : "was converted"} in ${longDuration(durationSeconds(job.started_at, job.finished_at))}.` : "could not be converted."}
         </span>
-        <Button variant="primary" small onClick={() => navigate(`/jobs/${job.id}`)}>{ok ? "Load it into Oracle" : "See what happened"} <Icon name="arrow" /></Button>
+        <Button variant="primary" small onClick={() => navigate(`/jobs/${job.id}`)}>{ready ? "Load it into Oracle" : ok ? "See the result" : "See what happened"} <Icon name="arrow" /></Button>
         <button type="button" className="en-x" aria-label="Dismiss" onClick={dismissEnded}><Icon name="x" /></button>
       </div>
     </div>
@@ -96,7 +105,8 @@ function EndedNotice() {
 }
 
 function Rail({ active }: { active: "models" | "history" | "settings" }) {
-  const { navigate } = useRouter();
+  const { route, navigate } = useRouter();
+  const open = route.name === "job" ? route.id : null;
   const { session, jobs, theme, setTheme } = useApp();
   const running = jobs.find((j) => j.status === "queued" || j.status === "running");
   const recent = jobs.filter((j) => j !== running).slice(0, 3);
@@ -127,7 +137,7 @@ function Rail({ active }: { active: "models" | "history" | "settings" }) {
           <div className="nav-label">Recent jobs</div>
           <div className="rail-jobs">
             {recent.map((j) => (
-              <div key={j.id} className="job" role="link" tabIndex={0} onClick={() => navigate(`/jobs/${j.id}`)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && navigate(`/jobs/${j.id}`)}>
+              <div key={j.id} className={`job${j.id === open ? " open" : ""}`} role="link" aria-current={j.id === open ? "page" : undefined} tabIndex={0} onClick={() => navigate(`/jobs/${j.id}`)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && navigate(`/jobs/${j.id}`)}>
                 <span className={dot(j.status)} />
                 <span className="nm">{j.request.target_name}</span>
                 <span className="age">{shortAge(j.created_at)}</span>
@@ -165,8 +175,9 @@ export function Shell({ active, children }: { active: "models" | "history" | "se
   const { session } = useApp();
   return (
     <div className="shell">
+      <a className="skip" href="#work" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>("h1")?.focus(); }}>Skip the sidebar</a>
       <Rail active={active} />
-      <div className="main">
+      <main className="main" id="work">
         <div className="strip" />
         <EndedNotice />
         {session.mock && (
@@ -176,7 +187,7 @@ export function Shell({ active, children }: { active: "models" | "history" | "se
         )}
         {children}
         <Footer />
-      </div>
+      </main>
     </div>
   );
 }

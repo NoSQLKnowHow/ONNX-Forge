@@ -76,6 +76,19 @@ export function formatDate(iso: string): string {
   return `${MONTHS[d.getMonth()]} ${d.getDate()} · ${hh}:${mm}`;
 }
 
+/** "Today", "Yesterday", or "Tuesday, Dec 22" (with the year when it isn't this one), in the browser's own time zone. */
+export function dayLabel(iso: string, now: number = Date.now()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const today = new Date(now);
+  const midnight = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  const ago = (midnight(today) - midnight(d)) / 86400000;
+  if (ago === 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d.getDay()];
+  return `${weekday}, ${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === today.getFullYear() ? "" : ` ${d.getFullYear()}`}`;
+}
+
 export function clockTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -120,4 +133,21 @@ export function sanitizeTarget(modelId: string, int8: boolean): string {
   if (!base || !/^[A-Z]/.test(base)) base = `M_${base}`.replace(/_+$/, "");
   base = base.slice(0, 128 - suffix.length).replace(/_+$/, "");
   return base + suffix;
+}
+
+/** What went wrong in a few words. The server's message explains it; the code is shown small, for a bug report. */
+export const FAILURE: Record<string, string> = {
+  timeout: "It ran out of time",
+  missing_package: "A Python package is missing",
+  dry_run_failed: "The tokenizer could not be loaded",
+  validation_failed: "The output did not pass its checks",
+  converter_unavailable: "The converter is not installed",
+  interrupted: "ONNX Forge restarted during the run",
+  worker_failed: "The converter stopped unexpectedly",
+  conversion_failed: "OML4Py could not convert this model",
+};
+
+/** The one way the screens name a model's precision. */
+export function precision(q: "none" | "int8"): string {
+  return q === "int8" ? "Int8" : "FP32";
 }

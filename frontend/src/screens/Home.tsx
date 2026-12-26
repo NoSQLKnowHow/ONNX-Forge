@@ -4,7 +4,8 @@ import { Footer } from "../components/Shell";
 import { Button, Icon, OracleO } from "../components/ui";
 import { useForge } from "../forge/ForgeStage";
 import { api } from "../lib/api";
-import { isModelId, shortAge } from "../lib/format";
+import { formatDuration, isModelId, shortAge } from "../lib/format";
+import { isReady } from "../lib/proof";
 import { useRouter } from "../lib/router";
 import type { FeaturedModel, Job } from "../lib/types";
 
@@ -12,7 +13,7 @@ const WHITE_HOT = "#fff1d6";
 const GLOW = "0 0 6px rgba(255, 190, 110, .9), 0 0 26px rgba(255, 122, 30, .85), 0 0 70px rgba(199, 70, 52, .75)";
 
 export function Home() {
-  const { session, jobs } = useApp();
+  const { session, jobs, justEnded } = useApp();
   const { navigate } = useRouter();
   const forge = useForge();
   const { onStrike } = forge;
@@ -90,7 +91,7 @@ export function Home() {
       )}
       <main className="home-main">
         <div className="home-lead">
-          <h1>
+          <h1 tabIndex={-1}>
             <span ref={(el) => { lines.current[0] = el; }}>Raw model in.</span>{" "}
             <span ref={(el) => { lines.current[1] = el; }}>Oracle-ready ONNX out.</span>
           </h1>
@@ -124,7 +125,7 @@ export function Home() {
         </div>
         <button type="button" className="home-anvil" aria-label="Strike the anvil" disabled={!forge.burning || forge.status !== "live"} onClick={() => forge.strike()} />
       </main>
-      <Bench jobs={jobs} open={(id) => navigate(`/jobs/${id}`)} />
+      <Bench jobs={jobs} fresh={justEnded ?? null} open={(id) => navigate(`/jobs/${id}`)} />
       <Footer />
     </div>
   );
@@ -132,9 +133,16 @@ export function Home() {
 
 const STATUS: Record<Job["status"], string> = { queued: "Waiting its turn", running: "In the fire", completed: "Forged", failed: "Failed", cancelled: "Cancelled" };
 
-/** The newest conversions, straight from the job list. */
-function Bench({ jobs, open }: { jobs: Job[]; open: (id: string) => void }) {
+/** The newest conversions, straight from the job list. The running one counts up; one that just ended says what to do next. */
+function Bench({ jobs, fresh, open }: { jobs: Job[]; fresh: Job | null; open: (id: string) => void }) {
   const shown = jobs.slice(0, 4);
+  const active = shown.some((j) => j.status === "running");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [active]);
   if (shown.length === 0) {
     return (
       <section className="home-bench bare" aria-label="Recent conversions">
@@ -145,15 +153,25 @@ function Bench({ jobs, open }: { jobs: Job[]; open: (id: string) => void }) {
   return (
     <section className="home-bench" aria-label="Recent conversions">
       {shown.map((j) => {
-        const step = j.status === "running" ? j.steps.find((s) => s.status === "running")?.label : undefined;
+        const running = j.status === "running";
+        const step = running ? j.steps.find((s) => s.status === "running")?.label : undefined;
+        const n = Math.min(j.steps.filter((s) => s.status === "done").length + 1, j.steps.length);
+        const isFresh = fresh?.id === j.id;
+        const age = running ? formatDuration(Math.max(0, (now - Date.parse(j.started_at ?? j.created_at)) / 1000)) : shortAge(j.created_at);
         return (
-          <button key={j.id} type="button" className={`piece ${j.status}`} onClick={() => open(j.id)}>
-            <span className="piece-state">{STATUS[j.status]}<i>{shortAge(j.created_at)}</i></span>
+          <button key={j.id} type="button" className={`piece ${j.status}${isFresh ? " fresh" : ""}`} onClick={() => open(j.id)}>
+            <span className="piece-state">{isFresh && j.status === "completed" ? "Just forged" : STATUS[j.status]}{running && ` · step ${n} of ${j.steps.length}`}<i>{age}</i></span>
             <span className="piece-name">{j.request.target_name}</span>
-            <span className="piece-from">{step ?? j.request.model_id}</span>
+            {isFresh ? (
+              <span className="piece-next">{isReady(j) ? "Load it into Oracle" : j.status === "completed" ? "See the result" : "See what happened"} <Icon name="arrow" /></span>
+            ) : (
+              <span className="piece-from">{step ?? j.request.model_id}</span>
+            )}
+            {running && <span className="piece-track" aria-hidden="true">{j.steps.map((s) => <span key={s.key} className={s.status} />)}</span>}
           </button>
         );
       })}
+      <span className="sr-only" role="status">{fresh && `${fresh.request.target_name} ${isReady(fresh) ? "is ready to load into Oracle" : fresh.status === "completed" ? "was converted" : "could not be converted"}.`}</span>
     </section>
   );
 }

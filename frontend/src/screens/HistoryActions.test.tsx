@@ -47,7 +47,7 @@ function renderHistory() {
     </RouterProvider>,
   );
 }
-const expandRow = () => fireEvent.click(screen.getByRole("row", { expanded: false }));
+const expandRow = () => fireEvent.click(screen.getByRole("button", { name: /^Details of BGE_BASE/, expanded: false }));
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
@@ -66,7 +66,7 @@ describe("History row actions report failures (issue #13)", () => {
     const before = refreshJobs.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: /^Download$/ }));
     expect((await screen.findByRole("alert")).textContent).toBe("This conversion has no bundle on disk.");
-    expect(refreshJobs.mock.calls.length).toBeGreaterThan(before); // the row can switch to "Evicted"
+    expect(refreshJobs.mock.calls.length).toBeGreaterThan(before); // the row can switch to "Bundle removed"
   });
 
   it("shows why a delete failed instead of leaving the confirmation hanging", async () => {

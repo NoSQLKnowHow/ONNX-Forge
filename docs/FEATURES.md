@@ -38,7 +38,7 @@ afternoon:
 | Run it | A script in a terminal; Ctrl+C and hope | Live progress and log in the browser, a real **Cancel** that stops the whole process, and a timeout |
 | Check the output | Your own test code, if any | Automatic validation: ONNX checker, a smoke inference, the dimension count and an honest report of whether vectors are normalized |
 | Get it into Oracle | Write the SQL yourself, separately for on-premises and Autonomous | **One-click database import**, or generated step-by-step instructions and SQL scripts for both targets, filled in with your names |
-| Keep track | Folders of files | History of the last conversions, re-download, re-convert, and a download cache that cleans itself up |
+| Keep track | Folders of files | History of the last conversions, re-download, convert again, and a download cache that cleans itself up |
 | Custom model code | `trust_remote_code=True` and hope you read it | Blocked by default; an explicit opt-in that says where the code runs, why it's needed, and links to every file to review |
 
 ### Why that matters
@@ -118,7 +118,7 @@ Each output goes through `onnx.checker` and a smoke inference with `onnxruntime`
 
 - the embedding dimension count
 - the vector's length, labelled **"L2 verified"** only when it was actually measured at about 1
-- **SKIPPED with the reason** when a check can't run, instead of a silent pass
+- **NOT RUN with the reason** when a check can't run, instead of a silent pass
 
 External-data archives are checked by one shared function, used both after conversion and before import.
 
@@ -165,7 +165,8 @@ Code: `importer.py`, `db_errors.py`, `wallet.py`, `guide.py`; `frontend/src/comp
 
 ### 7. History, storage and housekeeping
 
-- **History:** past jobs with status, log, download, delete and **Re-convert**. The five newest bundles are kept.
+- **History:** past jobs with status, log, download, delete and **Convert again**,
+  grouped by day, with a count on each filter. The five newest bundles are kept.
 - **Download cache:** a 10 GB limit by default, least recently used models evicted first, and a **Clear download cache**
   button in Settings.
 - **Startup cleanup:** removes what an interrupted conversion left behind, orphaned bundles and temporary files.

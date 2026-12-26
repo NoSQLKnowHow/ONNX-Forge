@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureApi } from "../lib/api";
 import type { Job, JobEvent } from "../lib/types";
@@ -76,6 +76,57 @@ describe("Job screen while a conversion runs (issue #26)", () => {
     await stream.send({ seq: 1, ts: T, type: "log", level: "ERROR", msg: "Tokenizer not supported" });
     const row = await within(log).findByText("Tokenizer not supported");
     expect(row.closest("div")).toHaveClass("row-error");
+  });
+
+  it("puts each line under the step it belongs to", async () => {
+    renderWithApp(<JobScreen id={ID} />);
+    const log = await screen.findByRole("log", { name: "Conversion log" });
+    await stream.send({ seq: 1, ts: T, type: "step", key: "export", status: "running" });
+    await stream.send({ seq: 2, ts: T, type: "log", level: "WARN", msg: "Slow disk" });
+    await waitFor(() => expect(log.children).toHaveLength(2));
+    expect(log.children[0]).toHaveTextContent("Step 2 · Export to ONNX");
+    expect(log.children[1]).toHaveClass("row-warn");
+  });
+
+  it("follows the end of the log only while you are at the end", async () => {
+    renderWithApp(<JobScreen id={ID} />);
+    const log = await screen.findByRole("log", { name: "Conversion log" });
+    Object.defineProperties(log, { scrollHeight: { value: 500, configurable: true }, clientHeight: { value: 100 } });
+    await stream.send({ seq: 1, ts: T, type: "log", level: "INFO", msg: "one" });
+    await waitFor(() => expect(log.scrollTop).toBe(500));
+    log.scrollTop = 40; // the reader goes back up
+    fireEvent.scroll(log);
+    await stream.send({ seq: 2, ts: T, type: "log", level: "INFO", msg: "two" });
+    await stream.send({ seq: 3, ts: T, type: "log", level: "INFO", msg: "three" });
+    const down = await screen.findByRole("button", { name: "2 new lines" });
+    expect(log.scrollTop).toBe(40);
+    fireEvent.click(down);
+    fireEvent.scroll(log);
+    expect(log.scrollTop).toBe(500);
+    expect(screen.queryByRole("button", { name: /new line/ })).toBeNull();
+  });
+
+  it("asks before it stops a conversion, and does nothing until you say so", async () => {
+    const cancelled = vi.fn(() => { record = { ...running, status: "cancelled", finished_at: T }; return json(record); });
+    mockApi({
+      [`GET /api/conversions/${ID}/events`]: () => stream.response(),
+      [`GET /api/conversions/${ID}`]: () => json(record),
+      [`POST /api/conversions/${ID}/cancel`]: cancelled,
+    });
+    renderWithApp(<JobScreen id={ID} />);
+    const cancel = await screen.findByRole("button", { name: "Cancel conversion" });
+    fireEvent.click(cancel);
+    const ask = screen.getByRole("alertdialog", { name: "Stop this conversion?" });
+    expect(within(ask).getByRole("button", { name: "Keep converting" })).toHaveFocus(); // Enter is harmless
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(cancel).toHaveFocus());
+    expect(cancelled).not.toHaveBeenCalled();
+
+    fireEvent.click(cancel);
+    fireEvent.click(screen.getByRole("button", { name: "Stop it" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "The conversion was cancelled" })).toHaveFocus(); // not lost with the button
+    expect(cancelled).toHaveBeenCalledTimes(1);
   });
 
   it("says so when the conversion does not exist", async () => {
