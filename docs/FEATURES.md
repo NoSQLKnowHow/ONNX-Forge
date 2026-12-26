@@ -60,7 +60,7 @@ This section is for the engineers taking it over. Paths are relative to the repo
 
 ### 1. Eligibility pre-flight check
 
-Type a model id (or pick a featured one) and press **Check model**. ONNX Forge reads the model's metadata and config files
+Type a model id, paste the link to its Hugging Face page, or pick a featured model, then press **Check model**. ONNX Forge reads the model's metadata and config files
 from Hugging Face, downloads no weights, and returns **Eligible**, **Eligible, review** or **Not eligible**, with one row per
 check.
 
@@ -68,10 +68,11 @@ check.
   - the tokenizer belongs to a family Oracle documents (BERT, GPT2, SentencePiece, CLIP, RoBERTa)
   - the model's architecture is one the `transformers` version pinned by OML4Py knows, or one its own custom code supplies
 - **Missing or gated models** get a clear error instead of a report: it names both causes (a typo, or a gated or private
-  model) and points to the access token in Settings.
+  model) and has a button that goes to the access token in Settings; going back checks the model again.
 - **Advisory checks** (warnings only): size, license, and whether it's on OML4Py's preconfigured list.
 - **Display:** a band at the top gives the answer, what to review and the Configure button, and stays in view. Below it,
   blocking and warning rows are boxed, labelled and listed first, so the reason a model fails can't be missed.
+- **Convert now:** a model with nothing to review can be converted from its report in one click, with the standard settings.
 - **Checked models** are remembered on the server (the 50 newest), each with a **×**, plus **Remove not eligible** to clear
   the rejects in one click.
 - **Network:** Hugging Face rate limits get a plain explanation, and an optional HTTP(S) proxy and access token apply to
@@ -100,10 +101,14 @@ Code: `eligibility.py` (custom-code detection), `frontend/src/components/CustomC
   model), normalization, distance metric, lowercase input, and the smoke-test text.
 - **Live summary:** the output file name and bundle name update as you change options. If something still stops the start,
   a list under the button says what and takes you there.
+- **Your settings stay put:** changes survive stepping back or reloading, are marked in the summary, and can be reset. A name
+  already used for a different model is pointed out.
 - **Runs in its own subprocess:** one conversion at a time, with a scrubbed environment. Progress and the log stream to the
   browser over Server-Sent Events and reconnect if the stream drops.
 - **Honest progress:** one part of the bar per real step, with that step's own time, and no invented percentage.
 - **Go and do something else:** the running step stays in the sidebar and the browser tab, and a notice says when it ends.
+  An optional desktop notice covers the case where the tab is in the background.
+- **How long will it take?** The screen says how long the same model took last time.
 - **Try again** after a failure or a cancel opens Configure with the same settings. Permission to run custom code is always
   asked again.
 - **Cancel** kills the whole process tree, even mid-download or mid-packaging. A configurable timeout (30 minutes by
@@ -181,6 +186,9 @@ Code: `jobs.py`, `cache.py`, `storage.py`; `frontend/src/screens/History.tsx`, `
   takes a model id straight to the eligibility check and shows the four newest conversions. It can be paused, respects the
   system's reduced-motion setting, and falls back to a still picture without a capable GPU. The sign-in page is the same
   forge, unlit.
+- **Sign-in** takes the token or the whole sign-in link, and shows the command that prints it with a **Copy** button.
+- **When something goes wrong:** a notice says when the server isn't answering and clears itself once it is back, and a
+  fault in one screen shows a way on instead of a blank page.
 - **Theme:** follows the operating system by default (System), or Light or Dark. Home and sign-in are always dark.
 - **Hugging Face:** one section holds the access token (with a **Test** button) and the proxy.
 - **Storage** and **About** sections, and a side nav that tracks the section on screen.
@@ -206,7 +214,7 @@ Code: `security.py`, `__main__.py`, `Dockerfile`, `docker-compose.yml`, `scripts
 
 ### 10. Engineering quality
 
-- **Tests:** about 480 backend tests (95% coverage, the converter subprocess included) and about 170 frontend tests.
+- **Tests:** about 480 backend tests (95% coverage, the converter subprocess included) and about 220 frontend tests.
 - **CI on every pull request:**
   - lint: `ruff`, ESLint with security and React Hooks rules
   - type checks

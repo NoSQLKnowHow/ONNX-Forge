@@ -58,6 +58,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     window.history[opts?.replace ? "replaceState" : "pushState"](null, "", path);
     const show = () => {
       flushSync(() => setLoc({ path: window.location.pathname, search: window.location.search }));
+      if (window.location.hash) return; // a link to one part of a screen: that screen scrolls and focuses it itself
       window.scrollTo(0, 0);
       // Start the keyboard and the screen reader at the new screen's title, not back at the top of the sidebar.
       document.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });

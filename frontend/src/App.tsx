@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppCtx, useApp, type AppState } from "./app-context";
+import { ConnectionNotice, ScreenGuard } from "./components/Safety";
 import { ForgeStage } from "./forge/ForgeStage";
 import { api, ApiError, configureApi } from "./lib/api";
+import { announce } from "./lib/notify";
+import { toToken } from "./lib/paste";
 import { isReady } from "./lib/proof";
 import { RouterProvider, useRouter } from "./lib/router";
 import { clearToken, loadToken, saveToken } from "./lib/token";
@@ -52,7 +55,7 @@ function initialReport(): Report | null {
 export default function App() {
   return (
     <RouterProvider>
-      <Root />
+      <ScreenGuard><Root /></ScreenGuard>
     </RouterProvider>
   );
 }
@@ -131,7 +134,7 @@ function Root() {
 
   // Keep the sidebar, History and Settings current while a job runs. A job's own screen follows its event stream
   // and refreshes this list when the job ends, so there is nothing to poll while you watch it.
-  const { route } = useRouter();
+  const { route, navigate } = useRouter();
   const pollJobs = jobs.some((j) => (j.status === "queued" || j.status === "running") && !(route.name === "job" && route.id === j.id));
   useEffect(() => {
     if (!pollJobs || !session) return;
@@ -148,6 +151,7 @@ function Root() {
       else if (activeIds.current.delete(j.id) && !(route.name === "job" && route.id === j.id) && j.status !== "cancelled") setJustEnded(j);
     }
   }, [jobs, route]);
+  useAnnouncements(jobs, navigate);
   const openJob = route.name === "job" ? route.id : null;
   const shownEnded = justEnded && justEnded.id !== openJob ? justEnded : null; // noteJob drops it once its screen has opened
   const dismissEnded = useCallback(() => setJustEnded(null), []);
@@ -155,6 +159,9 @@ function Root() {
     setJobs((all) => (all.some((x) => x.id === j.id) ? all.map((x) => (x.id === j.id ? j : x)) : [j, ...all]));
     setJustEnded((e) => (e?.id === j.id ? null : e));
   }, []);
+
+  /** The server is answering again: catch up on what happened meanwhile. */
+  const catchUp = useCallback(() => { void refreshJobs(); void refreshSettings(); void refreshSession(); }, [refreshJobs, refreshSettings, refreshSession]);
 
   const setTheme = useCallback((t: ThemeChoice) => {
     setThemeChoice(t);
@@ -185,12 +192,13 @@ function Root() {
     return (
       <ForgeStage mood={token && state ? "lit" : "banked"}>
         {!token ? (
-          <Login error={loginError} onSubmit={(t) => { setLoginError(null); setSigningIn(true); setToken(t); }} />
+          <Login error={loginError} onSubmit={(t) => { setLoginError(null); setSigningIn(true); setToken(toToken(t)); }} />
         ) : !state ? (
           <div className="login-wrap" role="status" aria-live="polite"><div className="muted">Lighting the forge…</div></div>
         ) : (
           <AppCtx.Provider value={state}>
-            <Routes />
+            <ScreenGuard key={route.name === "job" ? route.id : route.name}><Routes /></ScreenGuard>
+            <ConnectionNotice onBack={catchUp} />
           </AppCtx.Provider>
         )}
       </ForgeStage>
@@ -198,9 +206,21 @@ function Root() {
   }
   return (
     <AppCtx.Provider value={state}>
-      <Routes />
+      <ScreenGuard key={route.name === "job" ? route.id : route.name}><Routes /></ScreenGuard>
+      <ConnectionNotice onBack={catchUp} />
     </AppCtx.Provider>
   );
+}
+
+/** The desktop notice, for whoever asked for one: any conversion that ends, whichever screen is open. */
+function useAnnouncements(jobs: Job[], navigate: (path: string) => void): void {
+  const active = useRef(new Set<string>());
+  useEffect(() => {
+    for (const j of jobs) {
+      if (j.status === "queued" || j.status === "running") active.current.add(j.id);
+      else if (active.current.delete(j.id) && j.status !== "cancelled") announce(j, () => navigate(`/jobs/${j.id}`));
+    }
+  }, [jobs, navigate]);
 }
 
 function Routes() {
@@ -211,7 +231,7 @@ function Routes() {
   const lead = running ? `${step}/${running.steps.length} ${running.request.target_name}` : justEnded ? `${isReady(justEnded) ? "Ready" : justEnded.status === "completed" ? "Converted" : "Failed"}: ${justEnded.request.target_name}` : null;
   useEffect(() => {
     const names = { home: "Home", models: "Models", configure: "Configure", job: "Conversion", history: "History", settings: "Settings" } as const;
-    document.title = lead ? `${lead} · ONNX Forge` : `${names[route.name]}. ONNX Forge`;
+    document.title = lead ? `${lead} · ONNX Forge` : `${names[route.name]} · ONNX Forge`;
   }, [route, lead]);
   switch (route.name) {
     case "home": return <Home />;

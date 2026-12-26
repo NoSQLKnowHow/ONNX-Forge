@@ -84,7 +84,7 @@ export function History() {
       <PageHeader
         crumbs={["History", "All conversions"]}
         title="History"
-        sub={`Every conversion on this install. The ${kept} newest bundles are kept on disk; the records and logs stay.`}
+        sub={`Every conversion made here. The ${kept} newest bundles are kept on disk; the records and logs stay.`}
         actions={<>
           <Button variant="ghost" icon="download" onClick={exportLog} disabled={jobs.length === 0}>Export history</Button>
           <Button variant="secondary" icon="grid" onClick={() => navigate("/models")}>Browse models</Button>
@@ -251,7 +251,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
             {job.status === "completed" && !evicted && <Button variant="primary" small icon="download" onClick={dl}>Download bundle</Button>}
             {job.status === "completed" && !evicted && <Button variant="secondary" small onClick={() => navigate(`/jobs/${job.id}`)}>Open result</Button>}
             {job.status !== "completed" && job.status !== "queued" && job.status !== "running" && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Try again</Button>}
-            {evicted && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Convert again</Button>}
+            {job.status === "completed" && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>{busy ? "Checking…" : "Convert again"}</Button>}
             {job.status !== "queued" && job.status !== "running" && (confirm ? (
               <span className="confirm">Delete this record and its bundle?
                 <Button variant="danger" small onClick={remove}>Yes, delete</Button>

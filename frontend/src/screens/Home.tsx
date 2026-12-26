@@ -4,7 +4,8 @@ import { Footer } from "../components/Shell";
 import { Button, Icon, OracleO } from "../components/ui";
 import { useForge } from "../forge/ForgeStage";
 import { api } from "../lib/api";
-import { formatDuration, isModelId, shortAge } from "../lib/format";
+import { formatDuration, shortAge } from "../lib/format";
+import { notAModel, toModelId } from "../lib/paste";
 import { isReady } from "../lib/proof";
 import { useRouter } from "../lib/router";
 import type { FeaturedModel, Job } from "../lib/types";
@@ -58,11 +59,12 @@ export function Home() {
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const id = input.trim();
-    if (!isModelId(id)) {
-      setError("That does not look like a Hugging Face model id. Use the form organisation/model-name.");
+    const id = toModelId(input);
+    if (!id) {
+      setError(notAModel(input));
       return;
     }
+    setInput(id);
     go(id);
   };
 
@@ -97,7 +99,7 @@ export function Home() {
           </h1>
           <p>Name a Hugging Face embedding model. ONNX Forge checks that Oracle can load it, converts it, and hands you a bundle to load into your database.</p>
           <form onSubmit={submit} noValidate>
-            <label htmlFor="home-model">Hugging Face model id</label>
+            <label htmlFor="home-model">Hugging Face model id or link</label>
             <div className={`home-field${error ? " invalid" : ""}`}>
               <input
                 id="home-model"

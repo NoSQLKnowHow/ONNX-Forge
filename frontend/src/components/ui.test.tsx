@@ -81,9 +81,9 @@ describe("login", () => {
     render(<Login error={null} onSubmit={onSubmit} />);
     const input = screen.getByLabelText("Access token");
     expect(input).toHaveAttribute("type", "password");
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
     fireEvent.change(input, { target: { value: "  abc123  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(onSubmit).toHaveBeenCalledWith("abc123");
   });
   it("shows the error under the heading it is given", () => {

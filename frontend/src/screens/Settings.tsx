@@ -50,6 +50,14 @@ export function SettingsScreen() {
   const limitValue = /^\d{1,6}$/.test(limit.trim()) ? Number(limit.trim()) : NaN;
   const limitOk = Number.isInteger(limitValue) && limitValue >= 0 && limitValue <= 100000;
 
+  // A link can lead straight to one section, such as the Hugging Face token.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!SECTIONS.some(([s]) => s === id)) return;
+    document.getElementById(`sec-${id}`)?.scrollIntoView?.({ block: "start" });
+    if (id === "huggingface") document.getElementById("hf-token")?.focus({ preventScroll: true });
+  }, []);
+
   const loadUsage = () => api.cache().then(setUsage, () => setUsage(null));
   useEffect(() => { void loadUsage(); }, []);
 
@@ -169,7 +177,6 @@ export function SettingsScreen() {
                   />
                 </div>
               </div>
-              <div className="field-help" style={{ marginTop: 16 }}>The {countWord(session.retention_count)} newest bundles are kept on disk. This is fixed in this version.</div>
             </div>
 
             <div className="section" id="sec-storage">
@@ -208,6 +215,10 @@ export function SettingsScreen() {
                 {answer("cache")}
                 {running && <div className="field-help">Not available while a conversion is running.</div>}
               </div>
+              <div className="field">
+                <div className="field-label">Bundles</div>
+                <div className="field-help">The {countWord(session.retention_count)} newest bundles are kept on disk. History keeps the record and log of older ones.</div>
+              </div>
             </div>
 
             <div className="section" id="sec-huggingface">
@@ -225,7 +236,7 @@ export function SettingsScreen() {
                   <span className="opt">optional</span>
                 </div>
                 <div className="field-input with-action">
-                  <input type="password" aria-label="Access token" autoComplete="new-password" placeholder={settings.hf_token_set ? `A token is saved (${settings.hf_token_hint})` : "hf_..."} value={token} onChange={(e) => setToken(e.target.value)} />
+                  <input id="hf-token" type="password" aria-label="Access token" autoComplete="new-password" placeholder={settings.hf_token_set ? `A token is saved (${settings.hf_token_hint})` : "hf_..."} value={token} onChange={(e) => setToken(e.target.value)} />
                   <Button small variant="secondary" onClick={testHf}>Test</Button>
                   <Button small variant="primary" disabled={!token} onClick={() => save("token", { hf_token: token }, "Token saved.").then(() => setToken(""))}>Save</Button>
                 </div>

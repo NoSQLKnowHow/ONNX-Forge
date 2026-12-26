@@ -44,7 +44,7 @@ describe("Signing in (issue #26)", () => {
     mockApi(signedIn);
     render(<App />);
     const field = screen.getByLabelText("Access token");
-    const go = screen.getByRole("button", { name: "Continue" });
+    const go = screen.getByRole("button", { name: "Sign in" });
     expect(go).toBeDisabled();
     fireEvent.change(field, { target: { value: `  ${TOKEN}  ` } });
     fireEvent.click(go);
@@ -73,7 +73,7 @@ describe("Signing in (issue #26)", () => {
     mockApi({ ...signedIn, "POST /api/eligibility": () => apiError(401, "unauthorized", "nope") });
     sessionStorage.setItem("onnxforge.token", TOKEN);
     render(<App />);
-    fireEvent.change(await screen.findByLabelText("Hugging Face model id"), { target: { value: "BAAI/bge-base-en-v1.5" } });
+    fireEvent.change(await screen.findByLabelText("Hugging Face model id or link"), { target: { value: "BAAI/bge-base-en-v1.5" } });
     fireEvent.click(screen.getByRole("button", { name: "Check model" }));
     expect(await screen.findByLabelText("Access token")).toBeInTheDocument();
     await waitFor(() => expect(stored()).toBeNull());
@@ -143,7 +143,7 @@ describe("A conversion that runs while you are on another screen", () => {
     await waitFor(() => expect(document.title).toBe("Ready: ALL_MINILM_L12_V2 · ONNX Forge"));
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(/is ready\. Converted in/)).toBeNull();
-    await waitFor(() => expect(document.title).toBe("History. ONNX Forge"));
+    await waitFor(() => expect(document.title).toBe("History · ONNX Forge"));
   });
 
   it("does not call a model ready when its test did not run", async () => {

@@ -17,11 +17,11 @@ OML4Py code by hand, the features in detail, and its current limits.
 
 ![The home page: a blacksmith's forge with a hammer striking glowing steel on an anvil, the headline "Raw model in. Oracle-ready ONNX out.", a field for a model id, and the latest conversions along the bottom](docs/images/00-home.jpg)
 
-*The home page. Type a model id and press **Check model**, or pick one of the suggestions. Your latest conversions are along the bottom.*
+*The home page. Type a model id or paste its Hugging Face link and press **Check model**, or pick one of the suggestions. Your latest conversions are along the bottom.*
 
 ![The Models screen: BAAI/bge-base-en-v1.5 checked, with a band at the top of its report saying it is eligible, what to review, and a Configure button, and the full list of checks below](docs/images/01-models-eligible.png)
 
-*The Models screen. Type a Hugging Face model id, press **Check model**, and the report on the right says whether Oracle can load it and why. Models you've checked stay listed under **Checked models**, even after a restart; remove one with its **×**, or every Not eligible one with **Remove not eligible**.*
+*The Models screen. Type a Hugging Face model id or paste the link to its page, press **Check model**, and the report on the right says whether Oracle can load it and why. Models you've checked stay listed under **Checked models**, even after a restart; remove one with its **×**, or every Not eligible one with **Remove not eligible**.*
 
 > Independent project, not endorsed by Oracle. ONNX Forge **installs Oracle's OML4Py client itself**, so you do not need
 > Oracle's OML4Py container image or a container-registry login. You download Oracle's client zip once (you accept Oracle's
@@ -597,7 +597,8 @@ In the browser, open **Models** from the bar at the top of the home page:
 | Click `BAAI/bge-base-en-v1.5` | **Eligible, review**. Tokenizer family BERT, supported. Size 418 MB with a "quantization recommended" advisory. License MIT. |
 | Type `Qwen/Qwen3-Embedding-0.6B` and press **Check model** | **Not eligible**: its tokenizer class (Qwen2Tokenizer) is not one ONNX Forge can match to Oracle's supported families. The report has no **Configure** button. |
 | Type `nomic-ai/nomic-embed-text-v1.5` and press **Check model** | **Eligible, review** with a "needs custom model code" row. On the Configure screen the start button stays disabled until you tick the opt-in. Try converting it only after bge-base works; it runs the model's own code. |
-| Type `not-a-real-org/not-a-model` | An error saying the model may not exist or may be gated or private. |
+| Type `not-a-real-org/not-a-model` | An error saying the model may not exist or may be gated or private, with **Add a token in Settings** and **Try again**. |
+| Paste `https://huggingface.co/BAAI/bge-small-en-v1.5` | The field turns it into `BAAI/bge-small-en-v1.5`. The model is **Eligible** with nothing to review, so the report also offers **Convert now**, which starts with the standard settings and skips the Configure screen. |
 
 ![The Models screen showing Qwen/Qwen3-Embedding-8B as Not eligible: a red box says the tokenizer is not supported, a yellow box warns that the model is large](docs/images/02-models-not-eligible.png)
 
@@ -611,19 +612,21 @@ deliberately conservative and is meant to grow with your evidence.
 1. Check `BAAI/bge-base-en-v1.5` and click **Configure** in the band at the top of its report.
 2. Leave the defaults: target name `BGE_BASE_EN_V1_5`, max length 512, L2 normalization on, **Quantization: None**,
    **External data: With external data**. Press **Start conversion**. If it is greyed out, the list under it says what is
-   still needed; click an item to go to it.
+   still needed; click an item to go to it. Settings you change are marked in the summary and kept for this browser tab;
+   **Reset to standard** puts them back.
 3. Watch the five steps. The first run downloads the model from Hugging Face, so allow several minutes on CPU.
    The live log shows the converter's own output under the step it belongs to, with warnings in yellow and errors in red.
    Scroll up to read and it stays where you are; a button takes you back to the newest line. The bar has one part per step and shows no percentage, because OML4Py
    doesn't report how far along it is within a step.
 4. You can leave the page. The sidebar (and the home page) keeps showing the running step, and you are told on whichever
-   screen you are on when the conversion ends.
+   screen you are on when the conversion ends. Tick **Tell me when it's done** for a desktop notice when the tab is in
+   the background (browsers offer this only on `localhost` or over https).
 
 ![The Configure screen with the target name BGE_BASE_EN_V1_5, max sequence length 512, L2 normalization on, quantization None and external data selected, plus a live conversion summary](docs/images/03-configure.png)
 
 *The Configure screen (step 1 above). Most people only change the target name. The summary on the right updates as you change settings, and the **Output model file** field follows the External data choice (`.zip` or `.onnx`).*
 
-![The progress screen: five steps, the third one running, with a live log underneath](docs/images/04-progress.png)
+![The progress screen: five steps, the third one running, with the live log beside them](docs/images/04-progress.png)
 
 *The progress screen (step 3 above): five steps with a live log. This capture used the placeholder converter, so the log says so; a real run shows OML4Py's own output.*
 
@@ -678,7 +681,8 @@ not, the difference between the two outputs is what to investigate.
 
 | Test | You should see |
 |---|---|
-| Start a second conversion while one is running | The start is refused with "A conversion is already running". |
+| Open **Configure** for another model while a conversion is running | You can set it up, but **Start conversion** stays greyed out, with a link to the running one, until that ends. |
+| Stop the container (**Stop** in your command table), click around, then start it again | A notice says ONNX Forge isn't answering and keeps trying. When it is back, the notice says so and the page catches up by itself. |
 | Start one, press **Cancel conversion** on the progress screen, then **Stop it** | It asks first, and the run carries on until you confirm. Then it stops within a few seconds and shows **Cancelled**. No bundle, no leftover files. |
 | Restart it (**Restart** in your command table), then reload the page | You are still signed in with the same link, and **History** still lists your conversions. |
 | Convert six models in total | Only the five newest bundles stay on disk; the oldest row shows **Bundle removed** but keeps its log. |
@@ -753,7 +757,8 @@ Problems specific to Podman are listed at the end of [Deploy with Podman](#podma
 ## The home page
 
 Signing in opens the forge: a 3D blacksmith's shop, drawn live in your browser, where a glowing billet is hammered into
-the Oracle O. The sign-in page is the same forge with the fire banked; a correct token lights it.
+the Oracle O. The sign-in page is the same forge with the fire banked; a correct token lights it. You can paste either
+the token or the whole sign-in link.
 
 ![The sign-in page: the access-token form beside the anvil, with the coals low and a hammer resting on dull red steel](docs/images/00-sign-in.jpg)
 

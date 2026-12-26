@@ -20,6 +20,20 @@ export function configureApi(t: string, unauthorized: () => void): void {
   onUnauthorized = unauthorized;
 }
 
+// Whether the server answered the last time it was asked. A refusal is an answer; no reply at all is not.
+let online = true;
+const watchers = new Set<(online: boolean) => void>();
+export const isOnline = (): boolean => online;
+export function onConnection(fn: (online: boolean) => void): () => void {
+  watchers.add(fn);
+  return () => { watchers.delete(fn); };
+}
+function heard(answered: boolean): void {
+  if (answered === online) return;
+  online = answered;
+  watchers.forEach((fn) => fn(answered));
+}
+
 function headers(json = false): HeadersInit {
   const h: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (json) h["Content-Type"] = "application/json";
@@ -41,8 +55,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   try {
     res = await fetch(path, { method, headers: headers(body !== undefined), body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
+    heard(false);
     throw new ApiError(0, "network", "Could not reach the ONNX Forge server.");
   }
+  heard(true);
   if (res.status === 401) {
     clearToken();
     onUnauthorized();

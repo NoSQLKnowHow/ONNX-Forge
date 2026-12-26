@@ -150,7 +150,6 @@ function Rail({ active }: { active: "models" | "history" | "settings" }) {
         <button type="button" className="theme-btn" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
           <Icon name={theme === "dark" ? "sun" : "moon"} /> {theme === "dark" ? "Light" : "Dark"}
         </button>
-        <span className="ver">{session.version}</span>
       </div>
     </nav>
   );

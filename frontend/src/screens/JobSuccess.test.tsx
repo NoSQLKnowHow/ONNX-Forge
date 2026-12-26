@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppCtx, type AppState } from "../app-context";
 import { configureApi } from "../lib/api";
@@ -71,5 +71,14 @@ describe("Success view header (issue #10)", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/configure"));
     expect(fetchMock.mock.calls.map(([u]) => String(u))).toEqual(["/api/eligibility"]); // the model is checked again; nothing is downloaded
     expect(retrySource(done.request.model_id)).toBe(done);
+  });
+});
+
+describe("Dropping a wallet beside its box", () => {
+  it("does not let the browser open the file in place of the page, and lets go afterwards", () => {
+    renderSuccess(completedJob(false));
+    expect(fireEvent.drop(document.body)).toBe(false); // false: the browser's own answer was stopped
+    cleanup();
+    expect(fireEvent.drop(document.body)).toBe(true);
   });
 });
