@@ -5,7 +5,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { BLOWS, CYCLE, HOLD, LIFT, QUENCH, blowsBy, hammerAngle, mix, piecePose, smooth, temperature, worked } from "./cycle";
 import { COAL_FRAG_PARS, EMBER_FRAG, EMBER_VERT, FLAME_FRAG, FLAME_VERT, GRADE_FRAG, GRADE_VERT, HEAT_RAMP, NOISE, SMOKE_FRAG, SMOKE_VERT } from "./glsl";
-import { anvil, boxUv, bricks, endGrain, hammerHandle, hammerHead, makersMark, noiseField, tongHalf, toTexture } from "./models";
+import { EYE, anvil, boxUv, bricks, endGrain, hammerHandle, hammerHead, makersMark, noiseField, tongHalf, toTexture } from "./models";
 import { AROUND, PROFILE, ringIndex, sectionAt, writeRing } from "./shape";
 import { Pace } from "./pace";
 import { Sparks } from "./sparks";
@@ -150,20 +150,19 @@ export function createForge(canvas: HTMLCanvasElement, events: ForgeEvents = {},
 
   /* ---------- hammer, swung about a point by the viewer's right hand ---------- */
   const REACH = 3.3;
-  const dir = new THREE.Vector3(0.5, 0.2, 0.84).normalize();
+  const dir = new THREE.Vector3(0.96, 0, 0.28); // from the head to the hand: level when the face lands flat, and far enough round to see the handle side-on
   const hammer = new THREE.Group();
   const swing = new THREE.Group();
   const axis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
-  hammer.position.copy(dir).multiplyScalar(REACH).add(new THREE.Vector3(0, 0.36, 0));
+  hammer.position.copy(dir).multiplyScalar(REACH);
   hammer.add(swing);
   const head = new THREE.Group();
-  head.position.copy(dir).multiplyScalar(-REACH).add(new THREE.Vector3(0, -0.36, 0));
+  head.position.copy(dir).multiplyScalar(-REACH).add(new THREE.Vector3(0, -EYE, 0));
   head.rotation.y = Math.atan2(dir.x, dir.z);
   const ash = keep(new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 0.6, bumpMap: steelBump, bumpScale: 0.5 }));
   mesh(hammerHead(), bright, head);
   const handle = mesh(hammerHandle(REACH + 0.6), ash, head);
-  handle.position.y = 0.36;
-  handle.rotation.x = -Math.asin(dir.y);
+  handle.position.y = EYE;
   swing.add(head);
   scene.add(hammer);
 
@@ -234,7 +233,7 @@ export function createForge(canvas: HTMLCanvasElement, events: ForgeEvents = {},
     tool.position.set(-4.7 + i * 0.68, 0.76, HEARTH.z + 0.26);
     tool.rotation.z = Math.sin(i * 5.1) * 0.05;
     if (i % 3 === 1) {
-      const h = mesh(hammerHead(), iron, tool); h.scale.setScalar(0.8); h.rotation.z = Math.PI / 2; h.position.set(0.28, -0.12, 0);
+      const h = mesh(hammerHead(), iron, tool); h.scale.setScalar(0.8); h.rotation.set(Math.PI / 2, -Math.PI / 2, 0, "YXZ"); h.position.set(0.28, -0.12, 0);
       const g = mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.15, 12), ash, tool); g.position.y = -0.62;
     } else {
       [1, -1].forEach((s) => { const g = mesh(tongHalf(s as 1 | -1)[0], black, tool); g.scale.setScalar(0.42 + (i % 2) * 0.07); g.rotation.x = Math.PI / 2; });
@@ -404,7 +403,7 @@ export function createForge(canvas: HTMLCanvasElement, events: ForgeEvents = {},
     const s = sectionAt(worked(t));
     const angle = mix(1.2, hammerAngle(t), smooth(awake));
     swing.quaternion.setFromAxisAngle(axis, rad(angle));
-    hammer.position.y = dir.y * REACH + 0.36 + s.height * (mood === "lit" || awake > 0.02 ? 1 : 1);
+    hammer.position.y = EYE + s.height;
 
     // Steel
     const key2 = worked(t) + squash * 7;
