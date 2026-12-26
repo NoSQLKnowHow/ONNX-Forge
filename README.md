@@ -903,3 +903,15 @@ Dependabot (`.github/dependabot.yml`) proposes weekly version updates for the fi
 - [`docs/SPEC.md`](docs/SPEC.md): the specification, the decisions behind it, what was verified, and what still needs your environment.
 - [`docs/images/`](docs/images/): the screenshots used in this README.
 - [`docs/archive/`](docs/archive/): the original v1.5 spec, design file and HTML mockup (the visual target for the UI).
+
+## License
+
+Copyright (c) 2026 Oracle and/or its affiliates. Released under the [Universal Permissive License 1.0](LICENSE)
+(<https://oss.oracle.com/licenses/upl/>).
+
+It covers the code in this repository, not everything the app uses:
+
+- **Oracle's OML4Py client** stays under Oracle's own license, which you accept when you download it.
+- **Oracle's name and logo** are Oracle's trademarks. The license gives no right to use them.
+- **The models you convert** keep their own licenses. The eligibility check shows each one.
+- **Other libraries** installed by the build keep theirs.

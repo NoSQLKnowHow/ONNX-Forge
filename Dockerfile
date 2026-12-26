@@ -89,6 +89,7 @@ WORKDIR /app
 COPY --from=pyenv /opt/venv /opt/venv
 ENV PATH=/opt/venv/bin:${PATH}
 
+COPY LICENSE ./
 COPY backend/onnx_forge ./onnx_forge
 COPY --from=frontend /app/dist ./static
 
