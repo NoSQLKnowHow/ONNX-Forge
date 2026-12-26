@@ -68,7 +68,7 @@ describe("Settings: Hugging Face token test (issue #9)", () => {
     fireEvent.change(screen.getByLabelText("Access token"), { target: { value: "hf_typed_token_value" } });
     fireEvent.click(screen.getByRole("button", { name: "Test" }));
 
-    expect(await screen.findByText("Hugging Face check passed")).toBeInTheDocument();
+    expect(await screen.findByText(/Hugging Face check passed/)).toBeInTheDocument();
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
     expect(JSON.parse(String(call("POST /api/settings/test-hf")?.body))).toEqual({ hf_token: "hf_typed_token_value" });
   });
@@ -77,7 +77,7 @@ describe("Settings: Hugging Face token test (issue #9)", () => {
     serve({ "POST /api/settings/test-hf": () => json(200, { ok: true, account: null, message: "Hugging Face is reachable." }) });
     renderSettings();
     fireEvent.click(screen.getByRole("button", { name: "Test" }));
-    expect(await screen.findByText("Hugging Face check passed")).toBeInTheDocument();
+    expect(await screen.findByText(/Hugging Face check passed/)).toBeInTheDocument();
     expect(call("POST /api/settings/test-hf")?.body).toBeUndefined();
   });
 
@@ -86,7 +86,7 @@ describe("Settings: Hugging Face token test (issue #9)", () => {
     renderSettings();
     fireEvent.change(screen.getByLabelText("Access token"), { target: { value: "hf_typo" } });
     fireEvent.click(screen.getByRole("button", { name: "Test" }));
-    expect(await screen.findByText("Hugging Face check failed")).toBeInTheDocument();
+    expect(await screen.findByText(/Hugging Face check failed/)).toBeInTheDocument();
     expect(screen.getByText("Hugging Face did not accept this token.")).toBeInTheDocument();
     expect(screen.queryByText("Could not save")).not.toBeInTheDocument();
   });
@@ -129,7 +129,7 @@ describe("Settings: download cache (issue #33)", () => {
     await screen.findByText(/used by 2 models/);
     fireEvent.click(screen.getByRole("button", { name: "Clear download cache" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, clear" }));
-    expect(await screen.findByText("Download cache cleared")).toBeInTheDocument();
+    expect(await screen.findByText(/Download cache cleared/)).toBeInTheDocument();
     expect(screen.getByText(/Freed 3\.0 GB/)).toBeInTheDocument();
     expect(screen.getByText("0 B used by 0 models (limit 10.0 GB).")).toBeInTheDocument();
   });

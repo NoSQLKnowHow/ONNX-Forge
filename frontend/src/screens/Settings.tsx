@@ -1,11 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
-import { Button, Callout, Help, OracleO, Segmented } from "../components/ui";
+import { Button, Help, Icon, OracleO, Segmented } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
 import { countWord, formatBytes } from "../lib/format";
 import type { CacheUsage } from "../lib/types";
+
+/** Where an answer belongs: next to the control that asked. */
+type Place = "limit" | "cache" | "token" | "proxy";
+interface Msg { kind: "info" | "danger"; title: string; text: string }
+function Answer({ msg }: { msg: Msg | null }) {
+  return (
+    <div aria-live="polite">
+      {msg && (
+        <div className={`answer ${msg.kind}`}>
+          <Icon name={msg.kind === "info" ? "check" : "warn"} />
+          <span>{msg.title !== "Saved" && <b>{msg.title}. </b>}{msg.text}</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const SECTIONS = [
   ["general", "General"],
@@ -23,7 +39,7 @@ function holdUntilSettled(timer: { current: number | undefined }) {
 export function SettingsScreen() {
   const { settings, refreshSettings, refreshSession, setTheme, themeChoice, session, jobs } = useApp();
   const [active, setActive] = useState<string>("general");
-  const [msg, setMsg] = useState<{ kind: "info" | "danger"; title: string; text: string } | null>(null);
+  const [msg, setMsg] = useState<(Msg & { at: Place }) | null>(null);
   const [proxy, setProxy] = useState(settings.proxy_url);
   const [token, setToken] = useState("");
   const clickHold = useRef<number | undefined>(undefined);
@@ -75,15 +91,15 @@ export function SettingsScreen() {
     };
   }, []);
 
-  const save = async (patch: Record<string, unknown>, ok: string) => {
+  const save = async (at: Place, patch: Record<string, unknown>, ok: string) => {
     setMsg(null);
     try {
       await api.patchSettings(patch);
       await refreshSettings();
       await refreshSession();
-      setMsg({ kind: "info", title: "Saved", text: ok });
+      setMsg({ at, kind: "info", title: "Saved", text: ok });
     } catch (e) {
-      setMsg({ kind: "danger", title: "Could not save", text: e instanceof ApiError ? e.message : "Could not save." });
+      setMsg({ at, kind: "danger", title: "Could not save", text: e instanceof ApiError ? e.message : "Could not save." });
     }
   };
 
@@ -93,9 +109,9 @@ export function SettingsScreen() {
     try {
       const r = await api.clearCache();
       setUsage(r);
-      setMsg({ kind: "info", title: "Download cache cleared", text: `Freed ${formatBytes(r.freed_bytes ?? 0)}. The next conversion of each model downloads it again.` });
+      setMsg({ at: "cache", kind: "info", title: "Download cache cleared", text: `Freed ${formatBytes(r.freed_bytes ?? 0)}. The next conversion of each model downloads it again.` });
     } catch (e) {
-      setMsg({ kind: "danger", title: "Could not clear the download cache", text: e instanceof ApiError ? e.message : "Could not clear the download cache." });
+      setMsg({ at: "cache", kind: "danger", title: "Could not clear the download cache", text: e instanceof ApiError ? e.message : "Could not clear the download cache." });
     }
   };
 
@@ -106,13 +122,15 @@ export function SettingsScreen() {
     setActive(id);
   };
 
+  const answer = (at: Place) => <Answer msg={msg?.at === at ? msg : null} />;
+
   const testHf = async () => {
     setMsg(null);
     try {
       const r = await api.testHf(token.trim() || undefined);
-      setMsg({ kind: "info", title: "Hugging Face check passed", text: r.message });
+      setMsg({ at: "token", kind: "info", title: "Hugging Face check passed", text: r.message });
     } catch (e) {
-      setMsg({ kind: "danger", title: "Hugging Face check failed", text: e instanceof ApiError ? e.message : "Hugging Face could not be reached." });
+      setMsg({ at: "token", kind: "danger", title: "Hugging Face check failed", text: e instanceof ApiError ? e.message : "Hugging Face could not be reached." });
     }
   };
 
@@ -120,7 +138,6 @@ export function SettingsScreen() {
     <Shell active="settings">
       <PageHeader crumbs={["Settings", SECTIONS.find(([id]) => id === active)?.[1] ?? "General"]} title="Settings" sub="Appearance, the download cache, and how ONNX Forge reaches Hugging Face. Nothing here is sent anywhere except Hugging Face." />
       <div className="workspace medium">
-        {msg && <Callout kind={msg.kind} title={msg.title}>{msg.text}</Callout>}
         <div className="settings-grid">
           <nav className="section-nav" aria-label="Settings sections">
             {SECTIONS.map(([id, label]) => (
@@ -166,8 +183,9 @@ export function SettingsScreen() {
                 </div>
                 <div className="field-input with-action">
                   <input type="number" inputMode="numeric" min={0} max={100000} step={1} aria-label="Download cache limit in GB" value={limit} onChange={(e) => setLimit(e.target.value)} />
-                  <Button small variant="secondary" disabled={!limitOk || limitValue === settings.cache_limit_gb} onClick={() => save({ cache_limit_gb: limitValue }, limitValue === 0 ? "The download cache has no limit now." : `Download cache limit set to ${limitValue} GB.`).then(loadUsage)}>Save</Button>
+                  <Button small variant="secondary" disabled={!limitOk || limitValue === settings.cache_limit_gb} onClick={() => save("limit", { cache_limit_gb: limitValue }, limitValue === 0 ? "The download cache has no limit now." : `Download cache limit set to ${limitValue} GB.`).then(loadUsage)}>Save</Button>
                 </div>
+                {answer("limit")}
                 <div className="field-help">{limitOk ? "In GB. 0 means no limit." : "Enter a whole number of GB from 0 to 100000."}</div>
               </div>
               <div className="field">
@@ -187,6 +205,7 @@ export function SettingsScreen() {
                     <Button variant="danger" small disabled={running || usage?.bytes === 0} onClick={() => setConfirmClear(true)}>Clear download cache</Button>
                   )}
                 </div>
+                {answer("cache")}
                 {running && <div className="field-help">Not available while a conversion is running.</div>}
               </div>
             </div>
@@ -208,10 +227,11 @@ export function SettingsScreen() {
                 <div className="field-input with-action">
                   <input type="password" aria-label="Access token" autoComplete="new-password" placeholder={settings.hf_token_set ? `A token is saved (${settings.hf_token_hint})` : "hf_..."} value={token} onChange={(e) => setToken(e.target.value)} />
                   <Button small variant="secondary" onClick={testHf}>Test</Button>
-                  <Button small variant="primary" disabled={!token} onClick={() => save({ hf_token: token }, "Token saved.").then(() => setToken(""))}>Save</Button>
+                  <Button small variant="primary" disabled={!token} onClick={() => save("token", { hf_token: token }, "Token saved.").then(() => setToken(""))}>Save</Button>
                 </div>
+                {answer("token")}
                 <div className="field-help">
-                  {settings.hf_token_set ? <>A token is stored. <button type="button" className="chip" onClick={() => save({ hf_token: "" }, "Token removed.")}>Remove it</button></> : "No token stored."}
+                  {settings.hf_token_set ? <>A token is stored. <button type="button" className="chip" onClick={() => save("token", { hf_token: "" }, "Token removed.")}>Remove it</button></> : "No token stored."}
                 </div>
               </div>
               <div className="field">
@@ -224,8 +244,9 @@ export function SettingsScreen() {
                 </div>
                 <div className="field-input with-action">
                   <input aria-label="HTTP(S) proxy" placeholder="http://proxy.example.com:3128" value={proxy} onChange={(e) => setProxy(e.target.value)} spellCheck={false} />
-                  <Button small variant="secondary" onClick={() => save({ proxy_url: proxy }, "Proxy saved.")}>Save</Button>
+                  <Button small variant="secondary" onClick={() => save("proxy", { proxy_url: proxy }, "Proxy saved.")}>Save</Button>
                 </div>
+                {answer("proxy")}
                 <div className="field-help">Only http:// and https:// addresses are accepted.</div>
               </div>
             </div>

@@ -4,7 +4,8 @@ import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, DocLink, Help, Icon, PreconfiguredChip, Segmented, Toggle, VerdictChip } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import * as docs from "../lib/docs";
-import { countWord, formatBytes, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
+import { countWord, formatBytes, formatDate, modelFileName, isLangCode, sanitizeTarget, TARGET_RE } from "../lib/format";
+import { clearRetry, retrySource } from "../lib/retry";
 import { useRouter } from "../lib/router";
 import type { ConversionRequest } from "../lib/types";
 import { CustomCodeFiles, CustomCodeMoreInfo, WHAT_IT_CAN_REACH, WHERE_IT_RUNS } from "../components/CustomCode";
@@ -23,7 +24,7 @@ export function Configure() {
 
 function Redirect({ to }: { to: string }) {
   const { navigate } = useRouter();
-  useEffect(() => navigate(to), [navigate, to]);
+  useEffect(() => navigate(to, { replace: true }), [navigate, to]);
   return null;
 }
 
@@ -33,17 +34,21 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
   const report = r!;
   const est = report.estimates;
 
+  // "Try again" on an earlier run: start from its settings. The custom code opt-in is per conversion, so it is never copied.
+  const [from] = useState(() => retrySource(report.model_id));
+  const kept = from?.request;
+
   // Default is unquantized, like the demo's config.toml. Int8 is only badged as recommended for large models.
-  const [quant, setQuant] = useState<"none" | "int8">("none");
+  const [quant, setQuant] = useState<"none" | "int8">(kept?.quantization ?? "none");
   // The name follows the model and quantization until the user types their own.
-  const [customName, setCustomName] = useState<string | null>(null);
-  const [maxLen, setMaxLen] = useState(String(Math.min(est.max_tokens ?? 512, 512)));
-  const [normalize, setNormalize] = useState(true);
-  const [external, setExternal] = useState(true);
-  const [metric, setMetric] = useState("COSINE");
-  const [lower, setLower] = useState(est.do_lower_case ?? true);
-  const [langs, setLangs] = useState("");
-  const [smoke, setSmoke] = useState("Hello, Oracle AI Database");
+  const [customName, setCustomName] = useState<string | null>(kept?.target_name ?? null);
+  const [maxLen, setMaxLen] = useState(String(kept?.max_sequence_length ?? Math.min(est.max_tokens ?? 512, 512)));
+  const [normalize, setNormalize] = useState(kept?.normalize ?? true);
+  const [external, setExternal] = useState(kept?.external_data ?? true);
+  const [metric, setMetric] = useState(kept?.distance_metric ?? "COSINE");
+  const [lower, setLower] = useState(kept?.do_lower_case ?? est.do_lower_case ?? true);
+  const [langs, setLangs] = useState(kept?.languages.join(", ") ?? "");
+  const [smoke, setSmoke] = useState(kept?.smoke_text ?? "Hello, Oracle AI Database");
   const [optIn, setOptIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,9 +63,27 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
   const smokeOk = smoke.trim().length >= 1 && smoke.length <= 500; // the server strips spaces before checking
   const optInOk = !report.requires_opt_in || optIn;
   const valid = nameOk && lenOk && langsOk && smokeOk && optInOk;
+  // What still stops the conversion, in the order it appears on the page, each with the field to go to.
+  const todo = [
+    !optInOk && { text: "Review the custom code and tick the box to allow it", field: "allow-code" },
+    !nameOk && { text: "Fix the target model name", field: "target-name" },
+    !lenOk && { text: "Fix the max sequence length", field: "max-length" },
+    !langsOk && { text: "Fix the language codes (Advanced)", field: "languages" },
+    !smokeOk && { text: "Enter a smoke-test text (Advanced)", field: "smoke-text" },
+  ].filter((t) => t !== false);
+  const goTo = (field: string) => {
+    const el = document.getElementById(field);
+    el?.closest("details")?.setAttribute("open", "");
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    el?.focus({ preventScroll: true });
+  };
   const overModel = lenOk && est.max_tokens !== null && lenNum > est.max_tokens;
 
-  async function start() {
+  /** Which of the two Start buttons was pressed, so a refusal is shown beside that one. */
+  const [pressed, setPressed] = useState<"top" | "summary">("top");
+  async function start(where: "top" | "summary") {
+    setPressed(where);
     if (!valid || busy) return;
     setBusy(true);
     setError(null);
@@ -71,6 +94,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
     };
     try {
       const job = await api.start(req);
+      clearRetry();
       await refreshJobs();
       navigate(`/jobs/${job.id}`);
     } catch (e) {
@@ -82,7 +106,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
   const artifact = modelFileName(name, external);
   const short = report.model_id.split("/").pop() ?? report.model_id;
   const startBtn = (full = false) => (
-    <Button variant="primary" onClick={start} disabled={!valid || busy} style={full ? { width: "100%", justifyContent: "center" } : undefined}>
+    <Button variant="primary" onClick={() => void start(full ? "summary" : "top")} disabled={!valid || busy} style={full ? { width: "100%", justifyContent: "center" } : undefined}>
       {busy ? "Starting…" : "Start conversion"} <Icon name="arrow" />
     </Button>
   );
@@ -91,9 +115,10 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
     <Shell active="models">
       <PageHeader
         crumbs={["Models", report.model_id, "Configure"]}
+        stage={2}
         title="Configure conversion"
         sub="Set the conversion parameters. Defaults match the proven demo settings; most people only change the target name."
-        actions={<><Button variant="ghost" onClick={onCancel}>Cancel</Button>{startBtn()}</>}
+        actions={<><Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>{startBtn()}</>}
       />
       <div className="workspace">
         <div className="context-band">
@@ -111,7 +136,12 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
         </div>
 
         {sessionMock && <Callout kind="warn" title="Mock converter">This run will produce a placeholder bundle, not a real model.</Callout>}
-        {error && <Callout kind="danger" title="Could not start">{error}</Callout>}
+        {from && (
+          <Callout kind="info" title={`Settings copied from the run on ${formatDate(from.created_at)}`}>
+            Change what you need, then start.{report.requires_opt_in && " The custom code has to be allowed again for this run."}
+          </Callout>
+        )}
+        {error && pressed === "top" && <Callout kind="danger" title="Could not start">{error}</Callout>}
 
         <div className="split-layout">
           <div className="content">
@@ -137,7 +167,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                   )}
                 </Callout>
                 <label className="check-row">
-                  <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
+                  <input id="allow-code" type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
                   <span>I reviewed the code listed above and allow it to run in the ONNX Forge container for this conversion only.</span>
                 </label>
               </div>
@@ -155,9 +185,9 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                   <span className="opt">required</span>
                 </div>
                 <div className={`field-input${nameOk ? "" : " invalid"}`}>
-                  <input aria-label="Target model name" value={name} spellCheck={false} maxLength={128} onChange={(e) => setCustomName(e.target.value.toUpperCase())} />
+                  <input id="target-name" aria-label="Target model name" value={name} spellCheck={false} maxLength={128} onChange={(e) => setCustomName(e.target.value.toUpperCase())} />
                 </div>
-                {nameOk ? <div className="field-help">Derived from the Hugging Face id. You can rename it.</div> : <div className="field-error">Use uppercase letters, digits, _ $ #. Start with a letter.</div>}
+                {nameOk ? <div className="field-help">{customName === null ? "Derived from the Hugging Face id. You can rename it." : "Your own name for it."}</div> : <div className="field-error">Use uppercase letters, digits, _ $ #. Start with a letter.</div>}
               </div>
             </div>
 
@@ -174,7 +204,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                     <span className="opt">tokens</span>
                   </div>
                   <div className={`field-input${lenOk ? "" : " invalid"}`}>
-                    <input aria-label="Max sequence length" inputMode="numeric" value={maxLen} onChange={(e) => setMaxLen(e.target.value.trim())} />
+                    <input id="max-length" aria-label="Max sequence length" inputMode="numeric" value={maxLen} onChange={(e) => setMaxLen(e.target.value.trim())} />
                     <span className="suffix">tokens</span>
                   </div>
                   {!lenOk ? <div className="field-error">Enter a whole number from 1 to 8192.</div>
@@ -282,7 +312,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                     </div>
                     <div className="field">
                       <div className="field-label"><Help label="Languages"><p>Optional language codes (for example <code>en, fr</code>) recorded with the model. Leave empty if unsure.</p></Help><span className="opt">optional</span></div>
-                      <div className={`field-input${langsOk ? "" : " invalid"}`}><input aria-label="Languages" placeholder="en, fr" value={langs} onChange={(e) => setLangs(e.target.value)} spellCheck={false} /></div>
+                      <div className={`field-input${langsOk ? "" : " invalid"}`}><input id="languages" aria-label="Languages" placeholder="en, fr" value={langs} onChange={(e) => setLangs(e.target.value)} spellCheck={false} /></div>
                       {!langsOk && <div className="field-error">Use codes like en or pt-BR, separated by commas.</div>}
                     </div>
                   </div>
@@ -297,7 +327,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                   </div>
                   <div className="field" style={{ marginTop: 16 }}>
                     <div className="field-label"><Help label="Smoke-test text" up><p>The sentence used to check the converted model, and in the generated SQL smoke test.</p></Help><span className="opt">{smoke.length}/500</span></div>
-                    <div className={`field-input${smokeOk ? "" : " invalid"}`}><input aria-label="Smoke-test text" value={smoke} maxLength={500} onChange={(e) => setSmoke(e.target.value)} /></div>
+                    <div className={`field-input${smokeOk ? "" : " invalid"}`}><input id="smoke-text" aria-label="Smoke-test text" value={smoke} maxLength={500} onChange={(e) => setSmoke(e.target.value)} /></div>
                     {!smokeOk && <div className="field-error">Enter some text to test the model with; spaces alone don't count.</div>}
                   </div>
                 </div>
@@ -321,7 +351,16 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
               </div>
               <div className="sr-note">Conversion runs on CPU and can take a few minutes. You can cancel at any time; nothing is kept from a cancelled run.</div>
             </div>
-            <div className="sr-foot">{startBtn(true)}</div>
+            <div className="sr-foot">
+              {startBtn(true)}
+              {error && pressed === "summary" && <div className="start-refused"><Callout kind="danger" title="Could not start">{error}</Callout></div>}
+              {todo.length > 0 && (
+                <div className="todo" role="status">
+                  <div className="todo-t">Before you can start</div>
+                  {todo.map((t) => <button key={t.field} type="button" onClick={() => goTo(t.field)}>{t.text} <Icon name="arrow" /></button>)}
+                </div>
+              )}
+            </div>
           </aside>
         </div>
       </div>

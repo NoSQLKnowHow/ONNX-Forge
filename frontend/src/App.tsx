@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppCtx, type AppState } from "./app-context";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppCtx, useApp, type AppState } from "./app-context";
 import { ForgeStage } from "./forge/ForgeStage";
 import { api, ApiError, configureApi } from "./lib/api";
 import { RouterProvider, useRouter } from "./lib/router";
@@ -58,6 +58,7 @@ export default function App() {
 
 function Root() {
   const [token, setToken] = useState<string | null>(() => loadToken());
+  const [signingIn, setSigningIn] = useState(token === null); // through the form, so the forge is already on screen
   const [loginError, setLoginError] = useState<LoginError | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -137,6 +138,23 @@ function Root() {
     return () => clearInterval(t);
   }, [pollJobs, session, refreshJobs]);
 
+  // Notice a job that ended while its own screen wasn't open.
+  const [justEnded, setJustEnded] = useState<Job | null>(null);
+  const activeIds = useRef(new Set<string>());
+  useEffect(() => {
+    for (const j of jobs) {
+      if (j.status === "queued" || j.status === "running") activeIds.current.add(j.id);
+      else if (activeIds.current.delete(j.id) && !(route.name === "job" && route.id === j.id) && j.status !== "cancelled") setJustEnded(j);
+    }
+  }, [jobs, route]);
+  const openJob = route.name === "job" ? route.id : null;
+  const shownEnded = justEnded && justEnded.id !== openJob ? justEnded : null; // noteJob drops it once its screen has opened
+  const dismissEnded = useCallback(() => setJustEnded(null), []);
+  const noteJob = useCallback((j: Job) => {
+    setJobs((all) => (all.some((x) => x.id === j.id) ? all.map((x) => (x.id === j.id ? j : x)) : [j, ...all]));
+    setJustEnded((e) => (e?.id === j.id ? null : e));
+  }, []);
+
   const setTheme = useCallback((t: ThemeChoice) => {
     setThemeChoice(t);
     try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ }
@@ -152,16 +170,21 @@ function Root() {
   }, []);
 
   const state: AppState | null = useMemo(
-    () => (session && settings ? { session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout } : null),
-    [session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout],
+    () => (session && settings ? { session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout, noteJob, justEnded: shownEnded, dismissEnded } : null),
+    [session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout, noteJob, shownEnded, dismissEnded],
   );
+
+  // Reloading a working screen: wait quietly in the app's own theme. The forge is for sign-in and home.
+  if (token && !state && route.name !== "home" && !signingIn) {
+    return <div className="login-wrap" role="status" aria-live="polite"><div className="muted">Connecting…</div></div>;
+  }
 
   // Sign-in and home share one forge: cold while signing in, lit once you are in.
   if (!token || !state || route.name === "home") {
     return (
       <ForgeStage mood={token && state ? "lit" : "banked"}>
         {!token ? (
-          <Login error={loginError} onSubmit={(t) => { setLoginError(null); setToken(t); }} />
+          <Login error={loginError} onSubmit={(t) => { setLoginError(null); setSigningIn(true); setToken(t); }} />
         ) : !state ? (
           <div className="login-wrap" role="status" aria-live="polite"><div className="muted">Lighting the forge…</div></div>
         ) : (
@@ -181,10 +204,14 @@ function Root() {
 
 function Routes() {
   const { route } = useRouter();
+  const { jobs, justEnded } = useApp();
+  const running = jobs.find((j) => j.status === "queued" || j.status === "running");
+  const step = running && Math.min(running.steps.filter((s) => s.status === "done").length + 1, running.steps.length);
+  const lead = running ? `${step}/${running.steps.length} ${running.request.target_name}` : justEnded ? `${justEnded.status === "completed" ? "Ready" : "Failed"}: ${justEnded.request.target_name}` : null;
   useEffect(() => {
     const names = { home: "Home", models: "Models", configure: "Configure", job: "Conversion", history: "History", settings: "Settings" } as const;
-    document.title = `${names[route.name]}. ONNX Forge`;
-  }, [route]);
+    document.title = lead ? `${lead} · ONNX Forge` : `${names[route.name]}. ONNX Forge`;
+  }, [route, lead]);
   switch (route.name) {
     case "home": return <Home />;
     case "configure": return <Configure />;

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
-import { Button, Callout, Icon, MetricBand, Tabs } from "../components/ui";
+import { Button, Callout, Help, Icon, MetricBand, Tabs } from "../components/ui";
 import { api, ApiError, downloadBundle, followEvents } from "../lib/api";
 import { clockTime, countWord, durationSeconds, formatBytes, formatDuration, longDuration, normNote } from "../lib/format";
+import { useRetry } from "../lib/retry";
 import { useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
 import { heldWallet, holdWallet, walletBase64, walletProblem } from "../lib/wallet";
@@ -30,8 +31,10 @@ export function withStepEvents(job: Job, stepEvents: JobEvent[]): Job {
 }
 
 export function JobScreen({ id }: { id: string }) {
-  const { refreshJobs } = useApp();
-  const [record, setRecord] = useState<Job | null>(null);
+  const { jobs, refreshJobs, noteJob } = useApp();
+  const { navigate } = useRouter();
+  // The app already holds every job, so show it at once; the request below only brings it up to date.
+  const [record, setRecord] = useState<Job | null>(() => jobs.find((j) => j.id === id) ?? null);
   const [events, setEvents] = useState<JobEvent[]>([]);
   const [stepEvents, setStepEvents] = useState<JobEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +53,7 @@ export function JobScreen({ id }: { id: string }) {
   }, [id]);
 
   const running = job !== null && isActive(job);
+  useEffect(() => { if (job) noteJob?.(job); }, [job, noteJob]);
 
   // Follow the log and the step changes; followEvents reconnects if the connection drops mid-job.
   // When the job ends, reload the full record (result, error) and the app's job list once.
@@ -70,7 +74,11 @@ export function JobScreen({ id }: { id: string }) {
   if (error) {
     return (
       <Shell active="history">
-        <PageHeader crumbs={["History", "Conversion"]} title="Conversion not found" />
+        <PageHeader
+          crumbs={["History", "Conversion"]}
+          title="Conversion not found"
+          actions={<><Button variant="secondary" onClick={() => navigate("/models")}>Back to models</Button><Button variant="primary" onClick={() => navigate("/history")}>Open History</Button></>}
+        />
         <div className="workspace narrow"><Callout kind="danger" title="Could not open this conversion">{error}</Callout></div>
       </Shell>
     );
@@ -122,16 +130,17 @@ function LogView({ events, tall }: { events: JobEvent[]; tall?: boolean }) {
 
 const STEP_CLASS: Record<StepStatus, string> = { pending: "", running: "active", done: "done", error: "error", cancelled: "cancelled" };
 
-export function Stepper({ job }: { job: Job }) {
+export function Stepper({ job, now }: { job: Job; now?: number }) {
   return (
     <div className="stepper">
       {job.steps.map((s, i) => {
-        const secs = durationSeconds(s.started_at, s.ended_at);
+        const running = s.status === "running";
+        const secs = running && s.started_at && now ? Math.max(0, (now - Date.parse(s.started_at)) / 1000) : durationSeconds(s.started_at, s.ended_at);
         return (
           <div key={s.key} className={`step ${STEP_CLASS[s.status] ?? ""}`}>
             <span className="s-mark">{s.status === "done" ? <Icon name="check" /> : s.status === "error" ? <Icon name="x" /> : s.status === "cancelled" ? "–" : i + 1}</span>
             <span className="s-label">{s.label}{s.status === "cancelled" && <span className="s-note"> · cancelled</span>}</span>
-            <span className="s-time">{s.status === "running" ? "…" : formatDuration(secs) === "-" ? "" : formatDuration(secs)}</span>
+            <span className="s-time">{running && secs === null ? "…" : formatDuration(secs) === "-" ? "" : formatDuration(secs)}</span>
           </div>
         );
       })}
@@ -142,10 +151,12 @@ export function Stepper({ job }: { job: Job }) {
 function Progress({ job, events, reload }: { job: Job; events: JobEvent[]; reload: () => Promise<void> }) {
   const { navigate } = useRouter();
   const [busy, setBusy] = useState(false);
-  const elapsed = useElapsed(job.started_at ?? job.created_at, true);
+  const startedAt = job.started_at ?? job.created_at;
+  const elapsed = useElapsed(startedAt, true);
+  const now = elapsed === null ? undefined : Date.parse(startedAt) + elapsed * 1000;
   const done = job.steps.filter((s) => s.status === "done").length;
   const current = job.steps.find((s) => s.status === "running");
-  const pct = Math.min(100, Math.round(((done + (current ? 0.5 : 0)) / job.steps.length) * 100));
+  const heading = `Step ${Math.min(done + 1, job.steps.length)} of ${job.steps.length} · ${current?.label ?? "Starting"}`;
   const cancel = async () => {
     setBusy(true);
     try {
@@ -160,6 +171,7 @@ function Progress({ job, events, reload }: { job: Job; events: JobEvent[]; reloa
     <Shell active="models">
       <PageHeader
         crumbs={["Models", "Converting"]}
+        stage={3}
         title={`Converting ${job.request.target_name}`}
         sub={`${job.request.model_id} · running in this container. This usually takes a few minutes on CPU.`}
         actions={<Button variant="ghost" onClick={cancel} disabled={busy}>{busy ? "Cancelling…" : "Cancel"}</Button>}
@@ -170,15 +182,16 @@ function Progress({ job, events, reload }: { job: Job; events: JobEvent[]; reloa
           <div className="section">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
-                Step {Math.min(done + 1, job.steps.length)} of {job.steps.length} · {current?.label ?? "Starting"}
+                {heading}
               </div>
               <div className="mono muted" style={{ fontSize: 12 }}>{elapsed === null ? "" : `${formatDuration(elapsed)} elapsed`}</div>
             </div>
-            <div className="pbar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Conversion progress">
-              <div className="fill" style={{ width: `${pct}%` }} />
+            <div className="track" role="progressbar" aria-label="Conversion progress" aria-valuetext={heading}>
+              {job.steps.map((s) => <span key={s.key} className={`tr-seg ${STEP_CLASS[s.status]}`} />)}
             </div>
+            <div className="field-help">The bar moves on when a step finishes. OML4Py doesn't report how far along it is within a step; downloading and converting is usually the longest.</div>
           </div>
-          <div className="section"><Stepper job={job} /></div>
+          <div className="section"><Stepper job={job} now={now} /></div>
           <div className="section">
             <div className="section-h">Live log</div>
             <LogView events={events} />
@@ -191,23 +204,69 @@ function Progress({ job, events, reload }: { job: Job; events: JobEvent[]; reloa
 }
 
 /* ---------------- finished without a bundle ---------------- */
+/** What went wrong in a few words. The server's message explains it; the code is shown small, for a bug report. */
+const FAILURE: Record<string, string> = {
+  timeout: "It ran out of time",
+  missing_package: "A Python package is missing",
+  dry_run_failed: "The tokenizer could not be loaded",
+  validation_failed: "The output did not pass its checks",
+  converter_unavailable: "The converter is not installed",
+  interrupted: "ONNX Forge restarted during the run",
+  worker_failed: "The converter stopped unexpectedly",
+  conversion_failed: "OML4Py could not convert this model",
+};
+
 function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
   const { navigate } = useRouter();
+  const { retry, busy, problem } = useRetry(job);
+  const [copied, setCopied] = useState(false);
   const failed = job.status === "failed";
+  const req = job.request;
+  const at = job.steps.findIndex((s) => s.status === "error") + 1;
+  const ran = formatDuration(durationSeconds(job.started_at, job.finished_at));
+  const copyLog = async () => {
+    const text = events.filter((e) => e.type === "log").map((e) => `${e.ts} ${e.level} ${e.msg}`).join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch { /* the text stays selectable */ }
+  };
   return (
     <Shell active="history">
       <PageHeader
-        crumbs={["History", job.request.target_name]}
+        crumbs={["History", req.target_name]}
         title={failed ? "The conversion failed" : "The conversion was cancelled"}
-        sub={failed ? `${job.request.model_id} could not be converted.` : "No bundle was produced and nothing was kept."}
-        actions={<Button variant="secondary" onClick={() => navigate(`/models?model=${encodeURIComponent(job.request.model_id)}`)}>Back to models</Button>}
+        sub={failed ? `${req.model_id} stopped${at ? ` at step ${at} of ${job.steps.length}` : ""} after ${ran}.` : "No bundle was produced and nothing was kept."}
+        actions={<>
+          <Button variant="secondary" onClick={() => navigate("/models")}>Back to models</Button>
+          <Button variant="primary" onClick={retry} disabled={busy}>{busy ? "Checking the model…" : "Try again"} <Icon name="arrow" /></Button>
+        </>}
       />
       <div className="workspace narrow">
-        {failed && job.error && <Callout kind="danger" title={`Error: ${job.error.code}`}>{job.error.message}</Callout>}
+        {problem && <Callout kind="danger" title="Could not try again">{problem}</Callout>}
+        {failed && job.error && (
+          <Callout kind="danger" title={FAILURE[job.error.code] ?? "Something went wrong"}>
+            {job.error.message}
+            <div className="err-code">Error code: <code>{job.error.code}</code></div>
+          </Callout>
+        )}
         {!failed && <Callout kind="info" title="Cancelled">The converter was stopped and its partial files were removed.</Callout>}
+        <div className="ran-with">
+          <span className="rw-l">Settings used</span>
+          <span><b>{req.target_name}</b></span>
+          <span>{req.quantization === "int8" ? "Int8" : "FP32"}</span>
+          <span>{req.max_sequence_length} tokens</span>
+          <span>{req.normalize ? "L2 normalized" : "not normalized"}</span>
+          <span>{req.external_data ? "with external data" : "single file"}</span>
+          <span className="rw-r">Try again keeps these</span>
+        </div>
         <div className="content">
           <div className="section"><div className="section-h">Steps</div><Stepper job={job} /></div>
-          <div className="section"><div className="section-h">Log</div><LogView events={events} tall /></div>
+          <div className="section">
+            <div className="section-h">Log<Button variant="ghost" small className="copy-btn" onClick={copyLog}>{copied ? "Copied" : "Copy log"}</Button></div>
+            <LogView events={events} tall />
+          </div>
         </div>
       </div>
     </Shell>
@@ -218,6 +277,7 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
 export function Success({ job }: { job: Job }) {
   const { navigate } = useRouter();
   const { session } = useApp();
+  const { retry, busy: checking, problem } = useRetry(job);
   const [tab, setTab] = useState<"db" | "manual">("db");
   const res = job.result!;
   const req = job.request;
@@ -262,42 +322,48 @@ export function Success({ job }: { job: Job }) {
     <Shell active="history">
       <PageHeader
         crumbs={["History", `${req.target_name} · Complete`]}
+        stage={4}
         title="Your model is ready for Oracle"
         sub={`Converted in ${longDuration(secs)}. Import it straight into your database below, or download it and follow the manual steps.`}
         actions={<>
           <Button variant="secondary" onClick={() => navigate("/models")}>Convert another</Button>
           {job.bundle_deleted
-            ? <Button variant="primary" onClick={() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`)}>Re-convert from source</Button>
-            : <Button variant="primary" icon="download" onClick={download}>Download bundle</Button>}
+            ? <Button variant="primary" onClick={retry} disabled={checking}>{checking ? "Checking the model…" : "Re-convert from source"}</Button>
+            : null}
         </>}
       />
       <div className="workspace narrow">
+        {problem && <Callout kind="danger" title="Could not check the model again">{problem}</Callout>}
         {job.mock && <Callout kind="warn" title="Mock output">This bundle came from the mock converter. It is a placeholder, not a usable model.</Callout>}
         {dlError && <Callout kind="danger" title="Something went wrong">{dlError}</Callout>}
         {req.trust_remote_code && <Callout kind="warn" title="Custom model code was allowed">You opted in to running this model's own code for this conversion.</Callout>}
         {job.bundle_deleted && <Callout kind="warn" title="Bundle removed">This bundle was removed by the retention limit (the {countWord(session.retention_count)} newest are kept). Convert again to recreate it.</Callout>}
 
-        <div className="content" style={{ marginBottom: 18 }}>
-          <div className="section dl-band" style={{ borderBottom: 0 }}>
-            <div className="zip-glyph">ZIP</div>
-            <div className="dl-main">
-              <div className="dl-name">{res.bundle_name}</div>
-              <div className="dl-meta">{formatBytes(res.bundle_bytes)} · {res.scripts ? 3 + Object.keys(res.scripts).length : 4} files · model file {res.artifact_name} · SHA-256 {res.artifact_sha256.slice(0, 8)}…{res.artifact_sha256.slice(-4)}</div>
+        <section className="finish" aria-label="The finished bundle">
+          <div className="fi-top">
+            <span className="fi-mark"><Icon name="check" /></span>
+            <div className="fi-main">
+              <div className="fi-name">{req.target_name}</div>
+              <div className="fi-from">from {req.model_id} · {req.quantization === "int8" ? "INT8" : "FP32"} · {req.max_sequence_length} tokens</div>
             </div>
-            <Button variant="primary" icon="download" onClick={download} disabled={job.bundle_deleted}>Download</Button>
+            {job.bundle_deleted
+              ? <span className="fi-gone">The bundle is no longer on disk</span>
+              : <Button variant="primary" icon="download" onClick={download}>Download bundle · {formatBytes(res.bundle_bytes)}</Button>}
           </div>
-        </div>
-
-        <div style={{ marginBottom: 18 }}>
           <MetricBand
             items={[
               { label: "Dimensions", value: measured ? dimsText : `~${dimsText}`, sub: measured ? "measured" : res.dimensions_source === "mock" ? "placeholder value" : "estimated from config" },
               { label: "Output norm", value: smoke.status === "passed" ? String(smoke.norm) : "-", sub: norm.text, ok: norm.ok },
-              { label: "Latency", value: smoke.status === "passed" ? <>{smoke.latency_ms}<span style={{ fontSize: 12 }}> ms</span></> : "-", sub: "CPU" },
+              { label: "Latency", value: smoke.status === "passed" ? <>{smoke.latency_ms}<span className="fi-unit"> ms</span></> : "-", sub: "CPU" },
               { label: "Smoke test", value: smoke.status === "passed" ? "PASS" : smoke.status === "failed" ? "FAIL" : "SKIPPED", sub: smoke.status === "skipped" ? smoke.reason : undefined, ok: smoke.status === "passed" },
             ]}
           />
-        </div>
+          <div className="fi-file">
+            <span>{res.bundle_name}</span>
+            <span>{res.scripts ? 3 + Object.keys(res.scripts).length : 4} files, model file {res.artifact_name}</span>
+            <span>SHA-256 {res.artifact_sha256.slice(0, 8)}…{res.artifact_sha256.slice(-4)}</span>
+          </div>
+        </section>
 
         <div className="content" style={{ marginBottom: 18 }}>
           <div className="section">
@@ -389,70 +455,80 @@ function ImportPanel({ job }: { job: Job }) {
     holdWallet(keep);
   };
 
-  const field = (key: keyof typeof conn, label: string, placeholder: string, help: string, opt?: string) => (
+  const field = (key: keyof typeof conn, label: string, placeholder: string, help: ReactNode) => (
     <div className="field">
-      <div className="field-label">{label}{opt && <> <span className="opt">{opt}</span></>}</div>
+      <div className="field-label"><Help label={label}>{help}</Help></div>
       <div className="field-input">
         <input aria-label={label} placeholder={placeholder} value={conn[key]} spellCheck={false} autoComplete="off" onChange={(e) => setConn({ ...conn, [key]: e.target.value })} />
       </div>
-      <div className="field-help">{help}</div>
     </div>
   );
 
   return (
     <>
-      <p className="guide-intro">
-        Load <span className="inline-code">{job.request.target_name}</span> straight into your database from here. ONNX Forge connects as the user
-        below, loads the model under a temporary name, checks that it returns an embedding, then renames it into place. A model that already has
-        this name is kept as a backup. Works with Oracle AI Database 23ai or 26ai and with Autonomous AI Database. The user needs the{" "}
-        <span className="inline-code">CREATE MINING MODEL</span> privilege (on Autonomous AI Database, the <span className="inline-code">DWROLE</span> role
-        includes it). Passwords are used for this one import and never stored.
-      </p>
       {blocked && (
         <Callout kind="warn" title="This bundle can't be imported">
           {job.mock ? "It came from the placeholder converter, so it isn't a real model. Bundles from real conversions can be imported." : "The bundle is no longer on disk. Convert the model again to import it."}
         </Callout>
       )}
-      <div className="field-row">
-        {field("dsn", "Database", "mydb_low or dbhost:1521/FREEPDB1", "A name from your wallet's tnsnames.ora, or a connect string (host:port/service).")}
-        {field("user", "Database user", "VECTOR_APP", "The schema that will own the model.")}
-      </div>
-      <div className="field">
-        <div className="field-label">Wallet <span className="opt">optional</span></div>
-        <div className="wallet-pick">
-          {wallet ? (
-            <>
-              <span className="inline-code">{wallet.name}</span>
-              <span className="muted">{Math.max(1, Math.round(wallet.size / 1024))} KB</span>
-              <Button small onClick={() => pickWallet(null)}>Remove</Button>
-            </>
-          ) : (
-            <input type="file" aria-label="Wallet" accept=".zip,application/zip" onChange={(e) => { pickWallet(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-          )}
+      <form className="import-form" onSubmit={(e) => { e.preventDefault(); if (ready && !busy && !blocked) void run(); }}>
+        <div>
+          <div className="field-row">
+            {field("dsn", "Database", "mydb_low or host:1521/svc", "A name from your wallet's tnsnames.ora, such as mydb_low, or a connect string: host:port/service.")}
+            {field("user", "Database user", "VECTOR_APP", <>The schema that will own the model. It needs the <code>CREATE MINING MODEL</code> privilege. On Autonomous AI Database the <code>DWROLE</code> role includes it.</>)}
+            <div className="field">
+              <div className="field-label">Database password</div>
+              <div className="field-input"><input type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+            </div>
+            <div className="field">
+              <div className="field-label">
+                <Help label="Wallet" right>
+                  Only if your database needs one (Autonomous AI Database with mutual TLS). Choose the wallet .zip exactly as you downloaded it from
+                  the database console. <strong>It stays in this browser tab:</strong> it is sent with each import, unpacked into memory on the ONNX Forge
+                  server for that import only, and deleted as soon as the import finishes, whether it worked or not. It is never saved on the server.
+                  Reloading or closing this tab forgets it.
+                </Help>
+                <span className="opt">optional</span>
+              </div>
+              {wallet ? (
+                <div className="wallet-box chosen">
+                  <Icon name="check" />
+                  <span className="wb-name">{wallet.name}</span>
+                  <button type="button" className="wb-x" aria-label="Remove" onClick={() => pickWallet(null)}><Icon name="x" /></button>
+                </div>
+              ) : (
+                <label className="wallet-box">
+                  <input type="file" className="sr-only" aria-label="Wallet" accept=".zip,application/zip" onChange={(e) => { pickWallet(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                  <span className="wb-pick">Choose wallet .zip</span>
+                </label>
+              )}
+              {walletIssue && <div className="field-error" role="alert">{walletIssue}</div>}
+            </div>
+            {wallet && <div className="field">
+              <div className="field-label">
+                <Help label="Wallet password" up>If your wallet has one: on Autonomous AI Database, the password you chose when you downloaded it.</Help>
+                <span className="opt">optional</span>
+              </div>
+              <div className="field-input"><input type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => setWalletPw(e.target.value)} /></div>
+            </div>}
+          </div>
+          <div className="import-go">
+            <Button type="submit" variant="primary" disabled={busy || blocked || !ready}>{busy ? "Importing…" : "Import into database"}</Button>
+            <a href={`${session.source_url}#step-11-database-import-optional`} target="_blank" rel="noopener noreferrer">How to set up a wallet</a>
+          </div>
+          <div className="field-help">Passwords and the wallet are used for this import only. The server never saves them.</div>
         </div>
-        {walletIssue && <div className="field-error" role="alert">{walletIssue}</div>}
-        <div className="field-help">
-          Only if your database needs one (Autonomous AI Database with mutual TLS). Choose the wallet .zip exactly as you downloaded it from the
-          database console. <strong>It stays in this browser tab:</strong> it is sent with each import, unpacked into memory on the ONNX Forge server for
-          that import only, and deleted as soon as the import finishes, whether it worked or not. It is never saved on the server. Reloading or
-          closing this tab forgets it.
+        <div className="import-does">
+          <div className="id-h">What Import does</div>
+          <ol>
+            <li>Connects as the user you enter.</li>
+            <li>Loads the model under a temporary name.</li>
+            <li>Checks that it returns an embedding.</li>
+            <li>Renames it to <code>{job.request.target_name}</code>. A model that already has this name is kept as a backup.</li>
+          </ol>
+          <p>Oracle AI Database 23ai or 26ai, and Autonomous AI Database.</p>
         </div>
-      </div>
-      <div className="field-row">
-        <div className="field">
-          <div className="field-label">Database password</div>
-          <div className="field-input"><input type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-        </div>
-        {wallet && <div className="field">
-          <div className="field-label">Wallet password <span className="opt">optional</span></div>
-          <div className="field-input"><input type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => setWalletPw(e.target.value)} /></div>
-          <div className="field-help">If your wallet has one: on Autonomous AI Database, the password you chose when you downloaded it.</div>
-        </div>}
-      </div>
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-        <Button variant="primary" onClick={run} disabled={busy || blocked || !ready}>{busy ? "Importing…" : "Import into database"}</Button>
-        <a href={`${session.source_url}#step-11-database-import-optional`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12.5 }}>How to set up a wallet</a>
-      </div>
+      </form>
       <div aria-live="polite" style={{ marginTop: 14 }}>
         {error && (
           <div className="import-error">

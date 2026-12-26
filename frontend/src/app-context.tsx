@@ -11,6 +11,11 @@ export interface AppState {
   themeChoice: ThemeChoice;
   report: Report | null;
   setReport: (r: Report | null) => void;
+  /** The job's own screen follows its stream; it hands the live record here so the sidebar and tab title stay current. */
+  noteJob?: (j: Job) => void;
+  /** A job that ended while its own screen wasn't open, until the user opens or dismisses it. */
+  justEnded?: Job | null;
+  dismissEnded?: () => void;
   refreshJobs: () => Promise<void>;
   refreshSettings: () => Promise<void>;
   refreshSession: () => Promise<void>;

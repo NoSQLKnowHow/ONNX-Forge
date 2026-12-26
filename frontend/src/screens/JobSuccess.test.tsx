@@ -1,9 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppCtx, type AppState } from "../app-context";
 import { configureApi } from "../lib/api";
+import { retrySource } from "../lib/retry";
 import { RouterProvider } from "../lib/router";
 import type { Job, Session, Settings } from "../lib/types";
+import { json, mockApi, report } from "../test-utils";
 import { Success } from "./Job";
 
 const session: Session = {
@@ -52,23 +54,22 @@ afterEach(() => {
 describe("Success view header (issue #10)", () => {
   it("offers Download bundle while the bundle is on disk", () => {
     renderSuccess(completedJob(false));
-    expect(screen.getByRole("button", { name: "Download bundle" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Download bundle/ })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Re-convert from source" })).toBeNull();
   });
 
-  it("offers Re-convert instead once the bundle was evicted, and sends no download request", () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+  it("offers Re-convert instead once the bundle was evicted, and keeps the settings that were used", async () => {
+    const fetchMock = mockApi({ "POST /api/eligibility": () => json(report()) });
     vi.stubGlobal("scrollTo", () => {}); // the router scrolls to the top on navigation; jsdom has no scrolling
     configureApi("t".repeat(40), () => {});
-    renderSuccess(completedJob(true));
+    const done = completedJob(true);
+    renderSuccess(done);
 
-    expect(screen.queryByRole("button", { name: "Download bundle" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Download" })).toBeDisabled(); // the band further down, as before
+    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
+    expect(screen.getByText("The bundle is no longer on disk")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Re-convert from source" }));
-    expect(window.location.pathname).toBe("/models");
-    expect(window.location.search).toBe("?model=sentence-transformers%2Fall-MiniLM-L12-v2");
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.queryByText("Something went wrong")).toBeNull();
+    await waitFor(() => expect(window.location.pathname).toBe("/configure"));
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toEqual(["/api/eligibility"]); // the model is checked again; nothing is downloaded
+    expect(retrySource(done.request.model_id)).toBe(done);
   });
 });

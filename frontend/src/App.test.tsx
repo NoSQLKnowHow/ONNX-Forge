@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { apiError, job, json, mockApi, session, settings, TOKEN } from "./test-utils";
@@ -111,3 +111,62 @@ describe("The job list while a conversion runs (issue #19)", () => {
   });
 });
 
+describe("A conversion that runs while you are on another screen", () => {
+  const step = (key: string, status: "done" | "running" | "pending") => ({ key, label: key, status, started_at: null, ended_at: null });
+  const active = job({ status: "running", finished_at: null, result: null, steps: [step("check", "done"), step("convert", "running"), step("package", "pending")] });
+  let list: ReturnType<typeof job>[];
+  const open = async () => {
+    list = [active];
+    mockApi({
+      ...signedIn,
+      "GET /api/conversions": () => json({ jobs: list, running_job: null }),
+    });
+    sessionStorage.setItem("onnxforge.token", TOKEN);
+    window.history.replaceState(null, "", "/history");
+    render(<App />);
+    await screen.findByText("Converting now");
+  };
+  const finish = async (over: Partial<ReturnType<typeof job>>) => {
+    list = [{ ...active, ...over }];
+    await act(() => vi.advanceTimersByTimeAsync(3_100));
+  };
+  beforeEach(() => { cleanup(); vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("shows its step in the sidebar and the tab, then says when it is ready until dismissed", async () => {
+    await open();
+    expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("2/3 ALL_MINILM_L12_V2 · ONNX Forge"));
+    await finish({ status: "completed", finished_at: "2026-12-10T10:01:00.000Z" });
+    expect(screen.getByText(/is ready\. Converted in/)).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("Ready: ALL_MINILM_L12_V2 · ONNX Forge"));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/is ready\. Converted in/)).toBeNull();
+    await waitFor(() => expect(document.title).toBe("History. ONNX Forge"));
+  });
+
+  it("says when it failed, and stays quiet about one you cancelled", async () => {
+    await open();
+    await finish({ status: "failed", error: { code: "timeout", message: "" } });
+    expect(screen.getByText(/could not be converted/)).toBeInTheDocument();
+    cleanup();
+    await open();
+    await finish({ status: "cancelled" });
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+  });
+});
+
+describe("Reloading a working screen", () => {
+  it("waits in the app's own theme, without the forge", async () => {
+    let go!: () => void;
+    const gate = new Promise<void>((r) => { go = r; });
+    mockApi({ ...signedIn, "GET /api/settings": async () => { await gate; return json(settings()); } });
+    sessionStorage.setItem("onnxforge.token", TOKEN);
+    window.history.replaceState(null, "", "/history");
+    const { container } = render(<App />);
+    expect(screen.getByText("Connecting…")).toBeInTheDocument();
+    expect(container.querySelector(".forge")).toBeNull();
+    go();
+    expect(await screen.findByRole("heading", { name: "History" })).toBeInTheDocument();
+  });
+});
