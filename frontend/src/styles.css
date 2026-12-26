@@ -1526,3 +1526,20 @@ h1.login-brand { font: inherit; }
 @media (min-width: 881px) and (max-width: 1240px) { .tr.body.hist-cols > :nth-child(7) .btn svg { display: none; } }
 .linkish.plain { font-family: inherit; }
 .gone-note { font-size: 13px; line-height: 1.6; color: var(--text); max-width: 62ch; }
+@media (max-width: 370px) { .rail .nav-item svg { display: none; } }
+/* High contrast: the system replaces background colours, so whatever is chosen, on or done needs its own mark. */
+@media (forced-colors: active) {
+  .rail .nav-item.active, .rail .job.open, [role="radio"][aria-checked="true"], .chip.active, .section-nav .active { outline: 2px solid Highlight; outline-offset: -2px; }
+  .tab.active { border-bottom-color: Highlight; }
+  .toggle, .tr-seg, .rc-track span { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; }
+  .toggle { background: Highlight; }
+  .toggle::after { background: Canvas; border: 1px solid CanvasText; box-sizing: border-box; margin: -1px; }
+  .toggle.off { background: Canvas; }
+  .toggle.off::after { background: CanvasText; }
+  .tr-seg.done, .rc-track span.done { background: Highlight; }
+  .tr-seg.active, .rc-track span.running { background: GrayText; }
+  .kvr.changed .k::after, .chg { forced-color-adjust: none; background: Highlight; }
+  .btn-primary { border: 2px solid ButtonText; }
+}
+/* History: the longest status and the longest action must not touch. */
+@media (min-width: 1081px) and (max-width: 1360px) { .tr.hist-cols > :nth-child(6) { padding-right: 0; } .tr.hist-cols > :nth-child(6) .status { font-size: 10.5px; padding-inline: 5px; } }
