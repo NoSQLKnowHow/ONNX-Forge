@@ -327,6 +327,15 @@ export function Success({ job }: { job: Job }) {
   const [tab, setTab] = useState<"db" | "manual">(job.bundle_deleted ? "manual" : "db");
   const [landed, setLanded] = useState<Landed | null>(() => landedBefore(job));
   const [again, setAgain] = useState(false); // the form is open for another import; the model stays "in Oracle" meanwhile
+  const [arrived, setArrived] = useState(false); // imported just now, not on an earlier visit
+  // The form opens further down, out of sight on a phone: go to the first field that needs filling in.
+  useEffect(() => {
+    if (!again) return;
+    const dsn = document.getElementById("import-dsn");
+    const el = dsn instanceof HTMLInputElement && !dsn.value ? dsn : document.getElementById("import-password");
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
+  }, [again]);
   const res = job.result!;
   const req = job.request;
   const [dlError, setDlError] = useState<string | null>(null);
@@ -403,7 +412,7 @@ export function Success({ job }: { job: Job }) {
         {check && <Callout kind="warn" title={check.title}>{check.text}</Callout>}
         {job.bundle_deleted && <Callout kind="warn" title="Bundle removed">This bundle was removed by the retention limit (the {countWord(session.retention_count)} newest are kept). Convert again to recreate it.</Callout>}
 
-        {landed && <InOracle landed={landed} onAgain={again ? undefined : () => { setAgain(true); setTab("db"); }} />}
+        {landed && <InOracle landed={landed} arrived={arrived} onAgain={again ? undefined : () => { setAgain(true); setTab("db"); }} />}
 
         <div className="result-grid">
         <div className="result-side">
@@ -452,7 +461,7 @@ export function Success({ job }: { job: Job }) {
               {tab === "db" ? (
                 job.bundle_deleted
                   ? <div className="gone-note">Importing needs the bundle, which is no longer on disk. Convert the model again to import it from here. If you downloaded the bundle earlier, <button type="button" className="linkish plain" onClick={() => setTab("manual")}>the manual steps</button> still work with it.</div>
-                  : <ImportPanel job={job} onDone={(l) => { setLanded(l); setAgain(false); }} />
+                  : <ImportPanel job={job} onDone={(l) => { setArrived(true); setLanded(l); setAgain(false); }} />
               ) : res.guide ? (
                 <LoadGuide guide={res.guide} metric={req.distance_metric} scripts={res.scripts} />
               ) : (
@@ -488,10 +497,14 @@ function landedBefore(job: Job): Landed | null {
   return { model_name: d.model_name, backup_name: d.backup_name ?? null, dimensions: d.dimensions, steps: d.steps ?? [], where: formatDate(d.at) };
 }
 
-function InOracle({ landed, onAgain }: { landed: Landed; onAgain?: () => void }) {
+function InOracle({ landed, arrived, onAgain }: { landed: Landed; arrived: boolean; onAgain?: () => void }) {
   const [copied, setCopied] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { title.current?.scrollIntoView?.({ block: "nearest" }); }, [landed]); // braces: newer browsers return a promise here, which is no cleanup
+  // The Import button that had the focus is gone, so carry on from the result.
+  useEffect(() => {
+    title.current?.scrollIntoView({ block: "nearest" });
+    if (arrived) title.current?.focus({ preventScroll: true });
+  }, [landed, arrived]);
   const sql = `SELECT VECTOR_EMBEDDING(\n  ${landed.model_name} USING 'Hello' AS data)\nFROM dual;`;
   const copy = () => navigator.clipboard.writeText(sql).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }, () => undefined);
   return (
@@ -499,7 +512,7 @@ function InOracle({ landed, onAgain }: { landed: Landed; onAgain?: () => void })
       <div className="ld-top">
         <span className="ld-mark"><Icon name="check" /></span>
         <div className="ld-main">
-          <h2 ref={title} role="status">Imported as {landed.model_name}</h2>
+          <h2 ref={title} role="status" tabIndex={-1}>Imported as {landed.model_name}</h2>
           <div>{landed.where} · {landed.dimensions} dimensions, checked in the database{landed.backup_name && <> · the model that had this name is kept as <code>{landed.backup_name}</code></>}</div>
         </div>
         {onAgain && <Button variant="ghost" small onClick={onAgain}>Import again</Button>}

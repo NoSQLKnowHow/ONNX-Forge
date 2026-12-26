@@ -77,9 +77,11 @@ describe("Database import tab", () => {
     expect(fetchMock.mock.calls.map(([, init]) => (init as RequestInit).method)).toEqual(["POST"]);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your model is in Oracle");
     expect(screen.queryByLabelText("Database password")).toBeNull(); // the form is put away
+    expect(screen.getByText("Imported as M")).toHaveFocus(); // the button that had it is gone
     fireEvent.click(screen.getByRole("button", { name: "Import again" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your model is in Oracle"); // it still is
     expect(screen.getByLabelText("Database password")).toHaveValue(""); // never kept
+    expect(screen.getByLabelText("Database password")).toHaveFocus(); // the form may have opened off screen
   });
 
   it("remembers a changed connection before importing, but never the passwords", async () => {

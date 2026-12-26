@@ -1604,3 +1604,5 @@ h1.login-brand { font: inherit; }
 .waiting { display: grid; gap: 16px; }
 .waiting .skeleton { animation-delay: 300ms; }
 .log .row-warn .ts, .log .row-error .ts { color: var(--text); }
+.ld-main h2 { scroll-margin: 90px 0; }
+.ld-main h2:focus { outline: none; }
