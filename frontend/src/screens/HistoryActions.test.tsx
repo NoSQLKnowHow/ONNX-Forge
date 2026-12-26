@@ -50,6 +50,7 @@ function renderHistory() {
 const expandRow = () => fireEvent.click(screen.getByRole("button", { name: /^Details of BGE_BASE/, expanded: false }));
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/"); // History keeps its view there
   vi.stubGlobal("fetch", fetchMock);
   configureApi("t".repeat(40), () => {});
 });

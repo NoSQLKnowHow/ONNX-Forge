@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppCtx, type AppState } from "../app-context";
 import { configureApi } from "../lib/api";
@@ -72,4 +72,28 @@ describe("Success view header (issue #10)", () => {
     expect(fetchMock.mock.calls.map(([u]) => String(u))).toEqual(["/api/eligibility"]); // the model is checked again; nothing is downloaded
     expect(retrySource(done.request.model_id)).toBe(done);
   });
+});
+
+describe("Dropping a wallet beside its box", () => {
+  it("does not let the browser open the file in place of the page, and lets go afterwards", () => {
+    renderSuccess(completedJob(false));
+    expect(fireEvent.drop(document.body)).toBe(false); // false: the browser's own answer was stopped
+    cleanup();
+    expect(fireEvent.drop(document.body)).toBe(true);
+  });
+});
+
+describe("On a phone", () => {
+  it("puts the download before the ways to convert again", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width: 720px"), addEventListener() {}, removeEventListener() {} }));
+    renderSuccess(completedJob(false));
+    const names = screen.getAllByRole("button").map((b) => b.textContent ?? "");
+    expect(names.findIndex((n) => n.startsWith("Download bundle"))).toBeLessThan(names.indexOf("Convert another"));
+    expect(names.filter((n) => n === "Convert another")).toHaveLength(1);
+  });
+});
+
+it("does not call a bundle ready once it has been removed", () => {
+  renderSuccess(completedJob(true)); // a placeholder one, too
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Converted, but the bundle is no longer on disk");
 });

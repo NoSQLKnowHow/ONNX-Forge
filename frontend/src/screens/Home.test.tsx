@@ -18,7 +18,7 @@ function show(jobs: Job[] = []) {
     </RouterProvider>,
   );
 }
-const field = () => screen.getByLabelText("Hugging Face model id");
+const field = () => screen.getByLabelText("Hugging Face model id or link");
 const here = () => window.location.pathname + window.location.search;
 
 beforeEach(() => {

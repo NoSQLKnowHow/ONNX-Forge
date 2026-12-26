@@ -5,8 +5,8 @@ import type { Job } from "./types";
 export function whatWasProved(job: Job): { title: string; next: string; proved: boolean; check?: { title: string; text: string } } {
   const { smoke } = job.result!;
   const load = "Import it straight into your database below, or download it and follow the manual steps.";
-  if (job.mock) return { title: "Your placeholder bundle is ready", next: "It is for trying out the screens and can't be loaded into Oracle.", proved: false };
   if (job.bundle_deleted) return { title: "Converted, but the bundle is no longer on disk", next: "The record, the script and the test results are still here.", proved: false };
+  if (job.mock) return { title: "Your placeholder bundle is ready", next: "It is for trying out the screens and can't be loaded into Oracle.", proved: false };
   if (smoke.status !== "passed") {
     return {
       title: "Converted, but not test-run", next: load, proved: false,

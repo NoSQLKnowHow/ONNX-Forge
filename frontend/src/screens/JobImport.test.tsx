@@ -77,9 +77,11 @@ describe("Database import tab", () => {
     expect(fetchMock.mock.calls.map(([, init]) => (init as RequestInit).method)).toEqual(["POST"]);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your model is in Oracle");
     expect(screen.queryByLabelText("Database password")).toBeNull(); // the form is put away
+    expect(screen.getByText("Imported as M")).toHaveFocus(); // the button that had it is gone
     fireEvent.click(screen.getByRole("button", { name: "Import again" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your model is in Oracle"); // it still is
     expect(screen.getByLabelText("Database password")).toHaveValue(""); // never kept
+    expect(screen.getByLabelText("Database password")).toHaveFocus(); // the form may have opened off screen
   });
 
   it("remembers a changed connection before importing, but never the passwords", async () => {
@@ -113,6 +115,20 @@ describe("Database import tab", () => {
     expect(details).not.toHaveAttribute("open");
     expect(within(details).getByText("DatabaseError: ORA-01017: invalid credential")).toBeInTheDocument();
     await waitFor(() => expect(importButton()).toBeEnabled()); // try again straight away
+  });
+
+  it("goes to the field the database had trouble with, and clears the mark once it is changed", async () => {
+    mockApi({ "POST /api/conversions/": json({ error: { code: "database_error", message: "Not accepted.", details: { technical: "x", field: "password" } } }, 502) });
+    renderSuccess(realJob());
+    const password = screen.getByLabelText("Database password");
+    fireEvent.change(password, { target: { value: "wrong" } });
+    fireEvent.click(importButton());
+    await waitFor(() => expect(password).toHaveFocus());
+    expect(password).toBeInvalid();
+    expect(password).toHaveAccessibleDescription(/Not accepted/);
+    fireEvent.change(password, { target: { value: "right" } });
+    expect(password).toBeValid();
+    expect(screen.getByText("Not accepted.")).toBeInTheDocument();
   });
 
   it("shows an error without Details when there is no database message", async () => {

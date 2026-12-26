@@ -41,7 +41,7 @@ const prefersStill = () => typeof window.matchMedia === "function" && window.mat
 const canDraw = () => typeof WebGL2RenderingContext !== "undefined";
 
 /** The forge behind the sign-in and home pages. It stays mounted across the two, so signing in lights the fire. */
-export function ForgeStage({ mood, children }: { mood: Mood; children: ReactNode }) {
+export function ForgeStage({ mood, ready = true, children }: { mood: Mood; /** The page's own content is up. */ ready?: boolean; children: ReactNode }) {
   const [burning, setBurningState] = useState(() => readPref() ?? !prefersStill());
   const [status, setStatus] = useState<StageStatus>("still");
   const [sound, setSoundState] = useState(false);
@@ -52,6 +52,17 @@ export function ForgeStage({ mood, children }: { mood: Mood; children: ReactNode
   const latest = useRef({ mood, burning });
   // Once started, the scene is kept and only paused, so turning it back on is instant.
   const [wanted, setWanted] = useState(burning && canDraw());
+  // Setting up the scene keeps the browser busy, so what the page is for comes first: fetch the scene at once, start it after.
+  const [begun, setBegun] = useState(false);
+  useEffect(() => {
+    if (wanted && !begun) import("./scene").catch(() => undefined); // the start below deals with a failure
+  }, [wanted, begun]);
+  useEffect(() => {
+    if (!ready || begun) return;
+    let timer = 0;
+    const raf = requestAnimationFrame(() => { timer = window.setTimeout(() => setBegun(true), 60); }); // once this frame is on screen
+    return () => { cancelAnimationFrame(raf); clearTimeout(timer); };
+  }, [ready, begun]);
 
   useEffect(() => {
     latest.current = { mood, burning };
@@ -61,7 +72,7 @@ export function ForgeStage({ mood, children }: { mood: Mood; children: ReactNode
 
   useEffect(() => {
     const el = host.current;
-    if (!wanted || !el) return;
+    if (!wanted || !begun || !el) return;
     // A fresh canvas each time: a disposed WebGL context can't be used again.
     const canvas = document.createElement("canvas");
     el.appendChild(canvas);
@@ -102,7 +113,7 @@ export function ForgeStage({ mood, children }: { mood: Mood; children: ReactNode
       forge.current = null;
       canvas.remove();
     };
-  }, [wanted]);
+  }, [wanted, begun]);
 
   useEffect(() => () => { speaker.current?.dispose(); speaker.current = null; }, []);
 

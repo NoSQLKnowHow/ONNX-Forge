@@ -17,6 +17,7 @@ class _Rule:
     codes: tuple[str, ...]
     phrases: tuple[str, ...]
     text: str
+    field: str = ""  # the field of the import form to look at, where one is to blame
 
 
 _RULES = (
@@ -24,6 +25,7 @@ _RULES = (
         ("ORA-01017",),
         ("invalid username/password", "invalid credential"),
         "The database did not accept the user name or password for {user}. Check the user name, then type the password again.",
+        "password",
     ),
     _Rule(
         ("ORA-28000",),
@@ -46,18 +48,21 @@ _RULES = (
         ("does not currently know of service",),
         "The database at {dsn} does not know that service name. Check the service name in the connect string or in the "
         "wallet's tnsnames.ora.",
+        "dsn",
     ),
     _Rule(
         ("DPY-4000",),
         ("unable to find",),
         "{dsn} is not one of the names in the wallet's tnsnames.ora. Use a name listed there (on Autonomous AI Database "
         "they end in _low, _medium or _high), or a full connect string such as dbhost:1521/servicename.",
+        "dsn",
     ),
     _Rule(
         ("DPY-4026", "DPY-4027"),
         ("tnsnames.ora not found", "no configuration directory"),
         "{dsn} looks like a name from a wallet, but no tnsnames.ora was found. Choose your wallet .zip under Wallet, or use "
         "a full connect string such as dbhost:1521/servicename.",
+        "wallet",
     ),
     _Rule(
         (),
@@ -65,18 +70,21 @@ _RULES = (
         "The wallet could not be opened. If your wallet has a password, type it in Wallet password (on Autonomous AI "
         "Database, the password you chose when you downloaded the wallet). Otherwise download the wallet again and "
         "choose that .zip.",
+        "wallet_password",
     ),
     _Rule(
         ("DPY-4011",),
         ("closed the connection",),
         "The database closed the connection straight away. On Autonomous AI Database this usually means it needs a wallet: "
         "choose your wallet .zip under Wallet, or allow TLS connections without a wallet in the database's network settings.",
+        "wallet",
     ),
     _Rule(
         ("ORA-12541", "ORA-12170", "ORA-12535", "ORA-12543", "ORA-12545", "DPY-6005", "DPY-6000"),
         ("connection refused", "timed out", "name or service not known", "no route to host", "nodename nor servname"),
         "ONNX Forge could not reach the database at {dsn}. Check the host name and port, that the database is running, "
         "and that no firewall or proxy blocks connections from the container.",
+        "dsn",
     ),
     _Rule(
         ("ORA-01031",),
@@ -114,18 +122,35 @@ _FALLBACK = (
 )
 
 
-def explain(exc: BaseException, *, user: str = "", dsn: str = "") -> tuple[str, str]:
-    """(plain-English message, the raw error for Details). Never includes passwords: only the driver's message."""
-    raw = f"{type(exc).__name__}: {str(exc)[:600]}"
+def _raw(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {str(exc)[:600]}"
+
+
+def _match(raw: str) -> _Rule | None:
     codes = set(_CODE.findall(raw))
     lower = raw.lower()
-    who = {"user": user or "the database user", "dsn": dsn or "that address"}
     for rule in _RULES:
         by_code = bool(codes.intersection(rule.codes))
         by_phrase = any(p.lower() in lower for p in rule.phrases)
         # The last two rules name a package or function, so a code alone is too broad: need both.
         needs_both = rule.codes and rule.codes[0] in {"PLS-00201"}
         if (by_code and by_phrase) if needs_both else (by_code or by_phrase):
-            return rule.text.format(**who), raw
-    first = sorted(codes)[0] if codes else ""
+            return rule
+    return None
+
+
+def field_to_check(exc: BaseException) -> str:
+    """Which field of the import form the error is about: dsn, password, wallet, wallet_password, or "" for none."""
+    rule = _match(_raw(exc))
+    return rule.field if rule else ""
+
+
+def explain(exc: BaseException, *, user: str = "", dsn: str = "") -> tuple[str, str]:
+    """(plain-English message, the raw error for Details). Never includes passwords: only the driver's message."""
+    raw = _raw(exc)
+    rule = _match(raw)
+    if rule:
+        return rule.text.format(user=user or "the database user", dsn=dsn or "that address"), raw
+    codes = sorted(set(_CODE.findall(raw)))
+    first = codes[0] if codes else ""
     return _FALLBACK.format(code=f" ({first})" if first else ""), raw

@@ -77,7 +77,7 @@ describe("Models: the checked list is remembered and can be tidied", () => {
     fireEvent.click(await screen.findByText(MISTRAL));
     expect(await screen.findByText("Not eligible", { selector: ".verdict-band *" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: `Remove ${MISTRAL} from the list` }));
-    await screen.findByText(/Pick a featured model/);
+    await screen.findByText(/From a model.s name to vectors/);
   });
 
   it("puts the model back and says so if the server refuses", async () => {

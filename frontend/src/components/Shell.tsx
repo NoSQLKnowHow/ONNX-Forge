@@ -4,7 +4,7 @@ import { durationSeconds, formatDuration, longDuration, shortAge } from "../lib/
 import { isReady } from "../lib/proof";
 import { useRouter } from "../lib/router";
 import type { Job } from "../lib/types";
-import { Button, Icon, OracleO } from "./ui";
+import { Button, Icon, OracleO, Skeleton } from "./ui";
 
 export function Crumbs({ items }: { items: string[] }) {
   return (
@@ -104,7 +104,49 @@ function EndedNotice() {
   );
 }
 
-function Rail({ active }: { active: "models" | "history" | "settings" }) {
+type Place = "models" | "history" | "settings";
+
+function Places({ active }: { active: Place }) {
+  const { navigate } = useRouter();
+  return (
+    <>
+        <div className="nav-label">Workspace</div>
+        <button type="button" className="nav-item" onClick={() => navigate("/")}>
+          <Icon name="home" /> Home
+        </button>
+        <button type="button" className={`nav-item${active === "models" ? " active" : ""}`} aria-current={active === "models" ? "page" : undefined} onClick={() => navigate("/models")}>
+          <Icon name="grid" /> Models
+        </button>
+        <button type="button" className={`nav-item${active === "history" ? " active" : ""}`} aria-current={active === "history" ? "page" : undefined} onClick={() => navigate("/history")}>
+          <Icon name="history" /> History
+        </button>
+        <button type="button" className={`nav-item${active === "settings" ? " active" : ""}`} aria-current={active === "settings" ? "page" : undefined} onClick={() => navigate("/settings")}>
+          <Icon name="settings" /> Settings
+        </button>
+    </>
+  );
+}
+
+/** The app's frame while the server's first answers are on their way, so a slow link doesn't look like a broken page. */
+export function ShellWaiting({ active }: { active: Place }) {
+  return (
+    <div className="shell">
+      <nav className="rail" aria-label="Main">
+        <div className="brand"><OracleO className="oval-o" /><span className="wordmark">ONNX Forge</span></div>
+        <Places active={active} />
+      </nav>
+      <main className="main" id="work" aria-busy="true">
+        <div className="strip" />
+        <header className="page-header"><div className="muted" role="status">Connecting…</div></header>
+        <div className="workspace narrow waiting" aria-hidden="true">
+          <Skeleton width="38%" /><Skeleton width="72%" /><Skeleton width="64%" />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Rail({ active }: { active: Place }) {
   const { route, navigate } = useRouter();
   const open = route.name === "job" ? route.id : null;
   const { session, jobs, theme, setTheme } = useApp();
@@ -118,19 +160,7 @@ function Rail({ active }: { active: "models" | "history" | "settings" }) {
         <span className="wordmark">ONNX Forge</span>
         <span className="tag">v{session.version}</span>
       </div>
-      <div className="nav-label">Workspace</div>
-      <button type="button" className="nav-item" onClick={() => navigate("/")}>
-        <Icon name="home" /> Home
-      </button>
-      <button type="button" className={`nav-item${active === "models" ? " active" : ""}`} aria-current={active === "models" ? "page" : undefined} onClick={() => navigate("/models")}>
-        <Icon name="grid" /> Models
-      </button>
-      <button type="button" className={`nav-item${active === "history" ? " active" : ""}`} aria-current={active === "history" ? "page" : undefined} onClick={() => navigate("/history")}>
-        <Icon name="history" /> History
-      </button>
-      <button type="button" className={`nav-item${active === "settings" ? " active" : ""}`} aria-current={active === "settings" ? "page" : undefined} onClick={() => navigate("/settings")}>
-        <Icon name="settings" /> Settings
-      </button>
+      <Places active={active} />
       {running && <><div className="nav-label">Converting now</div><RunningJob job={running} /></>}
       {recent.length > 0 && (
         <>
@@ -150,7 +180,6 @@ function Rail({ active }: { active: "models" | "history" | "settings" }) {
         <button type="button" className="theme-btn" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
           <Icon name={theme === "dark" ? "sun" : "moon"} /> {theme === "dark" ? "Light" : "Dark"}
         </button>
-        <span className="ver">{session.version}</span>
       </div>
     </nav>
   );
@@ -171,7 +200,7 @@ export function Footer() {
   );
 }
 
-export function Shell({ active, children }: { active: "models" | "history" | "settings"; children: ReactNode }) {
+export function Shell({ active, children }: { active: Place; children: ReactNode }) {
   const { session } = useApp();
   return (
     <div className="shell">
