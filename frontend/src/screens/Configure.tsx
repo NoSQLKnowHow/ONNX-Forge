@@ -12,6 +12,17 @@ import { CustomCodeFiles, CustomCodeMoreInfo, WHAT_IT_CAN_REACH, WHERE_IT_RUNS }
 
 const METRICS = ["COSINE", "DOT", "EUCLIDEAN", "EUCLIDEAN_SQUARED", "MANHATTAN"];
 
+/** What is typed or pasted, as Oracle can take it: capitals, and _ for spaces, dots and dashes. The cursor stays where it is. */
+function asOracleName(field: HTMLInputElement): string {
+  const at = field.selectionStart;
+  const name = field.value.toUpperCase().replace(/[\s.\-/]/g, "_");
+  if (name !== field.value) {
+    field.value = name;
+    field.setSelectionRange(at, at);
+  }
+  return name;
+}
+
 export function Configure() {
   const { report, session } = useApp();
   const { navigate } = useRouter();
@@ -185,7 +196,7 @@ function Form({ onCancel, sessionMock }: { onCancel: () => void; sessionMock: bo
                   <span className="opt">required</span>
                 </div>
                 <div className={`field-input${nameOk ? "" : " invalid"}`}>
-                  <input id="target-name" aria-label="Target model name" value={name} spellCheck={false} maxLength={128} onChange={(e) => set({ name: e.target.value.toUpperCase() })} />
+                  <input id="target-name" aria-label="Target model name" value={name} spellCheck={false} maxLength={128} onChange={(e) => set({ name: asOracleName(e.target) })} />
                 </div>
                 {twin && nameOk && (
                   <div className="field-note" role="status"><Icon name="warn" /> You already used this name for <b>{twin.request.model_id}</b>. Loading both into one database would replace the first, so give this one its own name.</div>

@@ -101,6 +101,7 @@ Code: `eligibility.py` (custom-code detection), `frontend/src/components/CustomC
   model), normalization, distance metric, lowercase input, and the smoke-test text.
 - **Live summary:** the output file name and bundle name update as you change options. If something still stops the start,
   a list under the button says what and takes you there.
+- **Names that just work:** type or paste `all-MiniLM-L12-v2` as the target name and it becomes `ALL_MINILM_L12_V2`.
 - **Back means back:** return from a result and History still has your search, filter and open rows.
 - **Compare versions:** the finished page puts the FP32 and Int8 runs of a model side by side: size, latency and norm.
 - **Your settings stay put:** changes survive stepping back or reloading, are marked in the summary, and can be reset. A name

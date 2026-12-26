@@ -373,6 +373,7 @@ Findings from running the code against the real Hugging Face API, a real browser
 - **A running conversion** shows in the sidebar on every working screen, with its step and time, and in the browser tab's title. When it ends while another screen is open, a notice stays until it is opened or dismissed; cancelled runs say nothing. It uses the job list the app already refreshes. **Tell me when it's done** on the progress screen adds a desktop notice, shown only while the tab is hidden; it is off until ticked, needs the browser's permission and a secure origin (localhost or https), and is hidden where that isn't available.
 - **Convert now.** Shown on a report with no warnings, no custom code and no changed settings. It posts the same request the untouched Configure form would, so the server's own checks apply unchanged.
 - **Kept settings.** Changed Configure settings are kept per model in `sessionStorage` until the conversion starts or the tab closes. A record with a missing or wrong field is ignored. Try again and Convert again replace it with the earlier run's settings.
+- **Typing a name.** Letters become capitals, and spaces, dots, dashes and slashes become `_`, so a model's own spelling can be pasted. The server still accepts only the finished form.
 - **The same name twice.** Since D24 drops the organisation, two models can suggest one target name. Configure says so when a completed conversion of a *different* model used it. It is a warning, not a block.
 - **How long it takes.** The progress screen names the last duration for the same model and precision when there is one, and otherwise only says a few minutes.
 - **When the server doesn't answer,** a notice says so, asks `/api/session` every 3 seconds, and catches up when it is back. It appears when a request fails; an idle page does not poll.
@@ -398,7 +399,7 @@ Findings from running the code against the real Hugging Face API, a real browser
 | Verified here | How |
 |---|---|
 | Eligibility rules, security layer, job lifecycle, cancel-by-kill, retention, bundles, importer SQL flow (fake cursor) | 238 backend tests |
-| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 229 frontend tests |
+| UI logic, token handling, SSE parsing, SQL highlighter is HTML-safe | 230 frontend tests |
 | Full flow in a real browser: login, eligibility against the real Hugging Face API, Configure, progress, success, download, history, settings, dark theme, no CSP violations | Playwright run against the server running as an unprivileged user |
 | Image builds, non-root, one port, no capabilities, read-only root filesystem, health check, `--user 0` refused | Docker build on a stand-in base plus `scripts/container-smoke.sh` |
 | The ten refinements (D29): asking before a stop, keyboard focus and Tab count, Home while a run ends, links back, the finished page in each state, an import (simulated answer), a 43-job History, dark theme, widths from 320 to 1920 px, no CSP violations and no outside requests | Playwright against the real server with the placeholder converter; the states it can't produce were fed in as sample records |

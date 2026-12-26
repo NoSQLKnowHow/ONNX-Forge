@@ -45,7 +45,7 @@ describe("Configure: what Start allows (issue #26)", () => {
     expect(sent().trust_remote_code).toBe(false);
   });
 
-  it.each([["1BAD"], ["HAS SPACE"], [""], ["A".repeat(129)]])("refuses the target name %j", (bad) => {
+  it.each([["1BAD"], ["HAS!MARK"], [""], ["A".repeat(129)]])("refuses the target name %j", (bad) => {
     const { name, starts } = open();
     fireEvent.change(name, { target: { value: bad } });
     starts().forEach((b) => expect(b).toBeDisabled());
@@ -64,6 +64,14 @@ describe("Configure: what Start allows (issue #26)", () => {
     fireEvent.change(length, { target: { value: bad } });
     starts().forEach((b) => expect(b).toBeDisabled());
     expect(screen.getByText("Enter a whole number from 1 to 8192.")).toBeInTheDocument();
+  });
+
+  it("turns a model's own spelling into a name Oracle can take, keeping the cursor", () => {
+    const { name } = open();
+    fireEvent.change(name, { target: { value: "all-MiniLM-L12.v2 test", selectionStart: 4, selectionEnd: 4 } });
+    expect(name).toHaveValue("ALL_MINILM_L12_V2_TEST");
+    expect(name.selectionStart).toBe(4);
+    expect(screen.queryByText(/Use uppercase letters/)).toBeNull();
   });
 
   it("accepts lengths at both limits and sends them as numbers", async () => {
