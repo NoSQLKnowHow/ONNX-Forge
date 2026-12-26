@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useApp } from "../app-context";
+import { Runs } from "../components/Runs";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, Help, Icon, MetricBand, Tabs } from "../components/ui";
-import { api, ApiError, downloadBundle, followEvents } from "../lib/api";
-import { countWord, durationSeconds, FAILURE, formatBytes, formatDate, formatDuration, longDuration, normNote, precision } from "../lib/format";
+import { api, ApiError, downloadBundle, followEvents, onConnection } from "../lib/api";
+import { useCopy } from "../lib/copy";
+import { countWord, durationSeconds, FAILURE, formatBytes, formatDate, formatDuration, longDuration, normNote, precision, whatNext } from "../lib/format";
+import { useNarrow } from "../lib/narrow";
+import { canNotify, notifyOn, setNotify } from "../lib/notify";
 import { useRetry } from "../lib/retry";
 import { glide, useRouter } from "../lib/router";
 import { highlightSql } from "../lib/sql";
@@ -40,11 +44,17 @@ export function JobScreen({ id }: { id: string }) {
   const [record, setRecord] = useState<Job | null>(() => jobs.find((j) => j.id === id) ?? null);
   const [events, setEvents] = useState<JobEvent[]>([]);
   const [stepEvents, setStepEvents] = useState<JobEvent[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ gone: boolean; text: string } | null>(null);
   const job = useMemo(() => record && withStepEvents(record, stepEvents), [record, stepEvents]);
 
-  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "Could not load this conversion.");
+  const fail = (e: unknown) => setError({ gone: e instanceof ApiError && e.status === 404, text: e instanceof ApiError ? e.message : "Could not load this conversion." });
   const load = useCallback(() => api.job(id).then(setRecord, fail), [id]);
+
+  // The server was away and is answering again: whatever this screen last heard may be out of date.
+  useEffect(() => onConnection((online) => {
+    if (!online) return;
+    void api.job(id).then((r) => { setError(null); setRecord(r); }, fail);
+  }), [id]);
 
   // First load. App renders this screen with key={id}, so each job starts with fresh state.
   useEffect(() => {
@@ -81,15 +91,16 @@ export function JobScreen({ id }: { id: string }) {
     return () => ctl.abort();
   }, [id, refreshJobs]);
 
-  if (error) {
+  // While the server is away, what is already on screen stays there; the connection notice says what is going on.
+  if (error && (error.gone || !job)) {
     return (
       <Shell active="models">
         <PageHeader
           crumbs={["Models", "Conversion"]}
-          title="Conversion not found"
+          title={error.gone ? "Conversion not found" : "This conversion can't be shown right now"}
           actions={<><Button variant="secondary" onClick={() => navigate("/models")}>Back to models</Button><Button variant="primary" onClick={() => navigate("/history")}>Open History</Button></>}
         />
-        <div className="workspace narrow"><Callout kind="danger" title="Could not open this conversion">{error}</Callout></div>
+        <div className="workspace narrow"><Callout kind="danger" title="Could not open this conversion">{error.text}</Callout></div>
       </Shell>
     );
   }
@@ -140,6 +151,8 @@ export function Stepper({ job, now }: { job: Job; now?: number }) {
 
 function Progress({ job, events, reload }: { job: Job; events: JobEvent[]; reload: () => Promise<void> }) {
   const { navigate } = useRouter();
+  const { jobs } = useApp();
+  const before = lastTime(job, jobs);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelBtn = useRef<HTMLButtonElement>(null);
@@ -170,7 +183,7 @@ function Progress({ job, events, reload }: { job: Job; events: JobEvent[]; reloa
         crumbs={["Models", "Converting"]}
         stage={3}
         title={`Converting ${job.request.target_name}`}
-        sub={`${job.request.model_id} · running in this container. This usually takes a few minutes on CPU.`}
+        sub={`${job.request.model_id} · ${before === null ? "this usually takes a few minutes" : `this took ${longDuration(before)} last time`}. You can leave this page; it keeps going.`}
         actions={<Button variant="secondary" ref={cancelBtn} onClick={() => setAsking(true)} disabled={busy || asking}>{busy ? "Stopping…" : "Cancel conversion"}</Button>}
       />
       {asking && (
@@ -184,15 +197,16 @@ function Progress({ job, events, reload }: { job: Job; events: JobEvent[]; reloa
           <Button variant="danger" onClick={() => void cancel()}>Stop it</Button>
         </div>
       )}
-      <div className="workspace narrow">
-        {job.mock && <Callout kind="warn" title="Mock converter">This output is a placeholder, not a real model.</Callout>}
+      <div className="workspace">
+        <NotifyChoice />
+        <div className="live">
         <div className="content">
           <div className="section">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
                 {heading}
               </div>
-              <div className="mono muted" style={{ fontSize: 12 }}>{elapsed === null ? "" : `${formatDuration(elapsed)} elapsed`}</div>
+              <div className="mono muted" style={{ fontSize: 12, whiteSpace: "nowrap", marginLeft: 14 }}>{elapsed === null ? "" : `${formatDuration(elapsed)} elapsed`}</div>
             </div>
             <div className="track" role="progressbar" aria-label="Conversion progress" aria-valuetext={heading}>
               {job.steps.map((s) => <span key={s.key} className={`tr-seg ${STEP_CLASS[s.status]}`} />)}
@@ -200,14 +214,41 @@ function Progress({ job, events, reload }: { job: Job; events: JobEvent[]; reloa
             <div className="field-help">The bar moves on when a step finishes. OML4Py doesn't report how far along it is within a step; downloading and converting is usually the longest.</div>
           </div>
           <div className="section"><Stepper job={job} now={now} /></div>
+        </div>
+        <div className="content live-log">
           <div className="section">
             <div className="section-h">Live log</div>
             <LogView events={events} steps={job.steps} />
           </div>
         </div>
-        <div style={{ marginTop: 14 }}><Button variant="ghost" small onClick={() => navigate("/history")}>Leave this page (the job keeps running)</Button></div>
+        </div>
+        <div style={{ marginTop: 14 }}><Button variant="ghost" small onClick={() => navigate("/models")}>Check another model meanwhile <Icon name="arrow" /></Button></div>
       </div>
     </Shell>
+  );
+}
+
+/** How long the same model took before, for the same kind of output. The best guide there is to how long this run will take. */
+export function lastTime(job: Job, jobs: Job[]): number | null {
+  const same = jobs.filter((j) => j.id !== job.id && j.status === "completed" && j.mock === job.mock && j.request.model_id === job.request.model_id && j.request.quantization === job.request.quantization);
+  const newest = same.reduce<Job | null>((a, b) => (a && a.created_at > b.created_at ? a : b), null);
+  return newest && durationSeconds(newest.started_at, newest.finished_at);
+}
+
+/** A desktop notice when the conversion ends, for when the tab is in the background. Hidden where the browser can't do it. */
+function NotifyChoice() {
+  const [on, setOn] = useState(notifyOn);
+  const [possible, setPossible] = useState(canNotify);
+  if (!possible) return null;
+  const change = async (want: boolean) => {
+    setOn(await setNotify(want));
+    setPossible(canNotify()); // the user may just have said no to the browser
+  };
+  return (
+    <div className="notify">
+      <label><input type="checkbox" checked={on} onChange={(e) => void change(e.target.checked)} /> <b>Tell me when it's done</b></label>
+      <span>{on ? "Your browser will show a notice if you are in another tab or window. Keep this one open." : "Get a desktop notice, so you can get on with something else."}</span>
+    </div>
   );
 }
 
@@ -217,6 +258,7 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
   const { retry, busy, problem } = useRetry(job);
   const [copied, setCopied] = useState(false);
   const failed = job.status === "failed";
+  const next = whatNext(failed ? job.error : null);
   const req = job.request;
   const at = job.steps.findIndex((s) => s.status === "error") + 1;
   const ran = formatDuration(durationSeconds(job.started_at, job.finished_at));
@@ -238,15 +280,16 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
         title={failed ? "The conversion failed" : "The conversion was cancelled"}
         sub={failed ? `${req.model_id} stopped${at ? ` at step ${at} of ${job.steps.length}` : ""} after ${ran}.` : "No bundle was produced and nothing was kept."}
         actions={<>
-          <Button variant="secondary" onClick={() => navigate("/models")}>Back to models</Button>
-          <Button variant="primary" onClick={retry} disabled={busy}>{busy ? "Checking the model…" : "Try again"} <Icon name="arrow" /></Button>
+          <Button variant={next.again ? "secondary" : "primary"} onClick={() => navigate("/models")}>{next.again ? "Back to models" : "Check another model"}</Button>
+          <Button variant={next.again ? "primary" : "secondary"} onClick={retry} disabled={busy}>{busy ? "Checking the model…" : "Try again"} {next.again && <Icon name="arrow" />}</Button>
         </>}
       />
-      <div className="workspace narrow">
+      <div className="workspace">
         {problem && <Callout kind="danger" title="Could not try again">{problem}</Callout>}
         {failed && job.error && (
           <Callout kind="danger" title={FAILURE[job.error.code] ?? "Something went wrong"}>
             {job.error.message}
+            {next.text && <p>{next.text}</p>}
             <div className="err-code">Error code: <code>{job.error.code}</code></div>
           </Callout>
         )}
@@ -260,12 +303,16 @@ function Ended({ job, events }: { job: Job; events: JobEvent[] }) {
           <span>{req.external_data ? "with external data" : "single file"}</span>
           <span className="rw-r">Try again keeps these</span>
         </div>
+        <div className="live">
         <div className="content">
           <div className="section"><div className="section-h">Steps</div><Stepper job={job} /></div>
+        </div>
+        <div className="content live-log">
           <div className="section">
             <div className="section-h">Log<Button variant="ghost" small className="copy-btn" onClick={copyLog}>{copied ? "Copied" : "Copy log"}</Button></div>
             <LogView events={events} steps={job.steps} tall />
           </div>
+        </div>
         </div>
       </div>
     </Shell>
@@ -277,13 +324,23 @@ export function Success({ job }: { job: Job }) {
   const { navigate } = useRouter();
   const { session } = useApp();
   const { retry, busy: checking, problem } = useRetry(job);
-  const [tab, setTab] = useState<"db" | "manual">("db");
+  const [tab, setTab] = useState<"db" | "manual">(job.bundle_deleted ? "manual" : "db");
   const [landed, setLanded] = useState<Landed | null>(() => landedBefore(job));
   const [again, setAgain] = useState(false); // the form is open for another import; the model stays "in Oracle" meanwhile
+  const [arrived, setArrived] = useState(false); // imported just now, not on an earlier visit
+  // The form opens further down, out of sight on a phone: go to the first field that needs filling in.
+  useEffect(() => {
+    if (!again) return;
+    const dsn = document.getElementById("import-dsn");
+    const el = dsn instanceof HTMLInputElement && !dsn.value ? dsn : document.getElementById("import-password");
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
+  }, [again]);
   const res = job.result!;
   const req = job.request;
   const [dlError, setDlError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const sha = useCopy();
   const secs = durationSeconds(job.started_at, job.finished_at);
   const smoke = res.smoke;
   const measured = res.dimensions_source === "smoke_test";
@@ -323,6 +380,19 @@ export function Success({ job }: { job: Job }) {
     </>
   );
   const dimsText = res.dimensions ? `${res.dimensions}` : "?";
+  const loading = !landed || again; // the ways to load it are on the page
+  const narrow = useNarrow();
+  const actions = (
+    <>
+      {checking && !job.bundle_deleted && <span className="muted" role="status">Checking the model…</span>}
+      <Button variant="secondary" onClick={() => navigate("/models")}>Convert another</Button>
+      {job.bundle_deleted
+        ? <Button variant="primary" onClick={retry} disabled={checking}>{checking ? "Checking the model…" : "Convert again"}</Button>
+        : <Button variant="secondary" onClick={retry} disabled={checking}>Change settings and convert again</Button>}
+    </>
+  );
+  // On a phone these would push the download off the first screen, so they wait below it, unless converting again is all there is to do.
+  const later = narrow && !job.bundle_deleted;
 
   return (
     <Shell active="models">
@@ -332,15 +402,9 @@ export function Success({ job }: { job: Job }) {
         links={[() => navigate(`/models?model=${encodeURIComponent(req.model_id)}`), () => void retry()]}
         title={landed ? "Your model is in Oracle" : claim.title}
         sub={`Converted in ${longDuration(secs)}${landed ? ", loaded, and checked in the database with a test sentence." : `. ${claim.next}`}`}
-        actions={<>
-          {checking && !job.bundle_deleted && <span className="muted" role="status">Checking the model…</span>}
-          <Button variant="secondary" onClick={() => navigate("/models")}>Convert another</Button>
-          {job.bundle_deleted
-            ? <Button variant="primary" onClick={retry} disabled={checking}>{checking ? "Checking the model…" : "Convert again"}</Button>
-            : null}
-        </>}
+        actions={later ? undefined : actions}
       />
-      <div className="workspace narrow">
+      <div className={`workspace narrow${loading ? " result" : ""}`}>
         {problem && <Callout kind="danger" title="Could not check the model again">{problem}</Callout>}
         {job.mock && <Callout kind="warn" title="Mock output">This bundle came from the mock converter. It is a placeholder, not a usable model.</Callout>}
         {dlError && <Callout kind="danger" title="Something went wrong">{dlError}</Callout>}
@@ -348,8 +412,10 @@ export function Success({ job }: { job: Job }) {
         {check && <Callout kind="warn" title={check.title}>{check.text}</Callout>}
         {job.bundle_deleted && <Callout kind="warn" title="Bundle removed">This bundle was removed by the retention limit (the {countWord(session.retention_count)} newest are kept). Convert again to recreate it.</Callout>}
 
-        {landed && <InOracle landed={landed} onAgain={again ? undefined : () => { setAgain(true); setTab("db"); }} />}
+        {landed && <InOracle landed={landed} arrived={arrived} onAgain={again ? undefined : () => { setAgain(true); setTab("db"); }} />}
 
+        <div className="result-grid">
+        <div className="result-side">
         <section className="finish" aria-label="The finished bundle">
           <div className="fi-top">
             <span className={`fi-mark${claim.proved ? "" : " open"}`}><Icon name={claim.proved ? "check" : job.bundle_deleted ? "history" : "warn"} /></span>
@@ -372,11 +438,16 @@ export function Success({ job }: { job: Job }) {
           <div className="fi-file">
             <span>{res.bundle_name}</span>
             <span>{res.scripts ? 3 + Object.keys(res.scripts).length : 4} files, model file {res.artifact_name}</span>
-            <span>SHA-256 {res.artifact_sha256.slice(0, 8)}…{res.artifact_sha256.slice(-4)}</span>
+            <button type="button" title="Copy the model file's full SHA-256" onClick={() => void sha.copy(res.artifact_sha256)}>
+              {sha.copied ? "SHA-256 copied" : <>SHA-256 {res.artifact_sha256.slice(0, 8)}…{res.artifact_sha256.slice(-4)} <u>Copy</u></>}
+            </button>
           </div>
         </section>
+        {later && <div className="later-actions">{actions}</div>}
+        <Runs job={job} />
+        </div>
 
-        {(!landed || again) && <div className="content" style={{ marginBottom: 18 }}>
+        {loading && <div className="content" style={{ marginBottom: 18 }}>
           <div className="section">
             <div className="section-h">Load it into Oracle</div>
             <Tabs
@@ -388,7 +459,9 @@ export function Success({ job }: { job: Job }) {
             />
             <div id="load-panel" role="tabpanel" aria-labelledby={`load-tab-${tab}`}>
               {tab === "db" ? (
-                <ImportPanel job={job} onDone={(l) => { setLanded(l); setAgain(false); }} />
+                job.bundle_deleted
+                  ? <div className="gone-note">Importing needs the bundle, which is no longer on disk. Convert the model again to import it from here. If you downloaded the bundle earlier, <button type="button" className="linkish plain" onClick={() => setTab("manual")}>the manual steps</button> still work with it.</div>
+                  : <ImportPanel job={job} onDone={(l) => { setArrived(true); setLanded(l); setAgain(false); }} />
               ) : res.guide ? (
                 <LoadGuide guide={res.guide} metric={req.distance_metric} scripts={res.scripts} />
               ) : (
@@ -408,6 +481,7 @@ export function Success({ job }: { job: Job }) {
             </div>
           </div>
         </div>}
+        </div>
       </div>
     </Shell>
   );
@@ -423,10 +497,14 @@ function landedBefore(job: Job): Landed | null {
   return { model_name: d.model_name, backup_name: d.backup_name ?? null, dimensions: d.dimensions, steps: d.steps ?? [], where: formatDate(d.at) };
 }
 
-function InOracle({ landed, onAgain }: { landed: Landed; onAgain?: () => void }) {
+function InOracle({ landed, arrived, onAgain }: { landed: Landed; arrived: boolean; onAgain?: () => void }) {
   const [copied, setCopied] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { title.current?.scrollIntoView?.({ block: "nearest" }); }, [landed]); // braces: newer browsers return a promise here, which is no cleanup
+  // The Import button that had the focus is gone, so carry on from the result.
+  useEffect(() => {
+    title.current?.scrollIntoView({ block: "nearest" });
+    if (arrived) title.current?.focus({ preventScroll: true });
+  }, [landed, arrived]);
   const sql = `SELECT VECTOR_EMBEDDING(\n  ${landed.model_name} USING 'Hello' AS data)\nFROM dual;`;
   const copy = () => navigator.clipboard.writeText(sql).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }, () => undefined);
   return (
@@ -434,7 +512,7 @@ function InOracle({ landed, onAgain }: { landed: Landed; onAgain?: () => void })
       <div className="ld-top">
         <span className="ld-mark"><Icon name="check" /></span>
         <div className="ld-main">
-          <h2 ref={title} role="status">Imported as {landed.model_name}</h2>
+          <h2 ref={title} role="status" tabIndex={-1}>Imported as {landed.model_name}</h2>
           <div>{landed.where} · {landed.dimensions} dimensions, checked in the database{landed.backup_name && <> · the model that had this name is kept as <code>{landed.backup_name}</code></>}</div>
         </div>
         {onAgain && <Button variant="ghost" small onClick={onAgain}>Import again</Button>}
@@ -459,7 +537,7 @@ function InOracle({ landed, onAgain }: { landed: Landed; onAgain?: () => void })
 
 /* ---------------- database import tab ---------------- */
 /** What the server said when an import failed: a plain sentence, plus the database's own message when there is one. */
-type ImportError = { message: string; technical?: string };
+type ImportError = { message: string; technical?: string; field?: string };
 
 function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void }) {
   const { settings, session, refreshJobs, refreshSettings } = useApp();
@@ -468,11 +546,30 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
   const [password, setPassword] = useState("");
   const [wallet, setWallet] = useState<File | null>(heldWallet);
   const [walletPw, setWalletPw] = useState("");
+  const [over, setOver] = useState(false); // a file is being dragged over the box
+  // A file dropped beside the box would make the browser open it and leave this page.
+  useEffect(() => {
+    const stay = (e: DragEvent) => e.preventDefault();
+    window.addEventListener("dragover", stay);
+    window.addEventListener("drop", stay);
+    return () => { window.removeEventListener("dragover", stay); window.removeEventListener("drop", stay); };
+  }, []);
   const [walletIssue, setWalletIssue] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const elapsed = useElapsed(startedAt, busy);
   const [error, setError] = useState<ImportError | null>(null);
+  // Go to the field the database had trouble with, ready to be typed over.
+  const failedField = error?.field;
+  useEffect(() => {
+    const el = failedField ? document.getElementById(`import-${failedField}`) : null;
+    el?.focus();
+    if (el instanceof HTMLInputElement && el.type !== "file") el.select();
+  }, [failedField]);
+  /** For the field that needs another look: marked, and tied to the message for screen readers. */
+  const mark = (key: string) => (failedField === key ? { "aria-invalid": true, "aria-describedby": "import-problem" } : {});
+  const bad = (key: string) => (failedField === key ? " invalid" : "");
+  const touched = (key: string) => { if (failedField === key) setError((e) => e && { ...e, field: undefined }); };
   const blocked = job.mock || job.bundle_deleted;
   const ready = conn.dsn.trim() !== "" && conn.user.trim() !== "" && password !== "";
 
@@ -495,7 +592,7 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
     } catch (e) {
       if (e instanceof ApiError) {
         const technical = typeof e.details.technical === "string" ? e.details.technical : undefined;
-        setError({ message: e.message, technical });
+        setError({ message: e.message, technical, field: typeof e.details.field === "string" ? e.details.field : undefined });
       } else {
         setError({ message: "The import could not start. Reload the page and try again." });
       }
@@ -505,6 +602,7 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
   };
 
   const pickWallet = (file: File | null) => {
+    touched("wallet");
     const problem = file ? walletProblem(file) : null;
     setWalletIssue(problem);
     const keep = problem ? null : file;
@@ -515,8 +613,8 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
   const field = (key: keyof typeof conn, label: string, placeholder: string, help: ReactNode) => (
     <div className="field">
       <div className="field-label"><Help label={label}>{help}</Help></div>
-      <div className="field-input">
-        <input aria-label={label} placeholder={placeholder} value={conn[key]} spellCheck={false} autoComplete="off" onChange={(e) => setConn({ ...conn, [key]: e.target.value })} />
+      <div className={`field-input${bad(key)}`}>
+        <input id={`import-${key}`} {...mark(key)} aria-label={label} placeholder={placeholder} value={conn[key]} spellCheck={false} autoComplete="off" onChange={(e) => { touched(key); setConn({ ...conn, [key]: e.target.value }); }} />
       </div>
     </div>
   );
@@ -535,7 +633,7 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
             {field("user", "Database user", "VECTOR_APP", <>The schema that will own the model. It needs the <code>CREATE MINING MODEL</code> privilege. On Autonomous AI Database the <code>DWROLE</code> role includes it.</>)}
             <div className="field">
               <div className="field-label">Database password</div>
-              <div className="field-input"><input type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+              <div className={`field-input${bad("password")}`}><input id="import-password" {...mark("password")} type="password" aria-label="Database password" autoComplete="new-password" value={password} onChange={(e) => { touched("password"); setPassword(e.target.value); }} /></div>
             </div>
             <div className="field">
               <div className="field-label">
@@ -548,15 +646,15 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
                 <span className="opt">optional</span>
               </div>
               {wallet ? (
-                <div className="wallet-box chosen">
+                <div className={`wallet-box chosen${bad("wallet")}`}>
                   <Icon name="check" />
                   <span className="wb-name">{wallet.name}</span>
-                  <button type="button" className="wb-x" aria-label="Remove" onClick={() => pickWallet(null)}><Icon name="x" /></button>
+                  <button id="import-wallet" aria-describedby={failedField === "wallet" ? "import-problem" : undefined} type="button" className="wb-x" aria-label="Remove" onClick={() => pickWallet(null)}><Icon name="x" /></button>
                 </div>
               ) : (
-                <label className="wallet-box">
-                  <input type="file" className="sr-only" aria-label="Wallet" accept=".zip,application/zip" onChange={(e) => { pickWallet(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-                  <span className="wb-pick">Choose wallet .zip</span>
+                <label className={`wallet-box${over ? " over" : ""}${bad("wallet")}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); pickWallet(e.dataTransfer.files[0] ?? null); }}>
+                  <input id="import-wallet" {...mark("wallet")} type="file" className="sr-only" aria-label="Wallet" accept=".zip,application/zip" onChange={(e) => { pickWallet(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                  <span className="wb-pick">{over ? "Drop it here" : "Choose or drop wallet .zip"}</span>
                 </label>
               )}
               {walletIssue && <div className="field-error" role="alert">{walletIssue}</div>}
@@ -566,12 +664,27 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
                 <Help label="Wallet password" up>If your wallet has one: on Autonomous AI Database, the password you chose when you downloaded it.</Help>
                 <span className="opt">optional</span>
               </div>
-              <div className="field-input"><input type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => setWalletPw(e.target.value)} /></div>
+              <div className={`field-input${bad("wallet_password")}`}><input id="import-wallet_password" {...mark("wallet_password")} type="password" aria-label="Wallet password" autoComplete="new-password" value={walletPw} onChange={(e) => { touched("wallet_password"); setWalletPw(e.target.value); }} /></div>
             </div>}
           </div>
           <div className="import-go">
             <Button type="submit" variant="primary" disabled={busy || blocked || !ready}>{busy ? "Importing…" : "Import into database"}</Button>
             <a href={`${session.source_url}#step-11-database-import-optional`} target="_blank" rel="noopener noreferrer">How to set up a wallet</a>
+          </div>
+          <div aria-live="polite" id="import-problem">
+            {error && (
+              <div className="import-error">
+                <Callout kind="danger" title="The import didn't work">
+                  {error.message}
+                  {error.technical && (
+                    <details className="details">
+                      <summary>Details</summary>
+                      <pre>{error.technical}</pre>
+                    </details>
+                  )}
+                </Callout>
+              </div>
+            )}
           </div>
           <div className="field-help">Passwords and the wallet are used for this import only. The server never saves them.</div>
         </div>
@@ -592,21 +705,6 @@ function ImportPanel({ job, onDone }: { job: Job; onDone: (l: Landed) => void })
           <p>Oracle AI Database 23ai or 26ai, and Autonomous AI Database.</p>
         </div>
       </form>
-      <div aria-live="polite" style={{ marginTop: 14 }}>
-        {error && (
-          <div className="import-error">
-            <Callout kind="danger" title="The import didn't work">
-              {error.message}
-              {error.technical && (
-                <details className="details">
-                  <summary>Details</summary>
-                  <pre>{error.technical}</pre>
-                </details>
-              )}
-            </Callout>
-          </div>
-        )}
-      </div>
       {job.db_import && !error && (
         <div className="field-help">Last import attempt: {job.db_import.status}{job.db_import.message ? ` · ${job.db_import.message}` : ""}</div>
       )}

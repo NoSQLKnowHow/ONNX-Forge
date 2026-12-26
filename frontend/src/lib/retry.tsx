@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { api, ApiError } from "./api";
+import { dropDraft } from "./draft";
 import { useRouter } from "./router";
 import type { Job } from "./types";
 
@@ -27,6 +28,7 @@ export function useRetry(job: Job): { retry: () => Promise<void>; busy: boolean;
       const report = await api.eligibility(job.request.model_id);
       if (!here.current) return; // the user went somewhere else meanwhile, so leave them there
       source = job;
+      dropDraft(job.request.model_id);
       setReport(report);
       navigate(report.verdict === "not_eligible" ? "/models" : "/configure");
     } catch (e) {

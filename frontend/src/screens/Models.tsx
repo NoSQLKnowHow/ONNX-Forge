@@ -3,7 +3,9 @@ import { useApp } from "../app-context";
 import { PageHeader, Shell } from "../components/Shell";
 import { Button, Callout, CheckIcon, Icon, PreconfiguredChip, Skeleton, VerdictChip } from "../components/ui";
 import { api, ApiError } from "../lib/api";
-import { compactNumber, formatBytes, isModelId, relativeTime } from "../lib/format";
+import { defaults, dropDraft, loadDraft, targetName, toRequest } from "../lib/draft";
+import { compactNumber, formatBytes, relativeTime, TARGET_RE } from "../lib/format";
+import { isHfLink, notAModel, toModelId } from "../lib/paste";
 import { clearRetry } from "../lib/retry";
 import { useRouter } from "../lib/router";
 import type { FeaturedModel, Report } from "../lib/types";
@@ -17,6 +19,14 @@ function activate(e: KeyboardEvent, fn: () => void) {
 }
 
 const NOT_CHECKED = "Could not check this model";
+interface CheckProblem { title: string; text: string; id?: string; fix?: "token" | "retry" | null }
+
+/** What would help after a failed check: a Hugging Face token, another try, or neither. */
+function fixFor(e: unknown): CheckProblem["fix"] {
+  if (!(e instanceof ApiError)) return "retry";
+  if (e.code === "hf_no_access" || e.code === "hf_token_invalid" || e.code === "hf_rate_limited") return "token";
+  return e.status === 0 || e.status >= 500 || e.status === 429 ? "retry" : null;
+}
 
 export function Models({ initialModel }: { initialModel: string | null }) {
   const { report, setReport } = useApp();
@@ -26,10 +36,11 @@ export function Models({ initialModel }: { initialModel: string | null }) {
   const [checked, setChecked] = useState<Record<string, Report>>(() => (report ? { [report.model_id]: report } : {}));
   const [loading, setLoading] = useState<string | null>(null);
   const [featuredFailed, setFeaturedFailed] = useState(false);
-  const [error, setError] = useState<{ title: string; text: string } | null>(null);
+  const [error, setError] = useState<CheckProblem | null>(null);
   const requested = useRef<string | null>(null);
   /** The newest choice wins: an answer for a model the user has already moved on from only updates the list. */
   const turn = useRef(0);
+  const field = useRef<HTMLInputElement>(null);
   const listPane = useRef<HTMLDivElement>(null);
   const detailPane = useRef<HTMLDivElement>(null);
   /** Set when the user picks a model, until its report is up. */
@@ -69,14 +80,15 @@ export function Models({ initialModel }: { initialModel: string | null }) {
 
   const check = useCallback(
     async (rawId: string) => {
-      const id = rawId.trim();
+      const id = toModelId(rawId);
       const mine = ++turn.current;
       setError(null);
-      if (!isModelId(id)) {
+      if (!id) {
         setLoading(null);
-        setError({ title: NOT_CHECKED, text: "That does not look like a Hugging Face model id. Use the form organisation/model-name." });
+        setError({ title: NOT_CHECKED, text: notAModel(rawId) });
         return;
       }
+      setInput(id); // a pasted link becomes the id it leads to
       setLoading(id);
       setReport(null); // never leave another model's verdict on screen while this one is being checked
       try {
@@ -84,7 +96,7 @@ export function Models({ initialModel }: { initialModel: string | null }) {
         setChecked((c) => ({ [id]: { ...r, checked_at: new Date().toISOString() }, ...without(c, [id]) })); // newest first, as the server keeps it
         if (mine === turn.current) setReport(r);
       } catch (e) {
-        if (mine === turn.current) setError({ title: NOT_CHECKED, text: e instanceof ApiError ? e.message : "The check failed." });
+        if (mine === turn.current) setError({ title: NOT_CHECKED, text: e instanceof ApiError ? e.message : "The check failed.", id, fix: fixFor(e) });
       } finally {
         if (mine === turn.current) setLoading(null);
       }
@@ -154,13 +166,25 @@ export function Models({ initialModel }: { initialModel: string | null }) {
     </div>
   );
 
+  /** Back to the field, with the old id selected so typing or pasting replaces it. */
+  const another = () => {
+    reveal(listPane.current);
+    field.current?.focus({ preventScroll: window.matchMedia?.("(max-width: 1080px)").matches });
+    field.current?.select();
+  };
+  /** Off to Settings for a token. Back then checks the same model again. */
+  const addToken = (id: string) => {
+    window.history.replaceState(null, "", `/models?model=${encodeURIComponent(id)}`);
+    navigate("/settings#huggingface");
+  };
+
   return (
     <Shell active="models">
       <PageHeader
         crumbs={["Models", "Check"]}
         stage={1}
         title="Convert an embedding model for Oracle"
-        sub="Enter a Hugging Face embedding model id. ONNX Forge checks whether Oracle can load it, then converts it to an ONNX bundle. A model is eligible only if its tokenizer is one Oracle documents as supported."
+        sub="Pick a model below, or enter the id or link of any embedding model on Hugging Face. ONNX Forge checks that Oracle can load it before anything is converted."
       />
       <div className="workspace">
         <div className="split-layout">
@@ -169,17 +193,23 @@ export function Models({ initialModel }: { initialModel: string | null }) {
               className="toolbar"
               onSubmit={(e) => {
                 e.preventDefault();
-                picked.current = isModelId(input.trim());
+                picked.current = toModelId(input) !== null;
                 void check(input);
               }}
             >
               <label className="search">
                 <Icon name="search" />
                 <input
+                  ref={field}
                   aria-label="Hugging Face model id"
-                  placeholder="organisation/model-name"
+                  placeholder="organisation/model-name or link"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
+                  onPaste={(e) => {
+                    const text = e.clipboardData.getData("text");
+                    const id = isHfLink(text) ? toModelId(text) : null;
+                    if (id) { e.preventDefault(); setInput(id); }
+                  }}
                   spellCheck={false}
                   autoComplete="off"
                   maxLength={200}
@@ -191,7 +221,15 @@ export function Models({ initialModel }: { initialModel: string | null }) {
             </form>
             {error && (
               <div style={{ padding: "12px 16px 0" }}>
-                <Callout kind="danger" title={error.title}>{error.text}</Callout>
+                <Callout kind="danger" title={error.title}>
+                  {error.text}
+                  {error.id && error.fix && (
+                    <div className="co-fix">
+                      {error.fix === "token" && <Button small onClick={() => addToken(error.id!)}>Add a token in Settings</Button>}
+                      <Button small variant={error.fix === "token" ? "ghost" : "secondary"} onClick={() => { picked.current = true; void check(error.id!); }}>Try again</Button>
+                    </div>
+                  )}
+                </Callout>
               </div>
             )}
             <div className="group-label">Featured shortcuts</div>
@@ -231,12 +269,9 @@ export function Models({ initialModel }: { initialModel: string | null }) {
             {loading ? (
               <Checking id={loading} />
             ) : report ? (
-              <Detail key={report.model_id} report={report} onConfigure={() => { clearRetry(); navigate("/configure"); }} />
+              <Detail key={report.model_id} report={report} onConfigure={() => { clearRetry(); navigate("/configure"); }} onAnother={another} />
             ) : (
-              <div className="detail-empty">
-                <Icon name="grid" />
-                <div>Pick a featured model or type an id, then press <b>Check model</b>.</div>
-              </div>
+              <Welcome />
             )}
           </div>
         </div>
@@ -258,26 +293,66 @@ function verdictOf(report: Report): { blocked: boolean; kind: "block" | "warn" |
 }
 
 /** The answer first: can this model be converted, what stands out, and the next action. Stays in view while the checks scroll. */
-function VerdictBand({ report, onConfigure }: { report: Report; onConfigure: () => void }) {
+function VerdictBand({ report, onConfigure, onAnother }: { report: Report; onConfigure: () => void; onAnother: () => void }) {
   const blockers = report.checks.filter((c) => c.status === "block");
   const warnings = report.checks.filter((c) => c.status === "warn");
   const { blocked, kind, title } = verdictOf(report);
   const why = blocked
     ? `This model cannot be converted.${blockers.some((c) => c.key === "tokenizer") ? " There is no override for the tokenizer rule." : ""}`
     : warnings.length > 0 ? warnings.map((c) => c.title).join(" · ") : "No problems found before conversion.";
+  const { jobs, refreshJobs } = useApp();
+  const { navigate } = useRouter();
+  const [starting, setStarting] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const plan = defaults(report);
+  const name = targetName(report, plan);
+  const busy = jobs.find((j) => j.status === "queued" || j.status === "running");
+  // Only where there is nothing to weigh up: a warning is a reason to look at the settings first.
+  const changed = !blocked && loadDraft(report) !== null; // settings of the user's own are waiting in Configure, so don't offer to skip them
+  const quick = kind === "ok" && !report.requires_opt_in && !changed && TARGET_RE.test(name);
+  const convertNow = async () => {
+    setStarting(true);
+    setRefused(null);
+    try {
+      const job = await api.start(toRequest(report, plan));
+      clearRetry();
+      dropDraft(report.model_id);
+      await refreshJobs();
+      navigate(`/jobs/${job.id}`);
+    } catch (e) {
+      setRefused(e instanceof ApiError ? e.message : "Could not start the conversion.");
+      setStarting(false);
+    }
+  };
   return (
+    <>
     <div className={`verdict-band ${kind}`}>
       <Icon name={blocked ? "block" : kind === "warn" ? "warn" : "check"} />
       <div className="vb-body">
         <div className="vb-t">{title}</div>
         <div className="vb-s">{blocked ? <><b>{blockers.map((c) => c.title).join(" · ")}.</b> {why}</> : why}</div>
       </div>
-      {!blocked && <Button variant="primary" onClick={onConfigure}>Configure <Icon name="arrow" /></Button>}
+      {blocked ? <div className="vb-go"><Button onClick={onAnother}>Check another model</Button></div> : (
+        <div className="vb-go">
+          <Button variant={quick ? "secondary" : "primary"} disabled={starting} onClick={onConfigure}>Configure {!quick && <Icon name="arrow" />}</Button>
+          {quick && <Button variant="primary" disabled={starting || busy !== undefined} aria-describedby="quick-note" onClick={() => void convertNow()}>{starting ? "Starting…" : "Convert now"} <Icon name="arrow" /></Button>}
+        </div>
+      )}
     </div>
+    {quick && (
+      <div className="quick-note" id="quick-note">
+        {busy
+          ? <>Convert now is available once <button type="button" className="linkish" onClick={() => navigate(`/jobs/${busy.id}`)}>{busy.request.target_name}</button> has finished.</>
+          : <>Convert now uses the standard settings and names the model <b>{name}</b>.</>}
+      </div>
+    )}
+    {changed && <div className="quick-note">The settings you changed for this model are still there. Configure picks up where you left off.</div>}
+    {refused && <div className="quick-refused"><Callout kind="danger" title="Could not start">{refused}</Callout></div>}
+    </>
   );
 }
 
-function Detail({ report, onConfigure }: { report: Report; onConfigure: () => void }) {
+function Detail({ report, onConfigure, onAnother }: { report: Report; onConfigure: () => void; onAnother: () => void }) {
   const t = report.tokenizer;
   return (
     <div className="arrive">
@@ -292,7 +367,7 @@ function Detail({ report, onConfigure }: { report: Report; onConfigure: () => vo
           </div>
           {report.preconfigured === true && <PreconfiguredChip />}
         </div>
-        <VerdictBand report={report} onConfigure={onConfigure} />
+        <VerdictBand report={report} onConfigure={onConfigure} onAnother={onAnother} />
       </div>
       <div className="mini-band">
         <div className="m"><div className="l">Dim (est.)</div><div className="v">{report.estimates.dimensions ?? "?"}</div></div>
@@ -322,7 +397,12 @@ function Detail({ report, onConfigure }: { report: Report; onConfigure: () => vo
                   <>
                     {" "}
                     <CustomCodeMoreInfo />
-                    <CustomCodeFiles files={report.custom_code ?? []} />
+                    {(report.custom_code?.length ?? 0) > 0 && (
+                      <details className="code-review">
+                        <summary>{report.custom_code!.length === 1 ? "The code file to review" : `The ${report.custom_code!.length} code files to review`}</summary>
+                        <CustomCodeFiles files={report.custom_code!} />
+                      </details>
+                    )}
                   </>
                 )}
               </div>
@@ -340,6 +420,21 @@ function Detail({ report, onConfigure }: { report: Report; onConfigure: () => vo
 
 function without(c: Record<string, Report>, ids: string[]): Record<string, Report> {
   return Object.fromEntries(Object.entries(c).filter(([id]) => !ids.includes(id)));
+}
+
+/** Before anything is picked: what happens from here, so the first visit needs no manual. */
+function Welcome() {
+  return (
+    <div className="welcome">
+      <h2>From a model's name to vectors in your database</h2>
+      <ol>
+        <li><b>Check.</b> Reads the model's files on Hugging Face and tells you whether Oracle can load it. Takes seconds and downloads no weights.</li>
+        <li><b>Convert.</b> Turns it into an ONNX file on this machine. Usually a few minutes, and you can leave the page.</li>
+        <li><b>Load.</b> Puts it in your Oracle database for you, or gives you the bundle and the exact commands.</li>
+      </ol>
+      <p>Nothing in particular in mind? Pick any model in the list to see what a check looks like.</p>
+    </div>
+  );
 }
 
 /** What the check looks at, while it runs. The answers all arrive together, so nothing is ticked early. */

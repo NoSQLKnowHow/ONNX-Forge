@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from onnx_forge.db_errors import explain
+from onnx_forge.db_errors import explain, field_to_check
 
 
 class DatabaseError(Exception):
@@ -78,3 +78,19 @@ def test_the_raw_text_is_capped_and_blanks_are_filled_in():
     message, technical = explain(DatabaseError("ORA-01017: " + "x" * 2000))
     assert len(technical) == len("DatabaseError: ") + 600
     assert "for the database user." in message
+
+
+@pytest.mark.parametrize(
+    ("raw", "field"),
+    [
+        ("ORA-01017: invalid credential", "password"),
+        ('DPY-4000: unable to find "nope" in tnsnames.ora', "dsn"),
+        ("DPY-6005: cannot connect to database", "dsn"),
+        ("DPY-4027: no configuration directory specified", "wallet"),
+        ("could not decrypt ewallet.pem", "wallet_password"),
+        ("ORA-01031: insufficient privileges", ""),  # nothing in the form would fix it
+        ("ORA-40284: model does not exist", ""),
+    ],
+)
+def test_the_field_to_look_at(raw, field):
+    assert field_to_check(DatabaseError(raw)) == field

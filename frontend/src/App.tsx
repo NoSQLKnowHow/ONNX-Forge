@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppCtx, useApp, type AppState } from "./app-context";
+import { ConnectionNotice, ScreenGuard } from "./components/Safety";
+import { ShellWaiting } from "./components/Shell";
 import { ForgeStage } from "./forge/ForgeStage";
 import { api, ApiError, configureApi } from "./lib/api";
+import { announce } from "./lib/notify";
+import { toToken } from "./lib/paste";
 import { isReady } from "./lib/proof";
 import { RouterProvider, useRouter } from "./lib/router";
 import { clearToken, loadToken, saveToken } from "./lib/token";
@@ -17,7 +21,7 @@ import { SettingsScreen } from "./screens/Settings";
 const THEME_KEY = "onnxforge.theme";
 const REPORT_KEY = "onnxforge.report";
 
-const TOKEN_REFUSED: LoginError = { title: "That token was not accepted", message: "The access token was not accepted." };
+const TOKEN_REFUSED: LoginError = { title: "That token was not accepted", message: "Copy the whole token or link and try again. The command below prints the current one." };
 
 /** A failed sign-in that wasn't a refused token: the server couldn't be reached, or answered with an error. */
 function signInFailure(e: unknown): LoginError {
@@ -52,7 +56,7 @@ function initialReport(): Report | null {
 export default function App() {
   return (
     <RouterProvider>
-      <Root />
+      <ScreenGuard><Root /></ScreenGuard>
     </RouterProvider>
   );
 }
@@ -130,14 +134,24 @@ function Root() {
   }, []);
 
   // Keep the sidebar, History and Settings current while a job runs. A job's own screen follows its event stream
-  // and refreshes this list when the job ends, so there is nothing to poll while you watch it.
-  const { route } = useRouter();
-  const pollJobs = jobs.some((j) => (j.status === "queued" || j.status === "running") && !(route.name === "job" && route.id === j.id));
+  // and refreshes this list when the job ends, so there is nothing to poll while you watch it. Only the running job is
+  // asked about: the whole list grows with every conversion, and may be coming over a slow link.
+  const { route, navigate } = useRouter();
+  const watched = jobs.find((j) => (j.status === "queued" || j.status === "running") && !(route.name === "job" && route.id === j.id))?.id;
   useEffect(() => {
-    if (!pollJobs || !session) return;
-    const t = setInterval(() => void refreshJobs(), 3000);
+    if (!watched || !session) return;
+    const look = async () => {
+      try {
+        const now = await api.job(watched);
+        if (now.status === "queued" || now.status === "running") setJobs((all) => all.map((j) => (j.id === now.id ? now : j)));
+        else await refreshJobs(); // it ended, which may also have removed an older bundle
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) await refreshJobs(); // deleted meanwhile
+      }
+    };
+    const t = setInterval(() => void look(), 3000);
     return () => clearInterval(t);
-  }, [pollJobs, session, refreshJobs]);
+  }, [watched, session, refreshJobs]);
 
   // Notice a job that ended while its own screen wasn't open.
   const [justEnded, setJustEnded] = useState<Job | null>(null);
@@ -148,6 +162,7 @@ function Root() {
       else if (activeIds.current.delete(j.id) && !(route.name === "job" && route.id === j.id) && j.status !== "cancelled") setJustEnded(j);
     }
   }, [jobs, route]);
+  useAnnouncements(jobs, navigate);
   const openJob = route.name === "job" ? route.id : null;
   const shownEnded = justEnded && justEnded.id !== openJob ? justEnded : null; // noteJob drops it once its screen has opened
   const dismissEnded = useCallback(() => setJustEnded(null), []);
@@ -155,6 +170,9 @@ function Root() {
     setJobs((all) => (all.some((x) => x.id === j.id) ? all.map((x) => (x.id === j.id ? j : x)) : [j, ...all]));
     setJustEnded((e) => (e?.id === j.id ? null : e));
   }, []);
+
+  /** The server is answering again: catch up on what happened meanwhile. */
+  const catchUp = useCallback(() => { void refreshJobs(); void refreshSettings(); void refreshSession(); }, [refreshJobs, refreshSettings, refreshSession]);
 
   const setTheme = useCallback((t: ThemeChoice) => {
     setThemeChoice(t);
@@ -175,22 +193,23 @@ function Root() {
     [session, settings, jobs, theme, themeChoice, report, setReport, refreshJobs, refreshSettings, refreshSession, setTheme, logout, noteJob, shownEnded, dismissEnded],
   );
 
-  // Reloading a working screen: wait quietly in the app's own theme. The forge is for sign-in and home.
+  // Reloading a working screen: wait in the app's own frame. The forge is for sign-in and home.
   if (token && !state && route.name !== "home" && !signingIn) {
-    return <div className="login-wrap" role="status" aria-live="polite"><div className="muted">Connecting…</div></div>;
+    return <ShellWaiting active={route.name === "history" || route.name === "settings" ? route.name : "models"} />;
   }
 
   // Sign-in and home share one forge: cold while signing in, lit once you are in.
   if (!token || !state || route.name === "home") {
     return (
-      <ForgeStage mood={token && state ? "lit" : "banked"}>
+      <ForgeStage mood={token && state ? "lit" : "banked"} ready={!token || state !== null}>
         {!token ? (
-          <Login error={loginError} onSubmit={(t) => { setLoginError(null); setSigningIn(true); setToken(t); }} />
+          <Login error={loginError} onSubmit={(t) => { setLoginError(null); setSigningIn(true); setToken(toToken(t)); }} />
         ) : !state ? (
           <div className="login-wrap" role="status" aria-live="polite"><div className="muted">Lighting the forge…</div></div>
         ) : (
           <AppCtx.Provider value={state}>
-            <Routes />
+            <ScreenGuard key={route.name === "job" ? route.id : route.name}><Routes /></ScreenGuard>
+            <ConnectionNotice onBack={catchUp} />
           </AppCtx.Provider>
         )}
       </ForgeStage>
@@ -198,9 +217,21 @@ function Root() {
   }
   return (
     <AppCtx.Provider value={state}>
-      <Routes />
+      <ScreenGuard key={route.name === "job" ? route.id : route.name}><Routes /></ScreenGuard>
+      <ConnectionNotice onBack={catchUp} />
     </AppCtx.Provider>
   );
+}
+
+/** The desktop notice, for whoever asked for one: any conversion that ends, whichever screen is open. */
+function useAnnouncements(jobs: Job[], navigate: (path: string) => void): void {
+  const active = useRef(new Set<string>());
+  useEffect(() => {
+    for (const j of jobs) {
+      if (j.status === "queued" || j.status === "running") active.current.add(j.id);
+      else if (active.current.delete(j.id) && j.status !== "cancelled") announce(j, () => navigate(`/jobs/${j.id}`));
+    }
+  }, [jobs, navigate]);
 }
 
 function Routes() {
@@ -211,7 +242,7 @@ function Routes() {
   const lead = running ? `${step}/${running.steps.length} ${running.request.target_name}` : justEnded ? `${isReady(justEnded) ? "Ready" : justEnded.status === "completed" ? "Converted" : "Failed"}: ${justEnded.request.target_name}` : null;
   useEffect(() => {
     const names = { home: "Home", models: "Models", configure: "Configure", job: "Conversion", history: "History", settings: "Settings" } as const;
-    document.title = lead ? `${lead} · ONNX Forge` : `${names[route.name]}. ONNX Forge`;
+    document.title = lead ? `${lead} · ONNX Forge` : `${names[route.name]} · ONNX Forge`;
   }, [route, lead]);
   switch (route.name) {
     case "home": return <Home />;

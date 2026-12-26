@@ -6,7 +6,7 @@ import { Button, Callout, Icon, JobChip, MetricBand } from "../components/ui";
 import { api, ApiError, downloadBundle, fetchAllEvents } from "../lib/api";
 import { clockTime, countWord, dayLabel, durationSeconds, FAILURE, formatBytes, formatDate, formatDuration, precision, relativeTime } from "../lib/format";
 import { useRetry } from "../lib/retry";
-import { useRouter } from "../lib/router";
+import { keepView, keptView, useRouter } from "../lib/router";
 import type { Job, JobEvent } from "../lib/types";
 
 type Filter = "all" | "completed" | "failed" | "cancelled" | "disk";
@@ -27,10 +27,12 @@ export function History() {
   const { jobs, refreshJobs, session } = useApp();
   const kept = countWord(session.retention_count);
   const { navigate } = useRouter();
-  const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const [limit, setLimit] = useState(PAGE);
+  const [was] = useState(() => keptView<{ q: string; filter: Filter; open: string[]; limit: number }>());
+  const [q, setQ] = useState(was.q ?? "");
+  const [filter, setFilter] = useState<Filter>(was.filter ?? "all");
+  const [open, setOpen] = useState<Set<string>>(() => new Set(was.open));
+  const [limit, setLimit] = useState(was.limit ?? PAGE);
+  useEffect(() => keepView({ q, filter, open: [...open], limit }), [q, filter, open, limit]);
 
   useEffect(() => {
     void refreshJobs();
@@ -84,7 +86,7 @@ export function History() {
       <PageHeader
         crumbs={["History", "All conversions"]}
         title="History"
-        sub={`Every conversion on this install. The ${kept} newest bundles are kept on disk; the records and logs stay.`}
+        sub={`Every conversion made here. The ${kept} newest bundles are kept on disk; the records and logs stay.`}
         actions={<>
           <Button variant="ghost" icon="download" onClick={exportLog} disabled={jobs.length === 0}>Export history</Button>
           <Button variant="secondary" icon="grid" onClick={() => navigate("/models")}>Browse models</Button>
@@ -251,7 +253,7 @@ function Row({ job, expanded, onToggle }: { job: Job; expanded: boolean; onToggl
             {job.status === "completed" && !evicted && <Button variant="primary" small icon="download" onClick={dl}>Download bundle</Button>}
             {job.status === "completed" && !evicted && <Button variant="secondary" small onClick={() => navigate(`/jobs/${job.id}`)}>Open result</Button>}
             {job.status !== "completed" && job.status !== "queued" && job.status !== "running" && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Try again</Button>}
-            {evicted && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>Convert again</Button>}
+            {job.status === "completed" && <Button variant="secondary" small disabled={busy} onClick={() => void retry()}>{busy ? "Checking…" : "Convert again"}</Button>}
             {job.status !== "queued" && job.status !== "running" && (confirm ? (
               <span className="confirm">Delete this record and its bundle?
                 <Button variant="danger" small onClick={remove}>Yes, delete</Button>

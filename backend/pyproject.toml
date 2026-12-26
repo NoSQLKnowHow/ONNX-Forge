@@ -3,6 +3,7 @@ name = "onnx-forge"
 version = "0.1.0"
 description = "Convert Hugging Face embedding models into Oracle-loadable ONNX bundles."
 requires-python = ">=3.13"
+license = "UPL-1.0"
 readme = "../README.md"
 
 [tool.setuptools.packages.find]

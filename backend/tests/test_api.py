@@ -437,7 +437,9 @@ def test_delete_and_history(client, config):
     done = wait_for(client, job["id"], {"completed"})
     bundle = config.outputs_dir / done["result"]["bundle_name"]
     assert bundle.is_file()
-    assert len(client.get("/api/conversions").json()["jobs"]) == 1
+    (listed,) = client.get("/api/conversions").json()["jobs"]
+    assert "guide" in done["result"] and "scripts" in done["result"]  # on the job's own page
+    assert listed["result"] == {k: v for k, v in done["result"].items() if k not in ("guide", "scripts")}  # the list stays small
     assert client.delete(f"/api/conversions/{job['id']}").status_code == 204
     assert not bundle.exists()
     assert client.get("/api/conversions").json()["jobs"] == []

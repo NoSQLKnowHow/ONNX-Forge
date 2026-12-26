@@ -96,24 +96,25 @@ export function anvil(): THREE.BufferGeometry[] {
   return [body, loft(horn)];
 }
 
-/** Smith's hammer: striking face down at y = 0, cross peen on top, eye at y = 0.36. */
+/** Height of the eye, the hole the handle goes through, above the hammer's striking face. */
+export const EYE = 0.36;
+
+/** Smith's cross-peen hammer: striking face down at y = 0, the peen's edge on top running across the handle, which goes through the eye along z. */
 export function hammerHead(): THREE.BufferGeometry {
   const s: [y: number, hx: number, hz: number, power: number][] = [
-    [0, 0.125, 0.125, 5], [0.012, 0.142, 0.142, 5], [0.05, 0.15, 0.15, 5], [0.13, 0.15, 0.15, 5], [0.17, 0.125, 0.125, 5], [0.22, 0.122, 0.125, 6],
-    [0.28, 0.14, 0.15, 8], [0.44, 0.14, 0.15, 8], [0.5, 0.125, 0.145, 7], [0.62, 0.085, 0.142, 7], [0.72, 0.036, 0.138, 6], [0.735, 0.02, 0.13, 5],
+    [0, 0.118, 0.118, 5], [0.014, 0.138, 0.138, 5], [0.035, 0.145, 0.145, 5], [0.12, 0.145, 0.145, 5], [0.16, 0.136, 0.139, 5], [0.2, 0.131, 0.136, 5],
+    [0.25, 0.133, 0.138, 6], [0.3, 0.139, 0.142, 7], [EYE, 0.142, 0.144, 7], [0.42, 0.14, 0.14, 7], [0.48, 0.136, 0.124, 6], [0.56, 0.133, 0.094, 6],
+    [0.64, 0.131, 0.062, 5], [0.7, 0.128, 0.038, 5], [0.725, 0.122, 0.024, 4], [0.735, 0.112, 0.012, 4],
   ];
   return loft(s.map(([y, hx, hz, pw]) => outline(hx, hz, pw, 40).map(([x, z]) => new THREE.Vector3(x, y, -z))));
 }
 
-/** Ash handle running along +z from the eye, swelling towards the grip. */
+/** Ash handle running along +z, square to the head: just showing on the far side, a shoulder against the head, a slimmer neck, then the grip. */
 export function hammerHandle(length: number): THREE.BufferGeometry {
-  const rings: Ring[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const k = i / 24;
-    const r = 0.052 + 0.02 * Math.sin(k * Math.PI * 0.9 + 0.2) + 0.012 * k;
-    rings.push(outline(r * 0.78, r * 1.15, 2.4, 20).map(([x, y]) => new THREE.Vector3(x, y, -0.2 + k * length)));
-  }
-  return loft(rings);
+  const r: [z: number, r: number][] = [
+    [-0.168, 0.05], [-0.16, 0.055], [0.13, 0.057], [0.155, 0.066], [0.2, 0.068], [0.32, 0.061], [0.6, 0.055], [1.0, 0.057], [1.6, 0.066], [2.4, 0.074], [length, 0.076],
+  ];
+  return loft(r.map(([z, w]) => outline(w * 0.74, w * 1.15, 2.4, 24).map(([x, y]) => new THREE.Vector3(x, y, z))));
 }
 
 /** One half of the tongs, gripping at the origin and running to +z. */

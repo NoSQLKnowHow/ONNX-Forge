@@ -147,6 +147,22 @@ export const FAILURE: Record<string, string> = {
   conversion_failed: "OML4Py could not convert this model",
 };
 
+/** What to do about a failure, where that is known, and whether the same run could go better a second time. */
+export function whatNext(error: { code: string; message: string } | null): { text?: string; again: boolean } {
+  switch (error?.code) {
+    case "interrupted": return { text: "Nothing was wrong with the model. Try again starts it over with the same settings.", again: true };
+    case "missing_package":
+    case "converter_unavailable": return { text: "Trying again gives the same result until the image has been rebuilt.", again: false };
+    case "worker_failed":
+      return /exit code (-9|137)\b/.test(error.message)
+        ? { text: "This exit code usually means the machine ran out of memory. Close other programs or give the container more memory, then try again.", again: true }
+        : { again: true };
+    case "conversion_failed":
+    case "validation_failed": return { text: "The log shows what the converter reported. Copy log takes all of it, for a bug report.", again: true };
+    default: return { again: true };
+  }
+}
+
 /** The one way the screens name a model's precision. */
 export function precision(q: "none" | "int8"): string {
   return q === "int8" ? "Int8" : "FP32";

@@ -15,12 +15,15 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 
 from . import SOURCE_URL, __version__
 from .checked_store import CheckedModels
 from .config import RETENTION_COUNT, AppConfig
 from .db_errors import explain as explain_db_error
+from .db_errors import field_to_check
 from .eligibility import HFLike, ModelTypes, TokenizerRules, evaluate
 from .errors import ApiError, install_error_handlers
 from .hf import HFClient, HFError
@@ -38,6 +41,23 @@ TICKET_TTL_S = 60
 
 # Returns a client to use as `async with make_hf(settings) as client:`, which closes it afterwards.
 HFFactory = Callable[[dict[str, Any]], AbstractAsyncContextManager[HFLike]]
+
+
+def _brief(job: dict[str, Any]) -> dict[str, Any]:
+    """A job for the list, without its load guide and scripts: most of its size, and only its own page shows them."""
+    result = job.get("result")
+    if not result:
+        return job
+    return {**job, "result": {k: v for k, v in result.items() if k not in ("guide", "scripts")}}
+
+
+class _Assets(StaticFiles):
+    """The UI's scripts, styles and fonts. Their names change with their contents, so a browser may keep them for good."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 def _default_hf_factory(settings: dict[str, Any]) -> HFClient:
@@ -214,7 +234,7 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
 
     @api.get("/conversions")
     async def list_conversions() -> dict[str, Any]:
-        return {"jobs": jobs.list_jobs(), "running_job": jobs.running_id()}
+        return {"jobs": [_brief(job) for job in jobs.list_jobs()], "running_job": jobs.running_id()}
 
     @api.get("/conversions/{job_id}")
     async def get_conversion(job_id: str) -> dict[str, Any]:
@@ -298,11 +318,12 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
             except (DbImportError, WalletError) as exc:
                 message = str(exc)
                 jobs.record_db_import(job_id, {"status": "failed", "at": now_iso(), "message": message})
-                raise ApiError(400, "db_import_failed", message) from exc
+                details = {"field": "wallet"} if isinstance(exc, WalletError) else {}
+                raise ApiError(400, "db_import_failed", message, details) from exc
             except Exception as exc:  # noqa: BLE001 - driver errors vary; explain them, keep the raw text as details
                 message, technical = explain_db_error(exc, user=cfg.get("user", ""), dsn=cfg.get("dsn", ""))
                 jobs.record_db_import(job_id, {"status": "failed", "at": now_iso(), "message": message})
-                raise ApiError(502, "database_error", message, {"technical": technical}) from exc
+                raise ApiError(502, "database_error", message, {"technical": technical, "field": field_to_check(exc)}) from exc
         jobs.record_db_import(job_id, {"status": "completed", "at": now_iso(), **done})
         return {"ok": True, **done}
 
@@ -313,7 +334,8 @@ def create_app(config: AppConfig, hf_factory: HFFactory | None = None) -> FastAP
     static = config.static_dir
     if static and (static / "index.html").is_file():
         if (static / "assets").is_dir():
-            app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
+            # Compressed, because the usual way in is an SSH tunnel. Only these public files, never the API's answers.
+            app.mount("/assets", GZipMiddleware(_Assets(directory=static / "assets")), name="assets")
         index = static / "index.html"
         favicon = static / "favicon.svg"
 

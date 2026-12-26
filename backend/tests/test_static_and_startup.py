@@ -59,6 +59,22 @@ def test_assets_and_the_icon_are_served_as_files(tmp_path, ui):
         assert icon.status_code == 200 and icon.headers["content-type"].startswith("image/svg+xml")
 
 
+def test_assets_are_compressed_and_kept_by_the_browser_but_answers_are_not(tmp_path, ui):
+    (ui / "assets" / "app.js").write_text("const words = 'forge';\n" * 500)
+    with ui_client(tmp_path, ui) as c:
+        js = c.get("/assets/app.js", headers={"Accept-Encoding": "gzip"})
+        assert js.headers["content-encoding"] == "gzip" and js.text.count("forge") == 500
+        assert js.headers["cache-control"] == "public, max-age=31536000, immutable"  # the build puts a content hash in the name
+        assert js.headers["x-content-type-options"] == "nosniff"
+        again = c.get("/assets/app.js", headers={"If-None-Match": js.headers["etag"]})
+        assert again.status_code == 304
+        assert "content-encoding" not in c.get("/assets/app.js", headers={"Accept-Encoding": "identity"}).headers
+        missing = c.get("/assets/missing.js")
+        assert missing.status_code == 404 and "immutable" not in missing.headers.get("cache-control", "")
+        api = c.get("/api/conversions", headers={"Authorization": f"Bearer {TOKEN}", "Accept-Encoding": "gzip"})
+        assert api.headers["cache-control"] == "no-store" and "content-encoding" not in api.headers
+
+
 def test_unknown_api_and_asset_paths_are_404_not_the_page(tmp_path, ui):
     # Otherwise a typo in an API path, or a missing script, would come back as HTML with status 200.
     with ui_client(tmp_path, ui) as c:

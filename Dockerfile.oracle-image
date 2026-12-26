@@ -37,6 +37,7 @@ ARG PIP_INDEX_URL=https://pypi.org/simple
 COPY backend/requirements.in ./
 RUN python3 -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.in
 
+COPY LICENSE ./
 COPY backend/onnx_forge ./onnx_forge
 COPY --from=frontend /app/dist ./static
 
